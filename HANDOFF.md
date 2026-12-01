@@ -36,3 +36,8 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
    `python3 -m platinus.validacion areas` → elegir segmentador por error medido → ajustar ONNX con etiquetas locales.
 2. Publicar en Hugging Face Spaces cuando el usuario tenga cuenta.
 
+
+## Robustez sintética (2026-12-01, claude) — `tests/test_medicion_robustez.py`
+- Clásico vs verdad pintada: GSD 0.5 y 1.0 m ≈ exacto; **0.3 m/px mide −4.3 %** (causa sin diagnosticar; sospechar `vectorizar.simplify`/prior).
+- Ruido σ=5: OK (≤5 %). **σ=12: pierde ~54 % del asfalto** (xfail estricto) → el clásico es frágil ante ruido/JPEG; razón extra para ONNX o preprocesado.
+- Cobertura parcial: no extrapola, reporta `fuera_de_imagen_m2` y advertencia. Son datos sintéticos: no son precisión real.
