@@ -48,7 +48,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 ## Cola Codex (ronda 3)
 - [~] (codex, 2026-12-01; #42, P1; PR listo) Edición manual de superficies, límites y tramo manual (caso Kino)
 - [~] (codex #43, P1) Ortofotos multi-tesela (VRT/ZIP)
-- [~] (codex #44, P2) Pruebas e2e Playwright en CI
+- [~] (codex, 2026-12-01; #44, P2; PR listo) Pruebas e2e Playwright en CI
 - [x] Despliegue con contraseña y persistencia — #45 (claude)
 - [~] (codex #46, P3) Caché de mediciones y auditoría móvil/accesibilidad
 
