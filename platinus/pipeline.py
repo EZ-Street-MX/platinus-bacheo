@@ -14,7 +14,9 @@ AVISO_MODELADO = (
     "Etapa 1: anchos modelados (OSM/supuestos), no medidos; "
     "sin validación de precisión (ver docs/VALIDACION.md)"
 )
-AVISO_SIN_EXCLUSIONES = "exclusiones OSM no consultadas"
+AVISO_SIN_EXCLUSIONES = (
+    "exclusiones OSM (áreas verdes, isletas) no consultadas; camellones ya excluidos por geometría"
+)
 
 
 def _r(valor: float, nd: int = 2) -> float:
@@ -184,7 +186,7 @@ def analyze(
     ancho_carril_m: float | None = None,
     overrides: dict[str, float] | None = None,
     *,
-    consultar_exclusiones: bool = True,
+    consultar_exclusiones: bool = False,
     fetch: Callable[[str], dict] = overpass.fetch,
 ) -> dict:
     """Carpeta asfáltica por vialidad y del lote. `overrides` = {segment_id | 'w<osm_id>': ancho_m}."""

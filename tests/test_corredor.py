@@ -57,14 +57,14 @@ def test_pipeline_sintetico_camellon_cruces_y_suma():
     assert v["neta_asfalto_m2"] == pytest.approx(7000, rel=1e-4)
     assert v["no_confirmado_m2"] == pytest.approx(7000, rel=1e-4)
     assert v["rango_neta_m2"][0] == v["rango_neta_m2"][1]  # width OSM: sin variación
-    assert "exclusiones OSM no consultadas" in v["advertencias"]
+    assert pipeline.AVISO_SIN_EXCLUSIONES in v["advertencias"]
     assert res["totales"]["neta_asfalto_m2"] == v["neta_asfalto_m2"]
     assert all(s["geometry"]["type"] == "Polygon" for s in v["segmentos"])
     json.dumps(res)  # serializable
 
 
 def test_pipeline_exclusion_parque_se_resta_y_reporta():
-    res = pipeline.analyze(["Bulevar Prueba"], fetch=syn.fetch_falso)
+    res = pipeline.analyze(["Bulevar Prueba"], consultar_exclusiones=True, fetch=syn.fetch_falso)
     v = res["vialidades"][0]
     assert v["excluidas_m2"]["leisure=park"] == pytest.approx(2 * 100 * 7, rel=1e-3)
     parts = v["neta_asfalto_m2"] + v["no_confirmado_m2"] + v["concreto_m2"] + v["excluidas_m2"]["total"]
