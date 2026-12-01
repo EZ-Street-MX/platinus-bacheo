@@ -21,7 +21,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
-from . import anotaciones, auth, cache_medicion, config, correcciones, lotes, proyectos
+from . import anotaciones, auth, cache_medicion, ciudad, config, correcciones, lotes, proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -737,6 +737,62 @@ def api_correcciones(req: CorreccionesRequest) -> dict:
         )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise HTTPException(422, str(e)) from e
+
+
+COLA_CIUDAD = lotes.Cola(calcular=ciudad._calcular_bloque, finalizar=ciudad._finalizar)
+
+
+class ConsultaCiudad(BaseModel):
+    clases: list[Literal["troncal", "primaria", "secundaria", "terciaria", "residencial"]] | None = None
+    zona: dict | None = None
+
+
+@app.get("/api/ciudad/catalogo")
+def api_catalogo_ciudad(
+    clase: Annotated[list[str] | None, Query()] = None, offset: Annotated[int, Query(ge=0)] = 0,
+    limite: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict:
+    try:
+        if clase and set(clase) - set(ciudad.CLASES):
+            raise ValueError("Clase vial inválida")
+        filas, meta = ciudad.catalogo(clase)
+    except FileNotFoundError as e:
+        raise HTTPException(503, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"vialidades": filas[offset:offset+limite], "total": len(filas), "snapshot": meta}
+
+
+@app.post("/api/ciudad/estimar", status_code=202)
+def api_estimar_ciudad(req: ConsultaCiudad) -> dict:
+    try:
+        bloques, opciones = ciudad.preparar(req.clases, req.zona, ORTOFOTOS_DIR)
+        if not bloques:
+            raise ValueError("La selección no contiene vialidades")
+        return {"id": COLA_CIUDAD.crear("ciudad", bloques, opciones), "bloques": len(bloques)}
+    except FileNotFoundError as e:
+        raise HTTPException(503, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except lotes.ColaLlena as e:
+        raise HTTPException(429, str(e)) from e
+
+
+@app.get("/api/ciudad/estimar/{id_}")
+def api_ciudad_estado(id_: UUID) -> dict:
+    try:
+        return COLA_CIUDAD.obtener(str(id_))
+    except KeyError as e:
+        raise HTTPException(404, "Trabajo de ciudad caducado o desconocido") from e
+
+
+@app.get("/api/ciudad/estimar/{id_}/xlsx")
+def api_ciudad_excel(id_: UUID) -> Response:
+    datos = api_ciudad_estado(id_)
+    if datos["estado"] != "completo":
+        raise HTTPException(409, "El trabajo aún no tiene resultados finales")
+    return Response(ciudad.excel(datos["resultado"]), media_type=MEDIA["xlsx"],
+                    headers={"Content-Disposition": 'attachment; filename="hermosillo.xlsx"'})
 
 
 if WEB_DIR.is_dir():

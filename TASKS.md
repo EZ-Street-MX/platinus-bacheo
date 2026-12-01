@@ -62,3 +62,6 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [~] (codex, 2026-12-01; #67) Banco sintético de oclusiones listo para revisión.
 - [~] (codex, 2026-12-01; #68) Mapa y exportaciones de evidencia contextual listos para revisión.
 - [~] (codex, 2026-12-01; #69) Co-registro multitemporal y recuperación por fecha listos para revisión.
+
+- [~] (codex, 2026-12-01; #83) Corrida del catálogo completo y tablero, PR listo.
+- [~] (codex, 2026-12-01; #82) Planificador de levantamiento y conversión ODM listos para revisión.
