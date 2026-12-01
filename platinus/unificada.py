@@ -177,6 +177,19 @@ def _abrir_campana(c: list[dict]):
     return raster.abrir_conjunto(rutas, rutas[0].parent / f"_mosaico_{clave}.vrt", **meta)
 
 
+def _asegurar_inegi(nombre: str) -> list[str]:
+    """Descarga/registra las hojas INEGI 1 m que falten; un fallo de red no impide medir con lo que haya."""
+    from . import fuente_inegi
+
+    try:
+        r = fuente_inegi.asegurar_vialidad(nombre)
+    except Exception as exc:  # noqa: BLE001
+        return [f"INEGI: no se pudieron verificar hojas ({str(exc)[:120]})"]
+    return [f"INEGI: hoja {e}" for e in r["errores"]] + (
+        [f"INEGI: hojas descargadas ahora: {', '.join(r['registradas'])}"] if r["registradas"] else []
+    )
+
+
 def medir_vialidad(
     nombre: str,
     *,
@@ -186,6 +199,8 @@ def medir_vialidad(
     registrar_calibracion=True,
 ) -> dict:
     kw = {"fetch": fetch} if fetch else {}
+    auto = fetch is None and carpeta is None and config.AUTO_INEGI
+    avisos_inegi = _asegurar_inegi(nombre) if auto else []
     corr = corridor.identificar(nombre, **kw)
     zona, _ = medicion.zona_y_calzadas(corr)
     base = hibrido.medir_hibrido(nombre, ocupado=ocupado, **kw)
@@ -193,7 +208,7 @@ def medir_vialidad(
     neta = _a_utm(v.get("geometria"))  # asfalto estimado confirmado (superficie OSM)
     no_conf = _a_utm(v.get("geometria_no_confirmado"))  # superficie OSM no confirmada como asfalto
     todo_est = unary_union([neta, no_conf])  # lo que la imagen mide sin importar la etiqueta OSM
-    avisos = list(v["advertencias"])
+    avisos = list(v["advertencias"]) + avisos_inegi
 
     imgs = [
         i for i in ciudad.imagenes(carpeta)

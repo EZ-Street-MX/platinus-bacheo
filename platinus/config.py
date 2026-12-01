@@ -175,6 +175,8 @@ def gsd_max(fuente: str | None) -> float:
 
 # INEGI (~90 MB por hoja): en CI solo se cataloga; la descarga va por `python -m platinus.fuente_inegi`
 VIGIA_DESCARGA_INEGI = os.environ.get("VIGIA_DESCARGA_INEGI", "0" if os.environ.get("CI") else "1") == "1"
+# unificada descarga sola las hojas INEGI que falten para la vialidad pedida (cobertura de toda la ciudad)
+AUTO_INEGI = os.environ.get("PLATINUS_AUTO_INEGI", "0" if os.environ.get("CI") else "1") == "1"
 VIGIA_TIMEOUT_S = 60
 VIGIA_REINTENTOS = 3
 VIGIA_MAX_BYTES = 512 * 1024**2  # igual que el límite de la API de ortofotos
