@@ -47,3 +47,13 @@ Estado: entorno configurado, aplicación **sin iniciar** (ver `PROJECT_STATUS.md
 - **Codex**: módulos independientes con contrato definido (issues con etiqueta `agente:codex`), PRs a `main` que Claude revisa.
 - **ChatGPT**: investigación y documentación (issues `agente:chatgpt`), entregables en `docs/research/`.
 - Asignación y estado: issues de GitHub + `TASKS.md`. Nunca dos agentes en el mismo issue.
+
+## Cola continua de Codex
+Codex trabaja la cola de issues abiertos con etiqueta `agente:codex`, **en orden de etiqueta `prioridad-1` → `prioridad-2` → `prioridad-3`**
+(empate: número de issue menor). Un PR por issue. Al terminar uno, toma el siguiente sin esperar revisión; si un issue depende
+de otro sin integrar, ramifica desde la rama del PR del que depende y dilo en el PR. Claude revisa e integra.
+
+## Alcance de uso y licencias
+Uso **personal/interno, no comercial**: se permiten datasets y pesos con licencia no comercial (p. ej. CC BY-NC-SA: LoveDA,
+OpenEarthMap) con atribución. **No** se permite descarga automatizada de imágenes de servicios cuyos términos la prohíben
+(Google, Bing, Mapbox, Esri sin licencia), con independencia del uso. Imágenes: GeoTIFF aportado por el usuario o fuentes abiertas.
