@@ -31,7 +31,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 
 ## Etapa 4 — Bacheo y proyectos
 - [x] E4-1 Calculadora de bacheo y presupuesto — #2 (codex, módulo integrado; falta UI)
-- [~] (codex #21) E4-UI Pantalla de presupuesto y programa de bacheo
+- [~] (codex, 2026-12-01; PR listo para revisión) E4-UI #21 Pantalla de presupuesto y programa de bacheo
 - [ ] E4-2 Guardado de proyectos e historial
 - [ ] E4-3 Reportes
 

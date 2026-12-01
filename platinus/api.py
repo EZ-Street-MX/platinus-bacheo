@@ -10,13 +10,15 @@ import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+
+from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
@@ -82,9 +84,44 @@ class AnalyzeRequest(BaseModel):
         return v
 
 
+class VialidadPresupuesto(BaseModel):
+    nombre: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    neta_asfalto_m2: float = Field(ge=0, allow_inf_nan=False, strict=True)
+
+
+class DatosBacheo(BaseModel):
+    porcentaje_danado: float = Field(ge=0, le=100, allow_inf_nan=False, strict=True)
+    espesor_cm: float = Field(gt=0, allow_inf_nan=False, strict=True)
+    densidad_t_m3: float = Field(gt=0, allow_inf_nan=False, strict=True)
+    precio_por_tonelada: float | None = Field(default=None, ge=0, allow_inf_nan=False, strict=True)
+    precio_por_m2: float | None = Field(default=None, ge=0, allow_inf_nan=False, strict=True)
+    rendimiento_m2_dia_cuadrilla: float | None = Field(default=None, gt=0, allow_inf_nan=False, strict=True)
+    cuadrillas: int = Field(default=1, ge=1, strict=True)
+
+
+class PresupuestoRequest(BaseModel):
+    vialidades: list[VialidadPresupuesto] = Field(min_length=1, max_length=50)
+    parametros: DatosBacheo
+    base: Literal["Medición IA", "Estimación cartográfica"] | None = None
+
+
+def _programa(req: PresupuestoRequest) -> dict:
+    parametros = req.parametros.model_dump()
+    try:
+        programa = calcular_programa(
+            [(v.nombre.strip(), v.neta_asfalto_m2) for v in req.vialidades],
+            ParametrosBacheo(**parametros),
+        )
+        json.dumps(programa, allow_nan=False)
+    except (ValueError, OverflowError, ZeroDivisionError) as e:
+        raise HTTPException(422, "Los parámetros producen un resultado fuera de rango") from e
+    return {**programa, "parametros": parametros, "base": req.base}
+
+
 class ExportRequest(AnalyzeRequest):
     nombres: list[str] | None = Field(default=None, min_length=1, max_length=50)  # type: ignore[assignment]
     resultado: dict | None = None
+    presupuesto: PresupuestoRequest | None = None
 
 
 app = FastAPI(title="PLATINUS", version="0.1.0")
@@ -138,6 +175,11 @@ def api_analyze(req: AnalyzeRequest) -> dict:
     return _run(req)
 
 
+@app.post("/api/presupuesto")
+def api_presupuesto(req: PresupuestoRequest) -> dict:
+    return _programa(req)
+
+
 @app.post("/api/export/{fmt}")
 def api_export(fmt: str, req: ExportRequest) -> Response:
     if fmt not in MEDIA:
@@ -151,6 +193,11 @@ def api_export(fmt: str, req: ExportRequest) -> Response:
         resultado = _run(req)  # type: ignore[arg-type]
     else:
         raise HTTPException(422, "Se requiere 'nombres' o 'resultado'")
+    if fmt == "xlsx":
+        resultado = dict(resultado)
+        resultado.pop("programa_bacheo", None)
+        if req.presupuesto is not None:
+            resultado["programa_bacheo"] = _programa(req.presupuesto)
     try:
         data = _render(fn, resultado, fmt)
     except Exception as e:

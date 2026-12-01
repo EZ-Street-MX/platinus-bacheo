@@ -63,6 +63,26 @@
       <div id="leyendaMedicion"></div>
     </section>
 
+    <section class="card" id="programaCard" hidden>
+      <h2>Programa de bacheo</h2>
+      <form id="programaForm">
+        <label>Base de superficie <select id="basePrograma"></select></label>
+        <p class="hint">El porcentaje dañado se aplica a la superficie de asfalto de cada vialidad.</p>
+        <div class="programa-campos">
+          <label>Carpeta dañada (%)<input name="porcentaje_danado" type="number" min="0" max="100" step="any" required placeholder="0 a 100"></label>
+          <label>Espesor (cm)<input name="espesor_cm" type="number" min="0" step="any" required placeholder="Espesor de obra"></label>
+          <label>Densidad (t/m³)<input name="densidad_t_m3" type="number" min="0" step="any" required placeholder="Densidad de mezcla"></label>
+          <label>Precio por tonelada<input name="precio_por_tonelada" type="number" min="0" step="any" placeholder="Opcional"></label>
+          <label>Precio por m²<input name="precio_por_m2" type="number" min="0" step="any" placeholder="Opcional"></label>
+          <label>Rendimiento (m²/día/cuadrilla)<input name="rendimiento_m2_dia_cuadrilla" type="number" min="0" step="any" placeholder="Opcional"></label>
+          <label>Cuadrillas<input name="cuadrillas" type="number" min="1" step="1" required placeholder="Número de cuadrillas"></label>
+        </div>
+        <button id="calcularPrograma" type="submit">Calcular programa</button>
+      </form>
+      <p id="estadoPrograma" class="hint" role="status"></p>
+      <div id="tablaPrograma"></div>
+    </section>
+
     <section class="card" id="exportCard" hidden>
       <h2>Exportar</h2>
       <div class="btns">

@@ -95,6 +95,35 @@ def _hoja_medicion(wb: Workbook, medicion: dict) -> None:
     ws.freeze_panes = "C2"
 
 
+COLUMNAS_PROGRAMA = [
+    ("nombre", "Vialidad"), ("superficie_carpeta_m2", "Carpeta (m²)"), ("bacheo_m2", "A bachear (m²)"),
+    ("mezcla_m3", "Mezcla (m³)"), ("toneladas", "Mezcla (t)"), ("costo_por_tonelada", "Costo por tonelaje"),
+    ("costo_por_m2", "Costo por superficie"), ("dias", "Días"),
+]  # fmt: skip
+
+PARAMETROS_PROGRAMA = [
+    ("porcentaje_danado", "Carpeta dañada (%)"), ("espesor_cm", "Espesor (cm)"),
+    ("densidad_t_m3", "Densidad (t/m³)"), ("precio_por_tonelada", "Precio por tonelada"),
+    ("precio_por_m2", "Precio por m²"), ("rendimiento_m2_dia_cuadrilla", "Rendimiento (m²/día/cuadrilla)"),
+    ("cuadrillas", "Cuadrillas"),
+]  # fmt: skip
+
+
+def _hoja_programa(wb: Workbook, programa: dict) -> None:
+    ws = wb.create_sheet("Programa de bacheo")
+    ws.append(["Base de superficie", programa.get("base")])
+    for campo, titulo in PARAMETROS_PROGRAMA:
+        ws.append([titulo, programa["parametros"][campo]])
+    ws.append([])
+    ws.append([titulo for _, titulo in COLUMNAS_PROGRAMA])
+    for celda in ws[ws.max_row]:
+        celda.font = Font(bold=True)
+    ws.freeze_panes = f"B{ws.max_row + 1}"
+    for vialidad in [*programa["vialidades"], {"nombre": "Total", **programa["totales"]}]:
+        ws.append([vialidad.get(campo) for campo, _ in COLUMNAS_PROGRAMA])
+        ws.cell(ws.max_row, 1).data_type = "s"
+
+
 def a_xlsx(resultado: dict, ruta: str | Path) -> None:
     wb = Workbook()
     if resultado.get("tipo") == "medicion_imagen":
@@ -105,6 +134,8 @@ def a_xlsx(resultado: dict, ruta: str | Path) -> None:
         _hoja_medicion(wb, resultado["medicion_ia"])
     else:
         _hoja_estimacion(wb, resultado, "Resumen")
+    if "programa_bacheo" in resultado:
+        _hoja_programa(wb, resultado["programa_bacheo"])
     wb.save(ruta)
 
 
