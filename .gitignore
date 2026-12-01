@@ -1,0 +1,57 @@
+# Secretos
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+credentials*.json
+.claude/settings.local.json
+
+# Caché y temporales
+.cache/
+tmp/
+*.tmp
+*.log
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node
+node_modules/
+
+# Datos pesados y modelos
+data/
+models/
+*.tif
+*.tiff
+*.jp2
+*.ecw
+*.mbtiles
+*.pmtiles
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.zip
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+# Fixtures pequeños de prueba sí se versionan
+!tests/fixtures/**

@@ -1,0 +1,30 @@
+# AGENTS.md — Instrucciones compartidas (Claude Code · Codex · ChatGPT)
+
+## Proyecto
+**PLATINUS**: dado el nombre de una vialidad de Hermosillo, Sonora, calcular los m² de carpeta asfáltica
+(longitudes, anchos variables, carriles, curvas, intersecciones), excluyendo camellones, banquetas,
+áreas verdes y concreto hidráulico. **Nunca inventar mediciones ni porcentajes de precisión.**
+Estado: entorno configurado, aplicación **sin iniciar** (ver `PROJECT_STATUS.md`).
+
+## Protocolo de colaboración (obligatorio)
+1. **Al empezar**: leer `HANDOFF.md` → `PROJECT_STATUS.md` → `TASKS.md`. No re-analizar lo ya registrado.
+2. **Reclamar tarea**: en `TASKS.md` marcar `[~] (agente, fecha)` antes de trabajar; no tomar tareas `[~]` ajenas.
+3. **Antes de crear código**: buscar si ya existe (`rg`); registrar decisiones nuevas en `docs/DECISIONS.md`.
+4. **Al terminar cada sesión/cambio**: reescribir `HANDOFF.md` (plantilla fija, ≤40 líneas), actualizar
+   `PROJECT_STATUS.md` y `TASKS.md`. Commits pequeños con prefijo `[claude]`, `[codex]` o `[chatgpt]`.
+5. Ramas: una por tarea (`<agente>/<tarea>`); no reescribir historia de ramas ajenas.
+
+## Reglas de eficiencia
+- No leer todo el repositorio; búsquedas acotadas y lectura por rangos.
+- Archivos grandes/datos: procesar con scripts, no abrirlos completos.
+- Salidas de terminal reducidas (`| tail`, `-q`). Pruebas específicas, no la suite entera.
+- Respuestas breves; no pegar código completo en el chat (citar `ruta:línea`).
+- Consultas externas con caché: `scripts/cached_fetch.sh` (HTTP) y `scripts/docs.sh` (Context7).
+- Sin agentes paralelos innecesarios. Sin dependencias innecesarias.
+- **El programa no usa LLMs en operación normal** si un algoritmo convencional resuelve el problema.
+
+## Convenciones técnicas
+- Python 3.11+ propuesto (por confirmar en `docs/DECISIONS.md`). CRS de cálculo: EPSG:32612 (UTM 12N).
+- Unidades en nombres (`area_m2`, `ancho_m`). Cada cifra con fuente y fecha.
+- Datos y modelos fuera de git (`data/`, `models/`, `.cache/`). Secretos solo en variables de entorno.
+- Conocimiento especializado: `.claude/skills/*/SKILL.md` (Codex/ChatGPT pueden leerlos directamente cuando el tema aplique).
