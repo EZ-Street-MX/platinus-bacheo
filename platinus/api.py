@@ -5,8 +5,11 @@ from __future__ import annotations
 import importlib
 import inspect
 import json
+import os
 import re
+import shutil
 import tempfile
+import zipfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -217,6 +220,8 @@ def api_export(fmt: str, req: ExportRequest) -> Response:
 
 ORTOFOTOS_DIR = config.DATA_DIR / "ortofotos"
 MAX_ORTOFOTO_BYTES = 512 * 1024 * 1024
+MAX_TESELAS = int(os.environ.get("PLATINUS_MAX_TESELAS", "200"))
+MAX_MOSAICO_BYTES = 4 * 1024**3
 TIFF_SIGNATURES = {b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"}
 
 
@@ -282,6 +287,107 @@ def api_subir_ortofoto(
     return meta
 
 
+def _copiar_limitado(origen, destino: Path, restante: list[int]) -> None:
+    with destino.open("wb") as out:
+        while bloque := origen.read(1024 * 1024):
+            restante[0] -= len(bloque)
+            if restante[0] < 0:
+                raise HTTPException(413, "El conjunto de GeoTIFF excede el límite de tamaño")
+            out.write(bloque)
+
+
+@app.post("/api/ortofotos/mosaico", status_code=201)
+def api_subir_mosaico(
+    archivos: Annotated[list[UploadFile], File()],
+    fuente: Annotated[str, Form(max_length=500)],
+    licencia: Annotated[str, Form(max_length=500)],
+    fecha: Annotated[date | None, Form()] = None,
+    fechas: Annotated[str | None, Form(max_length=20000)] = None,
+) -> dict:
+    """Varios GeoTIFF (o un ZIP) -> un mosaico VRT; `fechas` = JSON {archivo: AAAA-MM-DD} opcional."""
+    abrir_conjunto = _find("platinus.raster", ("abrir_conjunto",))
+    if abrir_conjunto is None:
+        raise HTTPException(501, "Módulo de ortofotos no disponible")
+    fuente, licencia = fuente.strip(), licencia.strip()
+    if not fuente or not licencia:
+        raise HTTPException(422, "Se requieren fuente y licencia de la ortofoto")
+    try:
+        por_archivo = json.loads(fechas) if fechas else {}
+        if not isinstance(por_archivo, dict):
+            raise ValueError
+        por_archivo = {str(k): date.fromisoformat(v).isoformat() for k, v in por_archivo.items()}
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, "'fechas' debe ser un objeto JSON {archivo: AAAA-MM-DD}") from e
+
+    mosaico_id = str(uuid4())
+    ORTOFOTOS_DIR.mkdir(parents=True, exist_ok=True)
+    final = ORTOFOTOS_DIR / f"{mosaico_id}_teselas"
+    ruta, datos = ORTOFOTOS_DIR / f"{mosaico_id}.tif", ORTOFOTOS_DIR / f"{mosaico_id}.json"
+    with tempfile.TemporaryDirectory(dir=ORTOFOTOS_DIR) as temp:
+        carpeta = Path(temp) / final.name
+        carpeta.mkdir()
+        restante = [MAX_MOSAICO_BYTES]
+        rutas: list[Path] = []
+
+        def agregar(nombre: str, origen) -> None:
+            nombre = Path(nombre.replace("\\", "/")).name  # sin rutas: evita escapes de directorio
+            if not nombre.lower().endswith((".tif", ".tiff")) or nombre.startswith("."):
+                return
+            if len(rutas) >= MAX_TESELAS:
+                raise HTTPException(413, f"Más de {MAX_TESELAS} teselas")
+            if (carpeta / nombre).exists():
+                raise HTTPException(422, f"Nombre de GeoTIFF repetido: {nombre}")
+            destino = carpeta / nombre
+            _copiar_limitado(origen, destino, restante)
+            with destino.open("rb") as f:
+                if f.read(4) not in TIFF_SIGNATURES:
+                    raise HTTPException(422, f"{nombre} no es un GeoTIFF")
+            rutas.append(destino)
+
+        for up in archivos:
+            nombre = up.filename or ""
+            if nombre.lower().endswith(".zip"):
+                try:
+                    with zipfile.ZipFile(up.file) as z:
+                        for info in z.infolist():
+                            if not info.is_dir():
+                                with z.open(info) as f:
+                                    agregar(info.filename, f)
+                except zipfile.BadZipFile as e:
+                    raise HTTPException(422, "ZIP inválido") from e
+            else:
+                agregar(nombre, up.file)
+        if len(rutas) < 1:
+            raise HTTPException(422, "No se recibió ningún GeoTIFF")
+        vrt = carpeta / "mosaico.vrt"
+        fecha_iso = fecha.isoformat() if fecha else None
+        try:
+            orto = abrir_conjunto(
+                rutas, vrt, fuente=fuente, licencia=licencia, fechas=por_archivo, fecha=fecha_iso
+            )
+        except (ValueError, OSError) as e:
+            raise HTTPException(422, f"Conjunto de GeoTIFF inválido: {e}") from e
+        fechas_t = sorted(t["fecha"] for t in orto.teselas if t["fecha"])
+        meta = {
+            "id": mosaico_id, "fuente": fuente, "licencia": licencia, "fecha": orto.fecha,
+            "fecha_min": fechas_t[0] if fechas_t else None, "fecha_max": fechas_t[-1] if fechas_t else None,
+            "gsd_m": orto.gsd_m, "crs": orto.crs, "teselas": orto.teselas,
+        }
+        # El VRT se guarda como {id}.tif (GDAL lo detecta por contenido) con rutas relativas a la carpeta.
+        vrt_final = vrt.read_text(encoding="utf-8").replace(
+            "relativeToVRT=\"1\">", f"relativeToVRT=\"1\">{final.name}/"
+        )
+        carpeta_vrt = Path(temp) / ruta.name
+        carpeta_vrt.write_text(vrt_final, encoding="utf-8")
+        registro = Path(temp) / datos.name
+        registro.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        vrt.unlink()
+        shutil.move(str(carpeta), final)
+        carpeta_vrt.replace(ruta)
+        registro.replace(datos)
+    return meta
+
+
 @app.get("/api/ortofotos")
 def api_listar_ortofotos() -> list[dict]:
     return [
@@ -308,6 +414,7 @@ def api_medir(req: MedirRequest) -> dict:
     meta = json.loads(registro.read_text(encoding="utf-8"))
     try:
         orto = abrir(ruta, fuente=meta["fuente"], licencia=meta["licencia"], fecha=meta["fecha"])
+        orto.teselas = meta.get("teselas") or []
         modelo = segmentador()
         vialidades = []
         for nombre in req.nombres:

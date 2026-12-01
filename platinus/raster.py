@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from xml.sax.saxutils import quoteattr
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 import numpy as np
 import rasterio
@@ -208,7 +208,8 @@ def abrir_conjunto(
         with rasterio.open(ruta) as src:
             alineada = (
                 src.crs == utm and src.transform.b == 0 and src.transform.d == 0
-                and np.isclose(src.transform.a, gsd, rtol=1e-4) and np.isclose(-src.transform.e, gsd, rtol=1e-4)
+                and np.isclose(src.transform.a, gsd, rtol=1e-4)
+                and np.isclose(-src.transform.e, gsd, rtol=1e-4)
                 and np.isclose((src.transform.c - x0) / gsd, round((src.transform.c - x0) / gsd), atol=1e-3)
                 and np.isclose((y1 - src.transform.f) / gsd, round((y1 - src.transform.f) / gsd), atol=1e-3)
             )
@@ -217,7 +218,6 @@ def abrir_conjunto(
                 c0 = round((src.transform.c - x0) / gsd)
                 r0 = round((y1 - src.transform.f) / gsd)
                 w, h = src.width, src.height
-                nodata = src.nodata
             else:
                 c0 = max(0, int(np.floor((caja[0] - x0) / gsd)))
                 r0 = max(0, int(np.floor((y1 - caja[3]) / gsd)))
@@ -232,7 +232,6 @@ def abrir_conjunto(
                         dst_transform=tr, dst_crs=utm, resampling=Resampling.bilinear,
                         src_nodata=src.nodata, dst_nodata=0,
                     )
-                nodata = 0
         if reproyectada:
             with rasterio.open(
                 ruta, "w", driver="GTiff", height=h, width=w, count=3, dtype="uint8",
@@ -247,20 +246,22 @@ def abrir_conjunto(
     bandas = []
     for b in (1, 2, 3):
         src_xml = "".join(
-            f"<SimpleSource><SourceFilename relativeToVRT=\"1\">{_xml(r.name if r.parent == destino.parent else str(r))}"
-            f"</SourceFilename><SourceBand>{b}</SourceBand>"
-            f"<SrcRect xOff=\"0\" yOff=\"0\" xSize=\"{w}\" ySize=\"{h}\"/>"
-            f"<DstRect xOff=\"{c0}\" yOff=\"{r0}\" xSize=\"{w}\" ySize=\"{h}\"/></SimpleSource>"
+            '<ComplexSource><SourceFilename relativeToVRT="1">'
+            f"{_xml(r.name)}</SourceFilename><SourceBand>{b}</SourceBand>"
+            f'<SrcRect xOff="0" yOff="0" xSize="{w}" ySize="{h}"/>'
+            f'<DstRect xOff="{c0}" yOff="{r0}" xSize="{w}" ySize="{h}"/>'
+            "<NODATA>0</NODATA></ComplexSource>"
             for r, c0, r0, w, h in fuentes
         )
+        color = ("Red", "Green", "Blue")[b - 1]
         bandas.append(
             f'<VRTRasterBand dataType="Byte" band="{b}"><NoDataValue>0</NoDataValue>'
-            f"<ColorInterp>{('Red', 'Green', 'Blue')[b - 1]}</ColorInterp>{src_xml}</VRTRasterBand>"
+            f"<ColorInterp>{color}</ColorInterp>{src_xml}</VRTRasterBand>"
         )
-    wkt = _xml(utm.to_wkt())
+    gt = ", ".join(repr(float(v)) for v in (x0, gsd, 0, y1, 0, -gsd))
     destino.write_text(
-        f'<VRTDataset rasterXSize="{ancho}" rasterYSize="{alto}"><SRS>{wkt}</SRS>'
-        f"<GeoTransform>{float(x0)!r}, {float(gsd)!r}, 0, {float(y1)!r}, 0, {-float(gsd)!r}</GeoTransform>{''.join(bandas)}</VRTDataset>",
+        f'<VRTDataset rasterXSize="{ancho}" rasterYSize="{alto}"><SRS>{_xml(utm.to_wkt())}</SRS>'
+        f"<GeoTransform>{gt}</GeoTransform>{''.join(bandas)}</VRTDataset>",
         encoding="utf-8",
     )
     fmin, _ = _fecha_rango([m["fecha"] for m in meta])
