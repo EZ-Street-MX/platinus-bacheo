@@ -31,10 +31,10 @@ jobs:
       - name: Contraseña de la app como secreto del Space (requisito para hacerlo público)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          PLATINUS_PASSWORD: ${{ secrets.PLATINUS_PASSWORD }}
+          PLATINUS_PASSWORD: ${{ secrets.PLATINUS_PASSWORD || secrets.PASSWORD }}
         run: |
           if [ -z "$PLATINUS_PASSWORD" ]; then
-            echo "::error::Falta el secreto PLATINUS_PASSWORD en GitHub Actions; sin contraseña el Space no se publica."; exit 1
+            echo "::error::Falta el secreto PASSWORD (o PLATINUS_PASSWORD) en GitHub Actions; sin contraseña el Space no se publica."; exit 1
           fi
           python - <<'PY'
           import os
@@ -82,7 +82,7 @@ jobs:
       - name: Esperar construcción y verificar la app
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          PLATINUS_PASSWORD: ${{ secrets.PLATINUS_PASSWORD }}
+          PLATINUS_PASSWORD: ${{ secrets.PLATINUS_PASSWORD || secrets.PASSWORD }}
         run: |
           estado() { curl -fsS -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$HF_SPACE/runtime" | jq -r .stage; }
           for i in $(seq 1 12); do s=$(estado); echo "stage=$s"; [ "$s" != "RUNNING" ] && break; sleep 10; done
