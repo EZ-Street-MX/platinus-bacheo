@@ -136,3 +136,19 @@ INCIERTO_MIN_M2 = 1.0  # trozos no explicados menores que esto se ignoran (ruido
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
 SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")
 RUTA_MODELO_ONNX = Path(os.getenv("PLATINUS_MODELO_ONNX", "models/segmentador.onnx"))
+
+# Estrategia híbrida (platinus/hibrido.py). Heurística, calibrar con validación: TODO el bloque.
+HIB_SEP_MAX_M = 400.0  # separación máx. entre puntos de control propuestos en tramos sin eventos
+HIB_INTERP_MAX_M = 300.0  # distancia máx. entre puntos medidos para que el tramo interpolado sea "medido"
+HIB_EXTRAP_M = 150.0  # más allá del último punto medido, hasta esta distancia es "inferido"; luego "estimado"
+HIB_CRUCE_OFFSET_M = 20.0  # distancia del punto propuesto al centro de un cruce (fuera de la intersección)
+HIB_CRUCE_DIST_M = 40.0  # distancia máx. cruce-eje de la calzada para proponer puntos en esa calzada
+HIB_EXTREMO_M = 10.0  # inset de los puntos propuestos en los extremos de la calzada
+HIB_CAMBIO_M = 10.0  # distancia a cada lado de un cambio de carriles / inicio-fin de enlace
+HIB_FUSION_PUNTOS_M = 8.0  # propuestas a menos de esto se fusionan en una (motivos concatenados)
+HIB_CURV_VENT_M = 30.0  # ventana para medir el giro del eje
+HIB_CURV_GRADOS = 20.0  # giro del eje en la ventana a partir del cual hay "curva fuerte"
+HIB_PASO_POLIGONO_M = 2.0  # muestreo de los bordes a lo largo del eje
+HIB_PASO_IMAGEN_M = 25.0  # separación de los puntos fuente=imagen derivados de la medición v5.1
+HIB_LINK_TOL_M = 3.0  # un extremo de enlace a esta distancia de otra calzada se considera conectado
+HIB_RAYO_MAX_M = 40.0  # longitud máx. del transecto para leer bordes medidos en imagen

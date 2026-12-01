@@ -66,3 +66,9 @@ excluido 8,029 m²; bordes: 34 estaciones fiables, 25 interpoladas, 21 inciertas
 1,825 vs 1,771 m², IoU 0.727 (v3 0.644). Superposición: `docs/evidencias/oam-periferico-v51.jpg`. Las sombras de árboles ya
 quedan como asfalto (el segmentador las clasifica como asfalto oscuro); los huecos no explicados quedan en **incierto (gris)**,
 no se suman. **Error real aún no cuantificado** (falta referencia humana/campo).
+
+### Modo híbrido (puntos de control) vs medición por imagen — Periférico Sur (2026-12-01)
+Consistencia con la medición automática v5.1 (no exactitud de campo); tramo cubierto ~600 m, pocas estaciones fiables:
+estimado −49.6 %; 4 puntos propuestos −9.5 %; 4 puntos en extremos +7.8 %; cada 50 m +6.2 %; cada 25 m (5 puntos) +4.6 %.
+Bordes: distancia media 0.18–1.45 m según puntos. El eje OSM está descentrado hasta 6 m → anchos por lado obligatorios.
+Detalle: `docs/evaluacion/hibrido.md`.

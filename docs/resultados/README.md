@@ -15,3 +15,8 @@ OSM × ancho de carril NOM-004 (supuesto). **No es medición por imagen; sin val
 | Traslape entre vialidades (cruces) | 92,220 m² |
 
 Tabla por vialidad: `hermosillo_cartografico.csv`. No encontrada: Calle H.
+
+> **Advertencia (2026-12-01):** en el único tramo con imagen (Periférico Sur, ortofoto OAM), el modo estimado
+> (carriles OSM × ancho de carril) quedó **−49.6 %** respecto a la medición por imagen (`docs/evaluacion/hibrido.md`):
+> OSM registra 2 carriles por sentido en una calzada mucho más ancha. Estas cifras de ciudad pueden estar
+> **sustancialmente subestimadas**; usar el modo híbrido (puntos de control) para cualquier dato de obra.
