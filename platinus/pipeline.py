@@ -58,8 +58,13 @@ def _pct_longitud_por_confianza(segmentos: list[area.Segmento]) -> dict[str, flo
 
 
 def _exclusiones(
-    bruto: BaseGeometry, consultar: bool, fetch: Callable[[str], dict], avisos: list[str]
+    bruto: BaseGeometry, consultar: bool | None, fetch: Callable[[str], dict], avisos: list[str]
 ) -> dict[str, BaseGeometry] | None:
+    if consultar is not False and fetch is overpass.fetch and config.RUTA_INDICE.is_file():
+        if exclusiones.indice_disponible(config.RUTA_INDICE):
+            return exclusiones.buscar_local(bruto, config.RUTA_INDICE)
+        avisos.append(f"{AVISO_SIN_EXCLUSIONES}: reconstruir el índice local para agregar polígonos")
+        return None
     if not consultar:
         avisos.append(AVISO_SIN_EXCLUSIONES)
         return None
@@ -90,7 +95,7 @@ def _analizar_vialidad(
     seg_m: float,
     ancho_carril_m: float,
     overrides: dict[str, float] | None,
-    consultar_exclusiones: bool,
+    consultar_exclusiones: bool | None,
     ocupado: dict[str, BaseGeometry],
     fetch: Callable[[str], dict],
 ) -> dict:
@@ -187,7 +192,7 @@ def analyze(
     ancho_carril_m: float | None = None,
     overrides: dict[str, float] | None = None,
     *,
-    consultar_exclusiones: bool = False,
+    consultar_exclusiones: bool | None = None,
     fetch: Callable[[str], dict] = overpass.fetch,
 ) -> dict:
     """Carpeta asfáltica por vialidad y del lote. `overrides` = {segment_id | 'w<osm_id>': ancho_m}."""

@@ -99,3 +99,27 @@ def test_cache_overpass(tmp_path, monkeypatch):
     os.utime(ruta, (viejo, viejo))
     with pytest.raises(overpass.OverpassError):
         overpass.fetch("q", espejos=[])
+
+
+def test_pipeline_aplica_exclusiones_locales_por_defecto(tmp_path, monkeypatch):
+    from platinus import exclusiones
+
+    ruta = tmp_path / "indice.sqlite"
+    ruta.touch()
+    monkeypatch.setattr(config, "RUTA_INDICE", ruta)
+    referencia = pipeline.analyze(["Bulevar Prueba"], fetch=syn.fetch_falso, consultar_exclusiones=True)
+    monkeypatch.setattr(corridor, "identificar", lambda nombre, **kw: corridor_con_ortoways(nombre))
+    monkeypatch.setattr(exclusiones, "indice_disponible", lambda r: True)
+    def buscar(bruto, ruta):
+        return exclusiones.obtener(bruto, syn.fetch_falso)
+
+    monkeypatch.setattr(exclusiones, "buscar_local", buscar)
+    res = pipeline.analyze(["Bulevar Prueba"])
+    assert res["vialidades"][0]["excluidas_m2"] == referencia["vialidades"][0]["excluidas_m2"]
+    sin = pipeline.analyze(["Bulevar Prueba"], consultar_exclusiones=False)
+    assert sin["vialidades"][0]["excluidas_m2"]["total"] == 0
+
+
+def corridor_con_ortoways(nombre):
+    objetivos, cruces = corridor.parsear(syn.fetch_falso("way"))
+    return corridor.construir(nombre, corridor.candidatos(objetivos, nombre), cruces, {})
