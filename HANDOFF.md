@@ -13,22 +13,18 @@
 - Ejecutar: `pip install -e ".[dev]"`; índice `python -m scripts.build_index --pbf data/sonora.osm.pbf`
   (extracto en download.openstreetmap.fr; **reconstruir tras cambios en `names.py`**); `uvicorn platinus.api:app`.
 
-## Hallazgo más importante (siguiente paso)
-**Ortofotos INEGI 1:10 000, 1 m, color, vuelo ≈2010**, gratuitas y descargables sin cuenta (términos INEGI con atribución).
-Método completo: `docs/research/inegi-ortofotos.md` (API de catálogo por punto, patrón `.../geografia/ortofoto_1_10/<UPC>_b.zip`,
-lectura del `.bil` y georreferencia), scripts en `scripts/poc/inegi/`. Hojas en color de Hermosillo: H12D41 d2, d3, d4, e1, e3, a4, b3
-(faltan revisar c, f, d1, e2, e4, H12D31, H12D42).
-Prueba Periférico Sur (zona común): INEGI 1 m **13,278 m²** vs OAM 6.5 cm **12,954 m²** → **+2.5 %**, IoU 0.74, desfase ≈2 m.
-Consistencia entre imágenes (n=1 tramo, 10 años de diferencia), **no** exactitud de campo.
-**Pendiente inmediato:** `platinus/fuente_inegi.py` (catálogo → descarga → BIL→GeoTIFF → registro), integrarlo al vigía y a
-`unificada` (prioridad: menor GSD, luego más reciente; advertir imagen > 5 años) y medir Solidaridad completo. Agente detenido sin código.
+## INEGI 1 m implementado (2026-12-01)
+`platinus/fuente_inegi.py`: catálogo por rejilla (41 hojas color 1 m, vuelo 2010, cubren toda la ciudad; caché
+`data/inegi_catalogo.json`) → ZIP → BIL→GeoTIFF → registro. `unificada` descarga sola las hojas faltantes (`AUTO_INEGI`,
+apagado en CI) y une hojas contiguas como mosaico VRT (`_campanas`). CLI: `python -m platinus.fuente_inegi "<vía>"`.
+Segmentación corregida (DECISIONS #25): sin 2 grupos, asfalto = cercano a la referencia del eje en V y r−b.
 
-## Resultados reales actuales
-| Vialidad | Medido | Estimado (intervalo) | Incierto | Cobertura imagen |
-|---|---|---|---|---|
-| Periférico Sur (OAM) | 13,369 + 9 inferido | 13,849 | 1,295 | 37 % |
-| Bulevar Solidaridad | 0 | 501,062 (436,409–994,171) | 16,210 | 0 % |
-El estimado por carriles OSM salió −49.6 % vs imagen en el único tramo con verdad; usar solo como estimado.
+## Resultados reales actuales (INEGI 2010, sin validación de campo)
+| Vialidad | Medido | Incierto | Estimado | Cobertura | Corredor |
+|---|---|---|---|---|---|
+| Periférico Sur | 49,426 | 2,756 | 0 | 100 % | 1.5 km |
+| Bulevar Solidaridad | 794,700 | 33,952 | 5,484 | 98.9 % | 20.1 km |
+INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibración n=1). Imagen de 2010: obras posteriores no aparecen.
 
 ## Descartado con prueba (no repetir; detalle en `docs/research/`)
 Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS (6–7 m/px; GeoEye/WorldView
@@ -37,11 +33,10 @@ trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben
 Video y captura manual: excluidos por el usuario.
 
 ## Bloqueos
-- Sin referencia independiente (campo o trazado humano) no se puede afirmar error < 5 %.
-- Hugging Face Space: cupo CPU gratuito agotado; la app corre local con Docker.
-- Codex sin issues activos (#91–#93 `en-pausa`). ChatGPT/Claude local: #12, #64, #81, #95, #112, #114 abiertos.
+- Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
+- Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
-1. Implementar `fuente_inegi.py` + integración (arriba) y medir Solidaridad y Periférico Sur con INEGI.
-2. Comparar INEGI vs OAM en más tramos si aparecen; recalibrar intervalo del estimado (`unificada.calibrar_estimado`).
-3. Revisar la mesa #112 y responder críticas; mantener `TASKS.md`.
+1. Auditoría #25 pendiente: lados que saturan la cota de `cotas_calzada` → `incierto`; escalar parámetros px por GSD.
+2. Revisar PRs de Codex #118 (posteriores a 2010) y #119 (lotes); integrar #117 en `docs/VALIDACION.md`.
+3. Recalibrar estimado con más tramos (`unificada.calibrar_estimado`).

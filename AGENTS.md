@@ -17,14 +17,16 @@
 
 ## Forma de trabajar
 - **Inicio**: leer `HANDOFF.md` y `TASKS.md`; no repetir lo ya registrado (resultados en `docs/`, decisiones en `docs/DECISIONS.md`).
-- **Ante un bloqueo** (rol investigador/arquitecto): cuestionar el método, ≥ 5 alternativas distintas (incl. otras
-  industrias), descomponer el problema, comparar precisión/costo/velocidad/automatización/legalidad, **prueba de concepto
-  con datos reales** antes de descartar, registrar resultados negativos en `docs/research/`. Debate entre agentes: issue #112.
-- **Eficiencia**: búsquedas acotadas, lectura por rangos, datos grandes por script, salidas cortas, pruebas específicas,
-  respuestas breves (citar `ruta:línea`), caché para consultas externas (`scripts/cached_fetch.sh`, `scripts/docs.sh`),
-  sin dependencias ni agentes innecesarios, máx. 3 reintentos por fallo.
-- **Modelos**: económico (Haiku / mini) para búsqueda y resúmenes; principal (Sonnet / Codex) para desarrollo; experto
-  (Opus) solo para arquitectura, geodesia difícil o fallos tras 3 intentos; documentar lo resuelto y volver al principal.
+- **Una tarea prioritaria a la vez.** Ante un bloqueo: cuestionar el método y probar con datos reales la alternativa más
+  prometedora (no 5 por obligación); investigación extensa → issue `agente:chatgpt`; código independiente → issue `agente:codex`.
+  Resultados negativos en `docs/research/`.
+- **Consumo de tokens (prioridad alta)**: leer por rangos/grep, nunca archivos completos sin necesidad; salidas ≤ 30 líneas
+  (`| tail`, `| head`, `-q`); pruebas relevantes primero (`-k`), suite completa solo antes de PR; procesamiento masivo con
+  scripts Python; no consultar GitHub repetidamente; no esperar con sondeos ni ciclos de notificaciones; imágenes solo si
+  son indispensables y reducidas; no repetir lo ya documentado; respuestas extremadamente breves; caché para consultas externas
+  (`scripts/cached_fetch.sh`, `scripts/docs.sh`); máx. 3 reintentos por fallo.
+- **Modelos**: Sonnet principal; Haiku para búsqueda/resúmenes; Opus solo con petición explícita o fallo tras 3 intentos.
+  Subagentes solo si ahorran contexto real (tarea aislada y larga).
 - **Cierre**: actualizar `HANDOFF.md` (≤ 60 líneas) y `TASKS.md`; commits pequeños con prefijo `[claude]`/`[codex]`/`[chatgpt]`;
   una rama por tarea (`<agente>/<tarea>`); no reescribir ramas ajenas; PR a `main`.
 

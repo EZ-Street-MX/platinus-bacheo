@@ -3,10 +3,11 @@
 Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` issue. Historial completo: git log y PRs.
 
 ## Prioridad 1 — medición automática con imágenes INEGI 1 m
-- [ ] `platinus/fuente_inegi.py`: catálogo por rejilla de puntos, descarga, BIL→GeoTIFF, registro (método: `docs/research/inegi-ortofotos.md`)
-- [ ] Integrar INEGI al vigía y a `unificada` (prioridad menor GSD/más reciente; advertencia de fecha > 5 años)
-- [ ] Medir Solidaridad, Periférico Sur y el resto de bulevares con INEGI; documentar en `docs/VALIDACION.md`
-- [ ] Detectar automáticamente obras posteriores a 2010 (comparar INEGI vs OSM/OAM; marcar incierto)
+- [x] `platinus/fuente_inegi.py`: catálogo por rejilla de puntos, descarga, BIL→GeoTIFF, registro (método: `docs/research/inegi-ortofotos.md`)
+- [x] Integrar INEGI al vigía y a `unificada` (prioridad menor GSD/más reciente; advertencia de fecha > 5 años)
+- [x] Medir Solidaridad y Periférico Sur (HANDOFF) · [ ] resto de bulevares con INEGI; documentar en `docs/VALIDACION.md`
+- [ ] Detectar obras posteriores a 2010 → Codex #118 · lotes → Codex #119 · referencia → ChatGPT #117
+- [ ] DECISIONS #25: cota saturada → incierto; parámetros px escalados por GSD
 
 ## Prioridad 2 — validación y calibración
 - [ ] Referencia independiente (campo o trazado humano) para medir error real — bloqueado por condición de cero trabajo manual
