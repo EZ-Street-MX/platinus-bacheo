@@ -62,3 +62,12 @@ y hash de las constantes de `config` (SEG_*, ANCHO_*, PRIOR_*, etc.).
 Las exclusiones OSM en vivo (`fetch=None`) quedan congeladas hasta el TTL de 7 días (decisión consciente).
 Las correcciones se calculan y cachean aparte, con la secuencia completa de operaciones en la clave.
 Las entradas caducan a los siete días y se limita el espacio por tipo de resultado.
+
+## Decisiones 2026-12-01 (cierre de sesión)
+| # | Fecha | Decisión | Motivo | Agente |
+|---|---|---|---|---|
+| 20 | 2026-12-01 | Condición de automatización completa: núcleo = medición por imagen abierta + estimado con intervalo empírico; modo híbrido (puntos de control) solo opcional | Decisión del usuario; PoC de fuentes automáticas | claude |
+| 21 | 2026-12-01 | Inferencia bajo oclusiones solo con evidencia bilateral de la misma calzada; sin interpolar a través de cruces/islas/cambios de carriles | Revisión de ChatGPT (#109): FP inferido 23→0 m² en el banco | claude |
+| 22 | 2026-12-01 | Intervalo del estimado: factor superior ≥ 1.98 mientras haya < 3 tramos medidos | n=1 tramo con verdad de imagen (−49.6 %) | claude |
+| 23 | 2026-12-01 | Fuente prioritaria siguiente: ortofotos INEGI 1:10 000 (1 m, ≈2010), descarga automática y legal | +2.5 % vs OAM 6.5 cm en Periférico Sur (IoU 0.74) | claude |
+| 24 | 2026-12-01 | Descartados: video/captura manual (usuario), Esri/Google (términos), SAR/EarthView/KartaView (sin cobertura), Sentinel-2/huellas/GPS (precisión insuficiente) | Pruebas de concepto en `docs/research/` | claude |
