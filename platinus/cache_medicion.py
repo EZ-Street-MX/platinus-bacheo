@@ -13,6 +13,9 @@ _MAX_ENTRADAS = 128
 _MAX_BYTES = 32 * 1024**2
 _MAX_DISCO = 256 * 1024**2
 _TTL_S = 7 * 86400
+CACHE_VERSION = 2  # incrementar al cambiar el algoritmo para invalidar cachés viejas
+_TIPOS_CONFIG = (int, float, str, bool, tuple, list, dict, frozenset, set)
+_EXT_MOSAICO = {".tif", ".tiff", ".vrt"}
 
 
 def firma(ruta: Path):
@@ -26,12 +29,30 @@ def firma(ruta: Path):
 
 def firma_ortofoto(ruta):
     ruta = Path(ruta)
-    mosaico = ruta.with_name(ruta.stem + "-teselas")
-    return firma(ruta), [firma(p) for p in sorted(mosaico.glob("*")) if p.is_file()]
+    mosaico = ruta.with_name(ruta.stem + "_teselas")  # api.py: {id}_teselas/ con mosaico.vrt
+    firmas = []
+    for p in sorted(mosaico.glob("*")) if mosaico.is_dir() else []:
+        if p.is_file() and p.suffix.lower() in _EXT_MOSAICO:
+            f = firma(p)
+            firmas.append((p.name, *f[1:]))
+    return firma(ruta), firmas
+
+
+def firma_config():
+    """Hash de las constantes MAYÚSCULAS (num/str/tupla) de config que afectan al cálculo."""
+    valores = {}
+    for k, v in vars(config).items():
+        if k.isupper() and not k.startswith("_") and isinstance(v, _TIPOS_CONFIG):
+            valores[k] = v
+    for k in ("DATA_DIR", "RUTA_INDICE"):
+        valores.pop(k, None)
+    texto = json.dumps(valores, sort_keys=True, default=lambda o: sorted(o, key=repr))
+    return hashlib.sha256(texto.encode()).hexdigest()
 
 
 def ejecutar(espacio, clave, calcular):
     """Falla de forma abierta si el almacenamiento no está disponible."""
+    clave = (CACHE_VERSION, firma_config(), clave)
     llave = json.dumps(clave, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(llave.encode()).hexdigest()
     carpeta = config.DATA_DIR / "cache-mediciones" / espacio
