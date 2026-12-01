@@ -30,10 +30,10 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - **BLOQUEO:** ortofoto de alta resolución con licencia (ver #4); sin ella el motor se prueba con rásters sintéticos.
 
 ## Etapa 4 — Bacheo y proyectos
-- [x] E4-1 Calculadora de bacheo y presupuesto — #2 (codex, módulo integrado; falta UI)
-- [~] (codex, 2026-12-01; PR listo para revisión) E4-UI #21 Pantalla de presupuesto y programa de bacheo
-- [ ] E4-2 Guardado de proyectos e historial
-- [ ] E4-3 Reportes
+- [x] E4-1 Calculadora de bacheo y presupuesto — #2 (codex)
+- [x] E4-UI Pantalla de presupuesto y programa de bacheo — #21 (codex, integrado)
+- [~] (codex #25) E4-2 Guardado de proyectos e historial
+- [~] (codex #25) E4-3 Reporte PDF
 
 ## Mantenimiento
 - [ ] P-OPT Revisión mensual de herramientas de optimización (próxima: 2027-01)

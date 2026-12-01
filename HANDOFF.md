@@ -9,6 +9,9 @@
 - Índice local construido con extracto OSM Sonora (18,277 vías, 5 s): lote de 9 bulevares en 3.8 s (antes >28 min con Overpass).
 - Dockerfile multi-etapa probado (índice dentro de la imagen); guía `docs/PUBLICACION.md`.
 
+- Integrados también: #23 pantalla de presupuesto (Codex) y `platinus/validacion.py` (IoU, error de área, anchos, bootstrap).
+- Borrador de solicitud a IMPLAN listo en issue #4 (no enviado; requiere autorización del usuario).
+
 ## Archivos clave
 `platinus/{indice,raster,segmentacion,vectorizar,medicion,budget,kml}.py`, `platinus/api.py`, `web/`, `scripts/build_index.py`,
 `docs/CONTRATOS_IA.md`, `docs/evidencias/medicion-ia.png` (ortofoto **sintética**).
