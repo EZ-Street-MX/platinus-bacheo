@@ -38,8 +38,8 @@
 - `surface=paved`/ausente → "material no confirmado" (no se suma al neto).
 
 ## Etapa 3 (visión computacional) — estado
-- Contratos: `docs/CONTRATOS_IA.md`. Hecho (Claude): `segmentacion.py` (clásico, sin pesos), `medicion.py`.
-- Asignado a Codex: #7 índice local, #8 raster, #9 vectorizar, #10 web/Excel IA (activables con `@codex` cuando exista su entorno).
+- Contratos: `docs/CONTRATOS_IA.md`. Hecho (Claude): `segmentacion.py` (clásico, sin pesos), `medicion.py`, `raster.py` (#8), `vectorizar.py` (#9); flujo nombre→ortofoto→m² probado con ráster sintético.
+- Asignado a Codex: #7 índice local, #10 web/Excel IA, #2, #3 (la mención @codex en GitHub falla: activar desde chatgpt.com/codex).
 - ChatGPT: #4 fuentes/solicitud IMPLAN, #11 modelos con licencia, #12 revisión y protocolo de validación.
 - Sin ortofoto con licencia no hay medición real: solo pruebas sintéticas.
 
