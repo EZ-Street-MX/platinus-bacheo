@@ -53,13 +53,14 @@
       <h2>Cargar ortofoto</h2>
       <a href="/anotar.html">Anotar polígonos de referencia</a>
       <form id="subirOrtofoto">
-        <label for="archivoOrtofoto">Archivo GeoTIFF (hasta 512 MiB)</label>
-        <input id="archivoOrtofoto" name="archivo" type="file" accept=".tif,.tiff,image/tiff" required>
+        <label for="archivoOrtofoto">GeoTIFF (uno, varios o un ZIP de teselas)</label>
+        <input id="archivoOrtofoto" name="archivo" type="file" accept=".tif,.tiff,.zip,image/tiff,application/zip" multiple required aria-describedby="ayudaOrtofoto">
+        <small id="ayudaOrtofoto">Un solo GeoTIFF: hasta 512 MiB. Varios archivos o ZIP: se unen en un mosaico; deben tener la misma resolución (±5 %).</small>
         <label for="fuenteOrtofoto">Fuente</label>
         <input id="fuenteOrtofoto" name="fuente" type="text" maxlength="500" required>
         <label for="licenciaOrtofoto">Licencia de procesamiento</label>
         <input id="licenciaOrtofoto" name="licencia" type="text" maxlength="500" required>
-        <label for="fechaOrtofoto">Fecha de la imagen (opcional)</label>
+        <label for="fechaOrtofoto">Fecha de la imagen (opcional; se aplica a todas las teselas)</label>
         <input id="fechaOrtofoto" name="fecha" type="date">
         <button type="submit">Cargar ortofoto</button>
       </form>

@@ -47,7 +47,7 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 
 ## Cola Codex (ronda 3)
 - [~] (codex, 2026-12-01; #42, P1; PR listo) EdiciÃ³n manual de superficies, lÃ­mites y tramo manual (caso Kino)
-- [x] (claude, 2026-12-01; #43; PR abierto) Ortofotos multi-tesela (VRT/ZIP); falta UI de carga múltiple
+- [x] (claude, 2026-12-01; #43; PR abierto) Ortofotos multi-tesela (VRT/ZIP); UI de carga múltiple hecha
 - [~] (codex #44, P2) Pruebas e2e Playwright en CI
 - [x] Despliegue con contraseÃ±a y persistencia â€” #45 (claude)
 - [~] (codex #46, P3) CachÃ© de mediciones y auditorÃ­a mÃ³vil/accesibilidad

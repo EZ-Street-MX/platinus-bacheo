@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -366,3 +368,11 @@ def test_medir_mosaico_expone_metadatos_por_tesela(client, ortofoto, tmp_path, m
     r = client.post("/api/medir", json={"nombres": ["X"], "ortofoto_id": mid})
     assert r.status_code == 200, r.text
     assert r.json()["ortofoto"]["fecha_min"] == "2026-01-01"
+
+
+def test_ui_carga_multiple_apunta_al_endpoint_de_mosaico():
+    """La UI debe ofrecer carga múltiple/ZIP y usar el campo `archivos` del endpoint de mosaico."""
+    web = Path(__file__).resolve().parent.parent / "web"
+    html, js = (web / "index.html").read_text(encoding="utf-8"), (web / "app.js").read_text(encoding="utf-8")
+    assert 'id="archivoOrtofoto"' in html and "multiple" in html and ".zip" in html
+    assert "/api/ortofotos/mosaico" in js and "'archivos'" in js
