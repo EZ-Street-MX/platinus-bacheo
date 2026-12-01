@@ -106,7 +106,9 @@ class DatosBacheo(BaseModel):
 class PresupuestoRequest(BaseModel):
     vialidades: list[VialidadPresupuesto] = Field(min_length=1, max_length=50)
     parametros: DatosBacheo
-    base: Literal["Medición IA", "Estimación cartográfica"] | None = None
+    base: Literal[
+        "Medición IA", "Estimación cartográfica", "Medición IA · Total", "Medición IA · Solo directo",
+    ] | None = None
 
 
 def _programa(req: PresupuestoRequest) -> dict:

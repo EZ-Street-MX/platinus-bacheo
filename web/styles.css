@@ -120,3 +120,6 @@ ul{padding-left:18px;margin:6px 0}
   #panel { transition: none; }
   .spin { animation: none; }
 }
+
+.muestra-bordes { height: 0; border: 0; border-top: 2px dashed var(--color-capa); }
+#leyendaBordes { margin-bottom: 0; }
