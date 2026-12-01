@@ -1,0 +1,38 @@
+name: vigia-imagenes
+# Busca cada semana imágenes abiertas submétricas de Hermosillo (OAM, Maxar Open Data, Satellogic EarthView).
+# Solo busca (no descarga); si hay nuevas abre un issue para que se integren a la medición automática.
+on:
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -e .
+      - name: Buscar imágenes nuevas
+        run: python -m platinus.vigia_imagenes --solo-buscar --conocidas docs/resultados/imagenes_conocidas.json > vigia.json && cat vigia.json
+      - name: Abrir issue si hay nuevas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(python -c "import json;print(len(json.load(open('vigia.json'))['nuevas']))")
+          echo "nuevas=$n"
+          if [ "$n" -gt 0 ]; then
+            {
+              echo "El vigía encontró $n imagen(es) abierta(s) submétrica(s) de Hermosillo no registradas."
+              echo; echo '```json'; cat vigia.json; echo '```'; echo
+              echo "Siguiente paso (automático en la app con PLATINUS_VIGIA=1): descargar, registrar, medir y recalibrar."
+              echo "Después añadir las claves a docs/resultados/imagenes_conocidas.json."
+            } > cuerpo.md
+            gh issue create --title "[vigía] $n imagen(es) abierta(s) nueva(s) de Hermosillo" --body-file cuerpo.md --label agente:claude
+          fi
