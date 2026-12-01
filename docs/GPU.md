@@ -106,3 +106,16 @@ claramente a la CPU en paralelo y la diferencia de m² es insignificante.
 - Rendimiento real de DML frente a CPU con este modelo; versión actual de onnxruntime-directml.
 - Estado de `onnxruntime-windowsml` con RDNA2 móvil y de `torch-directml`.
 - Cualquier workaround ROCm para gfx1031 móvil.
+
+## Medición real en este equipo (2026-12-01, claude)
+Python 3.12.10 (winget, usuario) + venv `%USERPROFILE%\platinus-dml` con `onnxruntime-directml` 1.24.4. Red conv **sintética** (5 capas, 512×512×3→7; **no es el modelo de PLATINUS**: no hay pesos ONNX en el repo), mediana de 8 corridas, CPU de 16 hilos lógicos:
+
+| Proveedor | ms / tesela 512 px |
+|---|---|
+| CPU 1 hilo | 404 |
+| CPU 8 hilos | 176 |
+| DirectML (selección por defecto) | 12 |
+
+- Diferencia máxima de salida DirectML vs CPU: 8e-8 (equivalente numéricamente).
+- `device_id=0` es la gráfica integrada (74 ms); `device_id=1` es la RX 6800M (11 ms). El proveedor por defecto eligió la RX 6800M; si cambia el orden de adaptadores, fijar `device_id`.
+- Falta repetir con el modelo ONNX real y medir la precisión de segmentación (la GPU no la cambia, pero hay que confirmarlo).
