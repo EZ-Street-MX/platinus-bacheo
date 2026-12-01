@@ -33,7 +33,8 @@ def main() -> None:
             t[2] += u.get("cache_read_input_tokens", 0)
             t[3] += u.get("cache_creation_input_tokens", 0)
             t[4] += 1
-    root = pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR", ".")) / "metrics"
+    # .cache/ (ignorado): evita ensuciar git en cada turno; copiar a metrics/ al actualizar HANDOFF
+    root = pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR", ".")) / ".cache"
     root.mkdir(exist_ok=True)
     out = root / "usage.csv"
     hdr = ["fecha", "sesion", "modelo", "input", "output", "cache_read", "cache_write", "mensajes"]

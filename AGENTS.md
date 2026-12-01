@@ -40,7 +40,7 @@ Estado: entorno configurado, aplicación **sin iniciar** (ver `PROJECT_STATUS.md
 - Un solo agente por problema (salvo validación independiente explícita). Subagentes reciben solo rutas y tarea, no todo el contexto.
 - Reintentos: máx. 3 por fallo, luego escalar o reportar. Scripts deterministas antes que IA.
 - Compactar contexto al cerrar una fase, conservando decisiones en los archivos de memoria.
-- Consumo: `metrics/usage.csv` (hook Stop de Claude). Revisión de nuevas herramientas de optimización: 1 vez al mes (`TASKS.md` P-OPT).
+- Consumo: hook Stop escribe `.cache/usage.csv`; al actualizar HANDOFF copiarlo a `metrics/usage.csv` (`cp .cache/usage.csv metrics/`). Revisión de nuevas herramientas de optimización: 1 vez al mes (`TASKS.md` P-OPT).
 
 ## Reparto entre IAs
 - **Claude Code**: dirección técnica, motor de cálculo, integración, revisión final y merge.
