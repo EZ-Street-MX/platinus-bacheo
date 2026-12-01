@@ -45,5 +45,12 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (codex, 2026-12-01; #25, PR listo para revisión) E4-2 Guardado de proyectos e historial
 - [~] (codex, 2026-12-01; #25, PR listo para revisión) E4-3 Reportes
 
+## Cola Codex (ronda 3)
+- [~] (codex #42, P1) Edición manual de superficies, límites y tramo manual (caso Kino)
+- [~] (codex #43, P1) Ortofotos multi-tesela (VRT/ZIP)
+- [~] (codex #44, P2) Pruebas e2e Playwright en CI
+- [~] (codex #45, P2) Despliegue privado con contraseña y persistencia
+- [~] (codex #46, P3) Caché de mediciones y auditoría móvil/accesibilidad
+
 ## Mantenimiento
 - [ ] P-OPT Revisión mensual de herramientas de optimización (próxima: 2027-01)
