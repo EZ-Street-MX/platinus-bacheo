@@ -10,10 +10,19 @@ import numpy as np
 from platinus.segmentacion import ASFALTO, CONCRETO, NOMBRES_CLASE, SegmentadorClasico
 from platinus.segmentador_onnx import OEM_CLASES, SegmentadorONNX
 
-from .entrenar_segmentador import leer, pares
+from .entrenar_segmentador import cambio_gsd, desenfoque, jpeg, leer, pares, ruido_gaussiano
+
+DEGRADACIONES = {
+    "original": None,
+    "ruido_s8": lambda a: ruido_gaussiano(a, 8),
+    "desenfoque_r2": lambda a: desenfoque(a, 2),
+    "jpeg_q70": lambda a: jpeg(a, 70),
+    "jpeg_q30": lambda a: jpeg(a, 30),
+    "gsd_x2": lambda a: cambio_gsd(a, 2),
+}
 
 
-def evaluar(modelo, manifiesto, *, comparar_clasico=False):
+def evaluar(modelo, manifiesto, *, comparar_clasico=False, degradar=None):
     clases = OEM_CLASES if modelo.esquema == "openearthmap" else tuple(NOMBRES_CLASE.values())
     k = len(clases)
     matriz = np.zeros((k, k), np.int64)
@@ -28,7 +37,7 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False):
         for y in range(0, rgb.shape[0], 512):
             for x in range(0, rgb.shape[1], 512):
                 region = np.s_[y : y + 512, x : x + 512]
-                imagen = rgb[region]
+                imagen = rgb[region] if degradar is None else degradar(rgb[region])
                 inicio = perf_counter()
                 pred = modelo.probabilidades_origen(imagen).argmax(axis=0)
                 if imagen.shape[:2] == (512, 512):
@@ -84,12 +93,25 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False):
     return metricas
 
 
+def robustez(modelo, manifiesto):
+    """IoU medio de clases presentes por degradación sintética (mismo manifiesto)."""
+    salida = {}
+    for nombre, fn in DEGRADACIONES.items():
+        iou = [v for v in evaluar(modelo, manifiesto, degradar=fn)["iou_por_clase"].values() if v is not None]
+        salida[nombre] = float(np.mean(iou)) if iou else None
+    return salida
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("modelo", type=Path)
     p.add_argument("manifiesto", type=Path)
     p.add_argument("--comparar-clasico", action="store_true")
+    p.add_argument("--robustez", action="store_true", help="mIoU con ruido, JPEG, desenfoque y GSD")
     args = p.parse_args()
+    if args.robustez:
+        print(json.dumps(robustez(SegmentadorONNX(args.modelo), args.manifiesto), indent=2))
+        return
     metricas = evaluar(SegmentadorONNX(args.modelo), args.manifiesto, comparar_clasico=args.comparar_clasico)
     print(json.dumps(metricas, ensure_ascii=False, indent=2))
 

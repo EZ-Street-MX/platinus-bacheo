@@ -153,3 +153,15 @@ asfalto ∪ concreto. Esto compara cobertura, sin replicar el prior OSM de una v
 mejora la detección de cobertura vial en este conjunto, la evaluación no distingue materiales ni valida
 Hermosillo. El clásico sigue siendo el predeterminado. El ONNX experimental queda fuera de git;
 SHA-256 de la exportación medida: `b52e8606e16433fefafab3893807c5082aee0d2b518f8146d3d470790d21d8e6`.
+
+## Robustez y proveedores (sin cifras de modelo aún)
+
+- Aumentos de entrenamiento (`--aumentar`): brillo/contraste, desenfoque gaussiano (p=0.3), ruido (p=0.3) y JPEG
+  calidad 30–70 (p=0.3), solo sobre RGB uint8 (`scripts/entrenar_segmentador.fotometria`; probado en
+  `tests/test_onnx_robustez.py`).
+- `python -m scripts.evaluar_segmentador MODELO MANIFIESTO --robustez` imprime el mIoU bajo ruido (σ=8), desenfoque
+  (r=2), JPEG q70/q30 y cambio de GSD ×2. **No hay cifras**: el repositorio no incluye pesos ni imágenes
+  etiquetadas, y no se midió ninguna degradación sobre un modelo real. Pendiente ejecutarlo con el modelo OEM y
+  una validación de Hermosillo.
+- Proveedores de onnxruntime: `PLATINUS_ONNX_PROVIDERS` (por defecto `cpu`; ej. `dml,cuda`). Solo se usan los
+  disponibles en la instalación; CPU siempre queda como respaldo. No añade dependencias.
