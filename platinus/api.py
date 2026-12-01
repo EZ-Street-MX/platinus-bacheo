@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from . import proyectos
+from . import anotaciones, proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -433,6 +433,83 @@ def api_reporte_proyecto(proyecto_id: UUID) -> Response:
         generar(proyecto), media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="platinus-{proyecto_id}.pdf"'},
     )
+
+
+ANOTACIONES_DB = WEB_DIR.parent / "data" / "anotaciones.sqlite"
+
+
+class DatosAnotacion(BaseModel):
+    ortofoto_id: UUID
+    clase: int = Field(ge=0, le=6, strict=True)
+    autor: _TextoProyecto | None = None
+    geometria: dict
+
+
+def _ruta_ortofoto(ortofoto_id: UUID) -> Path:
+    ruta = ORTOFOTOS_DIR / f"{ortofoto_id}.tif"
+    if not ruta.is_file() or not ruta.with_suffix(".json").is_file():
+        raise HTTPException(404, "Ortofoto no encontrada")
+    return ruta
+
+
+@app.get("/api/ortofotos/{ortofoto_id}/extension")
+def api_extension_ortofoto(ortofoto_id: UUID) -> dict:
+    return {"bbox": anotaciones.extension(_ruta_ortofoto(ortofoto_id))}
+
+
+@app.get("/api/ortofotos/{ortofoto_id}/teselas/{z}/{x}/{y}.png")
+def api_tesela_ortofoto(ortofoto_id: UUID, z: int, x: int, y: int) -> Response:
+    try:
+        contenido = anotaciones.tesela_png(_ruta_ortofoto(ortofoto_id), z, x, y)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return Response(contenido, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/anotaciones")
+def api_listar_anotaciones(ortofoto_id: UUID) -> dict:
+    _ruta_ortofoto(ortofoto_id)
+    return anotaciones.Almacen(ANOTACIONES_DB).listar(str(ortofoto_id))
+
+
+def _guardar_anotacion(req: DatosAnotacion, identificador: UUID | None = None) -> dict:
+    _ruta_ortofoto(req.ortofoto_id)
+    try:
+        return anotaciones.Almacen(ANOTACIONES_DB).guardar(
+            str(req.ortofoto_id), req.clase, req.autor, req.geometria,
+            str(identificador) if identificador is not None else None,
+        )
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/api/anotaciones", status_code=201)
+def api_crear_anotacion(req: DatosAnotacion) -> dict:
+    return _guardar_anotacion(req)
+
+
+@app.get("/api/anotaciones/{identificador}")
+def api_obtener_anotacion(identificador: UUID) -> dict:
+    try:
+        return anotaciones.Almacen(ANOTACIONES_DB).obtener(str(identificador))
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.put("/api/anotaciones/{identificador}")
+def api_editar_anotacion(identificador: UUID, req: DatosAnotacion) -> dict:
+    return _guardar_anotacion(req, identificador)
+
+
+@app.delete("/api/anotaciones/{identificador}", status_code=204)
+def api_eliminar_anotacion(identificador: UUID) -> Response:
+    try:
+        anotaciones.Almacen(ANOTACIONES_DB).eliminar(str(identificador))
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    return Response(status_code=204)
 
 
 if WEB_DIR.is_dir():

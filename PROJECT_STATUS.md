@@ -7,6 +7,7 @@
 - [x] Herramientas: RTK (OSS), Context7 (CLI+caché), skills de Superpowers y Anthropic seleccionadas.
 
 ## En curso
+- [ ] Revisar herramienta de anotación de referencia (#28).
 - [x] Motor de cálculo con datos OSM reales (Solidaridad: ver HANDOFF)
 - [x] API + interfaz web inicial
 - [ ] Revisar el PR de proyectos, historial y PDF (#25).

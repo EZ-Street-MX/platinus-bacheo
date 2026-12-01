@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLATINUS · Anotar ortofoto</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">P</span><div><b>PLATINUS</b><small>Anotación de referencia</small></div></div>
+  <a class="ghost" href="/">Volver al análisis</a>
+</header>
+<main>
+  <aside id="panel">
+    <section class="card">
+      <h2>Ortofoto</h2>
+      <label for="ortofotoAnotar">Imagen registrada</label>
+      <select id="ortofotoAnotar"><option value="">Selecciona una ortofoto</option></select>
+      <p class="small" id="metadatosAnotar">Carga un GeoTIFF desde la pantalla de análisis.</p>
+      <form id="formCorredor">
+        <label for="vialidadAnotar">Vialidad para superponer el corredor</label>
+        <input id="vialidadAnotar" maxlength="120" required placeholder="Ej. Bulevar Solidaridad">
+        <button type="submit">Mostrar corredor</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Polígonos de referencia</h2>
+      <p class="small">Elige una clase y usa el botón de polígono del mapa para dibujar el contorno.</p>
+      <label for="claseAnotar">Clase</label>
+      <select id="claseAnotar"></select>
+      <label for="autorAnotar">Autor</label>
+      <input id="autorAnotar" maxlength="120" placeholder="Opcional">
+      <label for="poligonoAnotar">Polígono guardado</label>
+      <select id="poligonoAnotar"></select>
+      <div class="btns">
+        <button id="guardarEtiqueta" type="button" disabled>Actualizar etiqueta</button>
+        <button id="eliminarEtiqueta" type="button" disabled>Eliminar</button>
+        <button id="exportarEtiquetas" type="button" disabled>Exportar GeoJSON</button>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+  </aside>
+  <div id="map" aria-label="Mapa de anotación"></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script src="anotar.js"></script>
+</body>
+</html>

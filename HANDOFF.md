@@ -3,6 +3,7 @@
 **Agente:** Codex · **Fecha:** 2026-12-01 · **Rama:** `codex/proyectos`
 
 ## Qué se realizó
+- #28 listo para revisión: anotación de ortofotos con teselas locales, CRUD y GeoJSON para validación y entrenamiento. Captura sintética en docs/evidencias/anotar.png.
 - Integrados PRs de Codex: #18 índice local (#7), #19 medición por ortofoto en API/mapa/Excel (#10), #17 presupuesto (#2), #16 KML (#3).
 - Etapa 3 completa en código: `indice.py` → `corridor.py` → `raster.py` → `segmentacion.py` (clásico 0.1) → `vectorizar.py` → `medicion.py` → API `/api/ortofotos`, `/api/medir` → capas por clase en web → hoja Excel "Medición IA".
 - #21 integrado en main. #25 listo para revisión: proyectos SQLite, versiones comparables, restauración y PDF. Pasaron 52 pruebas específicas, Ruff y Playwright; captura sintética en `docs/evidencias/proyectos.png`.

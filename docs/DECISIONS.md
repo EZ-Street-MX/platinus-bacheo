@@ -26,3 +26,8 @@ El plazo total se redondea una vez sobre el área total. Las cuadrillas pueden c
 SQLite conserva una instantánea por guardado y registra la restauración como una versión nueva. Los cambios se
 comparan por modalidad y por vialidad, sin sumar medición y estimación. ReportLab (BSD) genera tablas paginadas
 en PDF directamente en Python. pypdf se usa solo en pruebas para verificar el contenido.
+
+## Anotación de ortofotos (#28)
+
+Las teselas se generan al vuelo desde los GeoTIFF ya cargados. Las anotaciones se guardan como GeoJSON WGS84
+con la clase del contrato; Leaflet.draw (MIT) permite editar los polígonos.
