@@ -139,3 +139,13 @@ def test_registrar_local_no_duplica(tmp_path):
     m = v.registrar_local(tif, cand)
     assert tif.is_file() and "ya_registrada" not in m
     assert v.registrar_local(tif, cand)["ya_registrada"] is True
+
+
+def test_solo_buscar_excluye_conocidas():
+    from platinus import vigia_imagenes as v
+
+    todas = v.buscar_candidatos(v.cliente_simulado())
+    claves = {c["clave"] for c in todas["nuevas"]}
+    assert claves, "el cliente simulado debe ofrecer al menos una imagen válida"
+    resto = v.buscar_candidatos(v.cliente_simulado(), conocidas=claves)
+    assert resto["nuevas"] == [] and resto["conocidas"] == len(claves)

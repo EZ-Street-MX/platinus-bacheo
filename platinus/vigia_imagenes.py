@@ -386,12 +386,40 @@ def cliente_simulado():
     return Falso()
 
 
+def buscar_candidatos(http=None, *, conocidas: set[str] | None = None) -> dict:
+    """Solo busca (sin descargar ni registrar): imágenes de medición válidas no incluidas en `conocidas`."""
+    http = http or Http()
+    conocidas = conocidas or set()
+    res = {"nuevas": [], "conocidas": 0, "errores": []}
+    for nombre, buscar in (("oam", buscar_oam), ("maxar", buscar_maxar), ("satellogic", buscar_satellogic)):
+        try:
+            for c in buscar(http):
+                if c["clase"] != "medicion" or _evaluar(c):
+                    continue
+                if c["clave"] in conocidas:
+                    res["conocidas"] += 1
+                    continue
+                campos = ("clave", "fuente", "licencia", "gsd_m", "fecha", "url")
+                res["nuevas"].append({k: c.get(k) for k in campos})
+        except Exception as exc:  # noqa: BLE001 - una fuente caída no detiene a las demás
+            res["errores"].append(f"{nombre}: {str(exc)[:200]}")
+    return res
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(
         prog="platinus.vigia_imagenes", description="Busca imágenes abiertas submétricas"
     )
     p.add_argument("--simular", action="store_true", help="respuestas simuladas, sin red ni descargas")
+    p.add_argument("--solo-buscar", action="store_true", help="listar imágenes nuevas sin descargar")
+    p.add_argument("--conocidas", type=Path, help="JSON con claves ya conocidas (para --solo-buscar)")
     a = p.parse_args(argv)
+    if a.solo_buscar:
+        hay = a.conocidas and a.conocidas.exists()
+        conocidas = set(json.loads(a.conocidas.read_text())) if hay else set()
+        http = cliente_simulado() if a.simular else None
+        print(json.dumps(buscar_candidatos(http, conocidas=conocidas), ensure_ascii=False, indent=1))
+        return 0
     r = vigilar(simular=a.simular)
     print(json.dumps(r, ensure_ascii=False, indent=1))
     return 0
