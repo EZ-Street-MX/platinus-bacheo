@@ -20,8 +20,8 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 
 ## Etapa 3 — Medición por visión computacional (PRIORIDAD) — contratos: `docs/CONTRATOS_IA.md`
 - [~] (codex) E3-A Base cartográfica local — #7
-- [~] (codex) E3-B E/S de ortofotos y teselado — #8
-- [~] (codex) E3-C Máscaras → polígonos, dedupe — #9
+- [x] E3-B E/S de ortofotos y teselado — #8 (claude)
+- [x] E3-C Máscaras → polígonos, dedupe — #9 (claude)
 - [~] (codex) E3-D Web/API/Excel de medición IA — #10
 - [x] E3-E Segmentador base clásico + orquestador `medicion.py` (pruebas sintéticas; espera #8/#9 para prueba integral)
 - [~] (chatgpt) E3-F Modelos/datasets con licencia — #11 · Revisión y protocolo de validación — #12 · Fuentes abiertas / solicitud IMPLAN — #4
