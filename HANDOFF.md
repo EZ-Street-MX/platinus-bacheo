@@ -4,7 +4,7 @@
 
 ## Qué se realizó
 - Motor y web inicial con OSM. Implementados raster y vectorización en #8/#9.
-- #7 implementado. El motor usa SQLite cuando hay índice local y Overpass cuando falta. 27 pruebas específicas y Ruff limpios.
+- #7 implementado. El motor usa SQLite cuando hay índice local y Overpass cuando falta. 27 pruebas específicas y Ruff limpios. PBF Sonora: 18 277 vías, construcción en 5,826 s, medianas entre 3,38 y 7,07 ms para las nueve vialidades de abajo.
 
 ## Resultados reales (OSM, 2026-12-01; anchos = supuesto NOM-004, sin validar)
 | Vialidad (nombre OSM) | Corredor m | Neta asfalto m² | No confirmado m² | Concreto m² |

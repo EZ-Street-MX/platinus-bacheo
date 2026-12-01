@@ -164,13 +164,14 @@ def buscar(nombre: str, *, ruta: Path | None = None) -> dict:
             FROM objetivos JOIN ways USING (id) ORDER BY id
         """)
         elements = list(_elementos(objetivos, geometria=True))
+        # Anclar el recorrido a los objetivos evita escanear toda la red de nodos.
         cruces = db.execute("""
             SELECT id, tags_json, nodes_json, NULL FROM ways
             WHERE name IS NOT NULL AND id IN (
                 SELECT vecina.way_id
                 FROM objetivos
-                JOIN node_ways propia ON propia.way_id = objetivos.id
-                JOIN node_ways vecina ON vecina.node_id = propia.node_id
+                CROSS JOIN node_ways propia ON propia.way_id = objetivos.id
+                CROSS JOIN node_ways vecina ON vecina.node_id = propia.node_id
                 EXCEPT SELECT id FROM objetivos
             )
             ORDER BY id
