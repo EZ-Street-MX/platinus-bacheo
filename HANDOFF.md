@@ -19,6 +19,7 @@ Toda la aplicación (ver `TASKS.md`, empezar por P0).
 ## Errores conocidos
 - Ninguno bloqueante. Context7 sin API key tiene límite de tasa.
 - Si una sesión nueva no tiene `rtk`, el hook SessionStart lo compila en segundo plano (~5 min).
+- Setup script del entorno cloud guardado; se comprobará al crear el próximo contenedor (verificar `rtk --version`).
 
 ## Siguiente IA debe
 1. Confirmar stack (P0-1 en `TASKS.md`) y registrarlo en `docs/DECISIONS.md`.
