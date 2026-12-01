@@ -27,7 +27,7 @@ def bulevar_con_camellon() -> dict:
         "elements": [
             way_geom(1, list(range(1, 12)), este, surface="asphalt", **base),
             way_geom(2, list(range(101, 112)), oeste, surface="paved", **base),
-            way_geom(3, [1, 2], este[:2], highway="primary", name="Otra Prueba", surface="asphalt"),
+            way_geom(3, [1, 2], este[:2], highway="primary", name="Calle Otra Prueba", surface="asphalt"),
             way_cruce(10, [111, 1, 900], highway="secondary", name="Calle Inicio"),
             way_cruce(11, [11, 101, 901], highway="secondary", name="Calle Fin"),
             way_cruce(12, [6, 902], highway="footway", name="Andador Peatonal"),

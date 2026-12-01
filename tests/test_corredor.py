@@ -49,7 +49,7 @@ def test_pipeline_sintetico_camellon_cruces_y_suma():
     res = pipeline.analyze(["Bulevar Prueba"], consultar_exclusiones=False, fetch=syn.fetch_falso)
     v = res["vialidades"][0]
     assert v["nombre_osm"] == "Bulevar Prueba"
-    assert [a["nombre"] for a in v["alternativas"]] == ["Otra Prueba"]
+    assert [a["nombre"] for a in v["alternativas"]] == ["Calle Otra Prueba"]
     assert (v["cruce_inicial"], v["cruce_final"]) == ("Calle Inicio", "Calle Fin")
     assert v["longitud_por_sentido_m"] == {"A→B": 1000.0, "B→A": 1000.0}
     assert v["longitud_corredor_m"] == 1000.0

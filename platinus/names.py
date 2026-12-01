@@ -49,3 +49,29 @@ def regex_tolerante(token: str) -> str:
 def puntaje(consulta: str, candidato: str) -> float:
     """Similitud 0-100 (rapidfuzz.token_set_ratio sobre nombres normalizados)."""
     return float(fuzz.token_set_ratio(normalize(consulta), normalize(candidato)))
+
+
+_TIPOS_NORMALIZADOS = {
+    "bulevar": "bulevar", "boulevard": "bulevar", "blvd": "bulevar", "blvr": "bulevar",
+    "bulevard": "bulevar", "bvd": "bulevar", "avenida": "avenida", "av": "avenida", "avda": "avenida",
+    "calle": "calle", "cll": "calle",
+    "privada": "privada", "priv": "privada", "cerrada": "cerrada", "cda": "cerrada", "lateral": "lateral",
+    "callejon": "callejon", "andador": "andador", "retorno": "retorno", "calzada": "calzada",
+    "calz": "calzada", "periferico": "periferico", "carretera": "carretera", "carr": "carretera",
+}
+TIPOS_EXCLUIDOS_SIN_TIPO = frozenset({"privada", "cerrada", "callejon", "andador", "retorno", "lateral"})
+
+
+def tipo_via(nombre: str) -> str | None:
+    """Tipo de vía normalizado (primer token reconocido) o None."""
+    for t in _tokens(nombre):
+        if t in _TIPOS_NORMALIZADOS:
+            return _TIPOS_NORMALIZADOS[t]
+    return None
+
+
+def tipo_compatible(consulta: str, candidato: str) -> bool:
+    tq, tc = tipo_via(consulta), tipo_via(candidato)
+    if tq:
+        return tc is None or tc == tq
+    return tc not in TIPOS_EXCLUIDOS_SIN_TIPO

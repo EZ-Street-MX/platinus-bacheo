@@ -72,6 +72,7 @@ class Candidato:
     puntaje: float
     longitud_m: float
     vias: list[Via]
+    fusionados: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -101,6 +102,7 @@ class Corredor:
     longitud_corredor_m: float
     meta: dict
     advertencias: list[str] = field(default_factory=list)
+    nombres_fusionados: list[str] = field(default_factory=list)
 
     def km(self, x: float, y: float) -> float:
         """Distancia (km) desde el extremo A, proyectada sobre el eje."""
@@ -147,7 +149,34 @@ def candidatos(vias: list[Via], consulta_nombre: str) -> list[Candidato]:
         for n, vs in grupos.items()
     ]
     lista.sort(key=lambda c: (-c.puntaje, names.normalize(c.nombre) != objetivo, -c.longitud_m))
-    return lista
+    admisibles = [
+        c
+        for c in lista
+        if c.puntaje >= config.UMBRAL_ADMISIBLE and names.tipo_compatible(consulta_nombre, c.nombre)
+    ]
+    if not admisibles:
+        return lista
+    semilla = max(admisibles, key=lambda c: c.longitud_m)
+    usados = [semilla]
+    geom = unary_union([v.linea for v in semilla.vias])
+    pendientes = [c for c in admisibles if c is not semilla]
+    añadido = True
+    while añadido:
+        añadido = False
+        for c in list(pendientes):
+            if any(geom.distance(v.linea) <= config.TOLERANCIA_FUSION_M for v in c.vias):
+                usados.append(c)
+                pendientes.remove(c)
+                geom = unary_union([geom, *[v.linea for v in c.vias]])
+                añadido = True
+    fusion = Candidato(
+        semilla.nombre,
+        semilla.puntaje,
+        sum(c.longitud_m for c in usados),
+        [v for c in usados for v in c.vias],
+        [c.nombre for c in usados],
+    )
+    return [fusion] + [c for c in lista if c not in usados]
 
 
 def eje_principal(puntos: list[tuple[float, float]]) -> Eje:
@@ -202,12 +231,13 @@ def longitud_corredor(por_sentido: dict[str, float]) -> float:
     return sum(activos) / len(activos) if activos else 0.0
 
 
-def cruces_crudos(vias: list[Via], otras: list[Via], nombre_osm: str, eje: Eje) -> list[Cruce]:
+def cruces_crudos(vias: list[Via], otras: list[Via], nombre_osm: str | set[str], eje: Eje) -> list[Cruce]:
     """Un cruce por (nodo compartido, vía con otro nombre)."""
+    propios = {nombre_osm} if isinstance(nombre_osm, str) else nombre_osm
     nodo_xy = {n: xy for v in vias for n, xy in zip(v.nodos, v.xy, strict=False)}
     salida = []
     for o in otras:
-        if o.clase not in config.CLASES_INCLUIDAS or not o.nombre or o.nombre == nombre_osm:
+        if o.clase not in config.CLASES_INCLUIDAS or not o.nombre or o.nombre in propios:
             continue
         for n in sorted(set(o.nodos) & nodo_xy.keys()):
             xy = nodo_xy[n]
@@ -265,6 +295,8 @@ def _advertencias(cand: Candidato, por_sentido: dict[str, float], vias: list[Via
         )
     if (n := _componentes(vias)) > 1:
         avisos.append(f"el nombre aparece en {n} tramos no conectados entre sí")
+    if len(cand.fusionados) > 1:
+        avisos.append("tramos fusionados por nombre: " + "; ".join(cand.fusionados))
     return avisos
 
 
@@ -276,7 +308,7 @@ def construir(nombre: str, cands: list[Candidato], otras: list[Via], meta: dict)
     sentidos = {v.id: asignar_sentido(v, eje) for v in vias}
     por_sentido = longitudes_por_sentido(vias, sentidos)
     ini, fin = extremos(vias, eje)
-    crudos = cruces_crudos(vias, otras, mejor.nombre, eje)
+    crudos = cruces_crudos(vias, otras, set(mejor.fusionados) | {mejor.nombre}, eje)
     return Corredor(
         nombre_consultado=nombre,
         nombre_osm=mejor.nombre,
@@ -298,6 +330,7 @@ def construir(nombre: str, cands: list[Candidato], otras: list[Via], meta: dict)
         longitud_corredor_m=longitud_corredor(por_sentido),
         meta=meta,
         advertencias=_advertencias(mejor, por_sentido, vias),
+        nombres_fusionados=list(mejor.fusionados) or [mejor.nombre],
     )
 
 

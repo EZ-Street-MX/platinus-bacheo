@@ -120,6 +120,7 @@ def _analizar_vialidad(
         "encontrada": True,
         "nombre_consultado": corr.nombre_consultado,
         "nombre_osm": corr.nombre_osm,
+        "nombres_osm_fusionados": corr.nombres_fusionados,
         "puntaje_coincidencia": _r(corr.puntaje, 1),
         "alternativas": corr.alternativas,
         "cruce_inicial": corr.cruce_inicial,
