@@ -1,10 +1,11 @@
 """Inferencia local ONNX compatible con el contrato de siete clases de PLATINUS."""
 
+import os
 from pathlib import Path
 
 import numpy as np
 
-from . import config
+from . import cache_medicion, config
 from .segmentacion import (
     ASFALTO,
     CONCRETO,
@@ -28,6 +29,34 @@ OEM_CLASES = (
 )
 
 
+def proveedores(disponibles: list[str] | None = None) -> list[str]:
+    """CPU por defecto; PLATINUS_ONNX_PROVIDERS="cuda,dml" (o nombres completos) los pide si existen."""
+    alias = {"cpu": "CPUExecutionProvider", "cuda": "CUDAExecutionProvider", "dml": "DmlExecutionProvider"}
+    if disponibles is None:
+        import onnxruntime as ort
+
+        disponibles = ort.get_available_providers()
+    pedidos = [p.strip() for p in os.getenv("PLATINUS_ONNX_PROVIDERS", "cpu").split(",") if p.strip()]
+    elegidos = [alias.get(p.lower(), p) for p in pedidos]
+    elegidos = [p for p in elegidos if p in disponibles and p != "CPUExecutionProvider"]
+    return [*elegidos, "CPUExecutionProvider"]
+
+
+def proveedores_ort(disponibles: list[str] | None = None) -> list:
+    """Como `proveedores`, pero con opciones: PLATINUS_DML_DEVICE=<n> fija el adaptador de DirectML
+    (0 suele ser la gráfica integrada; ver docs/GPU.md)."""
+    dispositivo = os.getenv("PLATINUS_DML_DEVICE", "").strip()
+    salida: list = []
+    for p in proveedores(disponibles):
+        if p == "DmlExecutionProvider" and dispositivo:
+            if not dispositivo.isdigit():
+                raise ValueError("PLATINUS_DML_DEVICE debe ser un entero >= 0")
+            salida.append((p, {"device_id": int(dispositivo)}))
+        else:
+            salida.append(p)
+    return salida
+
+
 def entrada_rgb(rgb: np.ndarray) -> np.ndarray:
     if rgb.ndim != 3 or rgb.shape[2] < 3 or not all(rgb.shape[:2]):
         raise ValueError("rgb debe ser (H,W,C>=3), con ancho y alto positivos")
@@ -44,7 +73,7 @@ class SegmentadorONNX:
         opciones = ort.SessionOptions()
         opciones.intra_op_num_threads = 1
         opciones.inter_op_num_threads = 1
-        self.sesion = ort.InferenceSession(str(ruta_modelo), opciones, providers=["CPUExecutionProvider"])
+        self.sesion = ort.InferenceSession(str(ruta_modelo), opciones, providers=proveedores_ort())
         entradas, salidas = self.sesion.get_inputs(), self.sesion.get_outputs()
         if len(entradas) != 1 or len(salidas) != 1:
             raise ValueError("El modelo ONNX debe tener una entrada RGB y una salida de logits")
@@ -54,6 +83,7 @@ class SegmentadorONNX:
         self.esquema = meta.get("platinus.clases", "platinus")
         if self.esquema not in {"platinus", "openearthmap"}:
             raise ValueError("Esquema ONNX desconocido")
+        self.firma_pesos = cache_medicion.firma(Path(ruta_modelo))
         self.version = meta.get("platinus.version", Path(ruta_modelo).stem)
         self.clasico = SegmentadorClasico()
 

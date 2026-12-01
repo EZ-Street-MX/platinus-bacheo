@@ -5,6 +5,7 @@ import json
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 
@@ -30,9 +31,19 @@ def _leer_cache(ruta: Path) -> dict | None:
 
 def _escribir_cache(ruta: Path, data: dict) -> None:
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    tmp = ruta.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data), encoding="utf-8")
-    tmp.replace(ruta)
+    tmp = ruta.with_suffix(f".{uuid4().hex}.tmp")  # único: evita carreras entre hilos/procesos
+    try:
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        for intento in range(8):  # Windows: replace falla si otro hilo acaba de reemplazar el destino
+            try:
+                tmp.replace(ruta)
+                break
+            except PermissionError:
+                if intento == 7:
+                    raise
+                time.sleep(0.01 * (intento + 1))
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _respuesta_valida(resp: httpx.Response) -> dict:

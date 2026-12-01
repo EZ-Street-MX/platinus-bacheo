@@ -4,6 +4,7 @@
 
 ## Estado
 - #44 listo para revisión: job Chromium y cuatro pruebas de extremo a extremo con fixtures locales.
+- #46 listo para revisión: caché persistente de mediciones y correcciones; auditoría de teclado, contraste y controles táctiles en móvil/iPad.
 - #42 listo para revisión: edición geométrica manual con comparación de m² pavimentados, persistencia y exportación.
 - App completa en código: búsqueda por nombre (índice OSM local), estimación cartográfica, medición por ortofoto
   (clásico o ONNX), mapa con capas, correcciones, lotes paralelos ≤50, proyectos con historial, presupuesto de bacheo,
@@ -18,6 +19,15 @@ Ver tabla en historial git de este archivo / `python3 -m platinus "<bulevar>"` (
 ## Cómo ejecutar
 `pip install -e ".[dev]"` · `python -m scripts.build_index --pbf data/sonora.osm.pbf` · `uvicorn platinus.api:app` ·
 Docker: `docs/PUBLICACION.md`.
+
+## Entorno local Windows (2026-12-01, claude, rama `claude/entorno-local-docker`)
+- `Iniciar PLATINUS.bat` → pull + build + `docker run` (contenedor `platinus-app`, datos en `datos-usuario/datos` → `/data`).
+- `scripts/probar.ps1` = pytest en Docker (`Dockerfile.test`; 131 OK). `scripts/sync-platinus.ps1 antes|publicar`.
+- Windows: "Git Bash was not found" → Git instalado en `C:\Program Files\Git`; variable de usuario `CLAUDE_CODE_GIT_BASH_PATH`
+  apunta a `...\Git\bin\bash.exe`. Hay que **reiniciar Claude Code** (el proceso viejo no ve el PATH nuevo).
+- Hook Stop: usa `python3` solo si es real (en Windows es el stub de la Store, daba exit 9009); sin Python no registra uso.
+- `publicar` rechaza .sqlite/.tif/.onnx/.env/data; el lanzador no detiene contenedores ajenos en :7860.
+- Dockerfile: añadido `libexpat1` (rasterio fallaba en la imagen slim). Mapa 403 ya resuelto en main (CARTO + Referrer-Policy).
 
 ## Bloqueo principal
 **Ortofoto real (GeoTIFF ≤ 30 cm/px)** de Hermosillo: sin ella no hay medición real ni margen de error.
@@ -39,5 +49,10 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 - **Faltan en este equipo: `gh` y `codex`** → no se pueden abrir PRs/issues ni lanzar la cola Codex desde aquí.
 
 ## #43 multi-tesela (claude, 2026-12-01)
-- `raster.abrir_conjunto` (VRT sin copiar), `POST /api/ortofotos/mosaico` (.tif o ZIP), GSD �5 %, reproyecci�n a 32612, cobertura y fechas min/max. 147 pruebas.
-- Pendiente: UI de carga m�ltiple en `web/`; sin prueba con mosaicos grandes reales.
+- `raster.abrir_conjunto` (VRT sin copiar), `POST /api/ortofotos/mosaico` (.tif o ZIP), GSD ±5 %, reproyección a 32612, cobertura y fechas min/max. 147 pruebas.
+- Pendiente: UI de carga múltiple en `web/`; sin prueba con mosaicos grandes reales.
+## Integración multiagente (2026-12-01, claude) — rama `claude/integracion-fase2` (159 pruebas OK en Docker)
+- Une: precisión de zona (`asfalto_toca_borde_zona`, ampliación local), ONNX (`PLATINUS_ONNX_PROVIDERS`, aumentos, `--robustez`), seguridad (auth/overpass), UI (etiquetas estimado vs medido), investigación (`docs/research/ortofotos_hermosillo.md`, `docs/GPU.md`).
+- Sin medir en ONNX real (no hay pesos ni imágenes). GPU: AMD sin CUDA; recomendado CPU primero, DirectML opcional (requiere Python en host).
+- Pendiente seguridad: límite de píxeles GeoTIFF (raster.py), tope respuesta Overpass, CSP, registro .json corrupto da 500.
+- Docker/instalación va aparte: `claude/docker-instalacion`.

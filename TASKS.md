@@ -12,6 +12,9 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [x] (codex #7, integrado) E1-5 **Ãndice local de vialidades**: descarga Ãºnica (semanal) de todas las vÃ­as con nombre de la mancha urbana â†’ bÃºsquedas instantÃ¡neas sin depender de Overpass en cada consulta (los espejos tardan 3â€“5 min/consulta desde la nube)
 
 ## Etapa 2 â€” AplicaciÃ³n web
+- [x] (claude, 2026-12-01) E1-6 Entorno local Windows: lanzador Docker, pruebas en Docker, sincronización con GitHub
+- [x] (claude, 2026-12-01) E1-6 Entorno local Windows: lanzador Docker, pruebas en Docker, sincronización con GitHub
+## Etapa 2 — Aplicación web
 - [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
 - [x] E2-2 Frontend Leaflet: buscador, lote â‰¤50, mapa satelital/cartogrÃ¡fico, polÃ­gono azul, inicio/fin, tabla de segmentos
 - [~] (claude) E2-3 Correcciones manuales de ancho (hecho) / lÃ­mites y agregar-eliminar superficies (pendiente) + comparaciÃ³n automÃ¡tico vs corregido
@@ -50,7 +53,7 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [x] (claude, 2026-12-01; #43; PR abierto) Ortofotos multi-tesela (VRT/ZIP); UI de carga múltiple hecha
 - [~] (codex, 2026-12-01; #44, P2; PR listo) Pruebas e2e Playwright en CI
 - [x] Despliegue con contraseÃ±a y persistencia â€” #45 (claude)
-- [~] (codex #46, P3) CachÃ© de mediciones y auditorÃ­a mÃ³vil/accesibilidad
+- [~] (codex, 2026-12-01; #46, P3; PR listo) CachÃ© de mediciones y auditorÃ­a mÃ³vil/accesibilidad
 
 ## Mantenimiento
 - [ ] P-OPT RevisiÃ³n mensual de herramientas de optimizaciÃ³n (prÃ³xima: 2027-01)

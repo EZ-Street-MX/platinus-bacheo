@@ -12,6 +12,8 @@ RUN python -c "import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1]
 # Etapa 2: aplicación (ligera, sin osmium). La app no depende de Overpass para localizar vialidades.
 FROM python:3.12-slim
 WORKDIR /app
+# rasterio necesita libexpat, ausente en la imagen slim
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 COPY platinus ./platinus
 COPY web ./web

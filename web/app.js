@@ -106,7 +106,8 @@ function marker(pt, color, label) {
   const ll = ptLatLng(pt);
   if (!ll) return;
   const m = L.marker(ll, {icon: L.divIcon({className: 'mk', html: `<span style="background:${color}"></span>`, iconSize: [16, 16]})});
-  m.bindTooltip(label, {permanent: false, direction: 'top'}).addTo(gMk);
+  m.bindTooltip(esc(label), {permanent: false, direction: 'top'}).addTo(gMk);
+  m.getElement()?.setAttribute('aria-label', label);
 }
 function ptLatLng(p) {
   if (!p) return null;
@@ -307,6 +308,7 @@ function vialHtml(v, i) {
   if (a && Object.keys(state.overrides).length === 0 && state.history.length) cmp = cmpHtml(a, v);
   else if (a && a !== v && v.neta_asfalto_m2 != null) cmp = cmpHtml(a, v);
   return `<section class="card" data-v="${i}"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>
+  <div class="small"><b>Estimado por anchos supuestos</b> (cartografía OSM; no medido en imagen; sin porcentaje de precisión)</div>
   <div class="small">Consultado: ${esc(v.nombre_consultado)}${alt.length ? `<br>Alternativas: ${alt.join(', ')}` : ''}</div>
   <dl>
     <dt>Cruce inicial</dt><dd>${esc(v.cruce_inicial || 'sin cruce identificado')}</dd>
@@ -321,7 +323,7 @@ function vialHtml(v, i) {
   ${compararSuperficie(v)}
   ${(v.advertencias || []).map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
   ${fuentes.length ? `<details><summary>Fuentes</summary><ul>${fuentes.map((f) => `<li>${f}</li>`).join('')}</ul></details>` : ''}
-  <div class="tablewrap"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Segmentos de vialidad"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
   ${(v.segmentos || []).map((s) => segRow(s)).join('')}</tbody></table></div>
   <button data-recalc style="margin-top:8px">Recalcular con anchos corregidos</button>
   <div class="cmp" id="cmp-${i}" ${cmp ? '' : 'hidden'}>${cmp}</div></section>`;
@@ -432,14 +434,21 @@ function renderMedicion() {
     const encabezado = `<section class="card"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>`;
     if (v.error) return encabezado + `<p class="warn">${esc(v.error)}</p></section>`;
     const excluidas = v.excluidas_m2 || {};
-    return encabezado + `<dl>
+    const banderas = v.banderas || [];
+    const noSep = banderas.includes('concreto_no_separable');
+    const parcial = v.cobertura_imagen_pct != null && v.cobertura_imagen_pct < 100;
+    const concreto = noSep ? '<dt>Concreto</dt><dd>no separable (el modelo no distingue asfalto de concreto; no equivale a 0 m²)</dd>' : row('Concreto medido', v.concreto_m2, 'm²');
+    return encabezado + `<p class="small"><b>Medido en imagen</b> (segmentación por píxel, sin validación de campo; sin porcentaje de precisión)</p>
+      ${parcial ? `<p class="warn">⚠ Cobertura parcial: solo ${fmt(v.cobertura_imagen_pct, 1)} % de la vialidad está dentro de la imagen; el resto no está medido.</p>` : ''}<dl>
       ${row('Material sin confirmar', v.no_confirmado_m2, 'm²')}
-      ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${row('Concreto medido', v.concreto_m2, 'm²')}
+      ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${concreto}
       ${row('Desconocido', v.desconocido_m2, 'm²')}${row('Fuera de imagen', v.fuera_de_imagen_m2, 'm²')}
       ${row('Banqueta', excluidas.banqueta, 'm²')}${row('Camellón', excluidas.camellon, 'm²')}
       ${row('Vegetación', excluidas.vegetacion, 'm²')}${row('Otro', excluidas.otro, 'm²')}
       ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
-      <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd></dl>
+      <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd>
+      ${v.metodo ? `<dt>Método</dt><dd>${esc(v.metodo)}</dd>` : ''}
+      ${banderas.length ? `<dt>Banderas</dt><dd>${banderas.map((b) => `<span class="conf">${esc(b)}</span>`).join(' ')}</dd>` : ''}</dl>
       ${compararSuperficie(v)}
       ${(v.advertencias || []).map((aviso) => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
   }).join('');
@@ -531,7 +540,7 @@ formularioPrograma.addEventListener('submit', async (e) => {
     ];
     const filas = (v) => `<tr><th scope="row">${esc(v.nombre)}</th>${columnas.map(([clave]) =>
       `<td>${fmt(v[clave], clave === 'dias' ? 0 : 2)}</td>`).join('')}</tr>`;
-    $('tablaPrograma').innerHTML = `<div class="tablewrap"><table class="programa-tabla">
+    $('tablaPrograma').innerHTML = `<div class="tablewrap" tabindex="0" role="region" aria-label="Programa de bacheo"><table class="programa-tabla">
       <thead><tr><th scope="col">Vialidad</th>${columnas.map(([, nombre]) =>
         `<th scope="col">${nombre}</th>`).join('')}</tr></thead>
       <tbody>${res.vialidades.map(filas).join('')}</tbody>
@@ -837,6 +846,23 @@ $('form').addEventListener('submit', (e) => {
 });
 document.querySelectorAll('button[data-fmt]').forEach((b) => b.addEventListener('click', () => exportFmt(b.dataset.fmt)));
 const panel = $('panel');
-$('togglePanel').onclick = () => panel.classList.toggle('min');
-$('handle').onclick = () => panel.classList.toggle('min');
+const vistaMovil = window.matchMedia('(max-width: 820px)');
+function sincronizarPanel() {
+  const cerrado = vistaMovil.matches && panel.classList.contains('min');
+  $('contenidoPanel').inert = cerrado;
+  $('togglePanel').setAttribute('aria-expanded', String(!cerrado));
+  $('handle').setAttribute('aria-expanded', String(!cerrado));
+}
+function alternarPanel() {
+  panel.classList.toggle('min');
+  sincronizarPanel();
+}
+$('togglePanel').onclick = alternarPanel;
+$('handle').onclick = alternarPanel;
+document.querySelector('.saltar').onclick = () => {
+  panel.classList.remove('min');
+  sincronizarPanel();
+};
+vistaMovil.addEventListener('change', sincronizarPanel);
+sincronizarPanel();
 window.addEventListener('resize', () => map.invalidateSize());

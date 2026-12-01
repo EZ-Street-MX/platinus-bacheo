@@ -11,9 +11,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+from shapely import from_wkb, to_wkb
 from shapely.ops import unary_union
 
-from . import area, config, corridor, geo
+from . import area, cache_medicion, config, corridor, geo
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -74,13 +75,137 @@ def medir(
     max_pixeles: int | None = None,
     incluir_utm: bool = False,
 ) -> dict:
+    segmentador = crear_segmentador() if segmentador is None else segmentador
+    if fetch is not None:
+        return _medir(
+            nombre, orto, segmentador, fetch=fetch, max_pixeles=max_pixeles, incluir_utm=incluir_utm,
+        )
+    clave = (
+        nombre.strip(), cache_medicion.firma_ortofoto(orto.ruta), orto.gsd_m, orto.fuente, orto.licencia,
+        orto.fecha, getattr(orto, "fecha_hasta", None), segmentador.nombre, segmentador.version,
+        getattr(segmentador, "firma_pesos", None), cache_medicion.firma(config.RUTA_INDICE), max_pixeles,
+    )
+
+    def calcular():
+        r = _medir(nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True)
+        return r | {"_poligonos_utm": {str(k): to_wkb(v, hex=True) for k, v in r["_poligonos_utm"].items()}}
+
+    r = cache_medicion.ejecutar("medicion-v1", clave, calcular)
+    r = dict(r)
+    poligonos = r.pop("_poligonos_utm")
+    if incluir_utm:
+        r["_poligonos_utm"] = {int(k): from_wkb(v) for k, v in poligonos.items()}
+    return r
+
+
+def _medir(
+    nombre: str,
+    orto,
+    segmentador: Segmentador | None = None,
+    *,
+    fetch: Callable[[str], dict] | None = None,
+    max_pixeles: int | None = None,
+    incluir_utm: bool = False,
+) -> dict:
     if segmentador is None:
         segmentador = crear_segmentador()
     raster, vectorizar = _modulos()
-    import rasterio
-
     corredor = corridor.identificar(nombre, fetch=fetch) if fetch else corridor.identificar(nombre)
     zona, prior_geom = zona_y_calzadas(corredor)
+    extremos = unary_union([v.linea.boundary for v in corredor.vias if v.linea is not None])
+    expansiones = 0
+    while True:
+        (zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd) = _medir_zona(
+            orto, zona, prior_geom, segmentador, raster, vectorizar, max_pixeles
+        )
+        anchos = _contactos_anchos(por_clase.get(ASFALTO), zona, gsd, extremos)
+        if not anchos or expansiones >= config.MAX_EXPANSIONES_ZONA:
+            break
+        # Asfalto ancho tocando el borde: la zona nominal lo estaba recortando; crecer solo ahí.
+        zona = unary_union([zona, *(c.buffer(config.MARGEN_ZONA_M) for c in anchos)])
+        expansiones += 1
+
+    def a(k: int) -> float:
+        return float(por_clase[k].area) if k in por_clase else 0.0
+
+    area_datos = con_datos_px * px_m2
+    clasificada = {k: a(k) for k in (ASFALTO, CONCRETO, BANQUETA, CAMELLON, VEGETACION, OTRO)}
+    etiquetas = {
+        ASFALTO: "asfalto", CONCRETO: "concreto", BANQUETA: "banqueta", CAMELLON: "camellon",
+        VEGETACION: "vegetacion", DESCONOCIDO: "desconocido", OTRO: "otro",
+    }
+    geometrias = {etiqueta: geo.a_geojson(por_clase.get(k)) for k, etiqueta in etiquetas.items()}
+    banderas = sorted({b for d in diagnosticos for b in d.get("banderas", [])})
+    advertencias = list(corredor.advertencias)
+    if cobertura < 100.0:
+        advertencias.append(f"imagen cubre {cobertura:.1f} % de la zona de análisis")
+    if anchos:
+        banderas = sorted({*banderas, "asfalto_toca_borde_zona"})
+        advertencias.append(
+            f"asfalto ancho llega al borde de la zona de análisis ({len(anchos)} contacto(s)) tras "
+            f"{expansiones} ampliación(es): asfalto_m2 puede estar subestimado"
+        )
+    if "concreto_no_separable" in banderas:
+        advertencias.append("concreto no separable de asfalto en algunas teselas: concreto_m2 puede ser 0")
+    return {
+        **({"_poligonos_utm": por_clase} if incluir_utm else {}),
+        "tipo": "medicion_imagen",
+        "nombre_osm": corredor.nombre_osm,
+        "inicio": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.inicio_xy)},
+        "fin": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.fin_xy)},
+        "asfalto_m2": clasificada[ASFALTO],
+        "concreto_m2": clasificada[CONCRETO],
+        # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.
+        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values())),
+        "fuera_de_imagen_m2": max(0.0, zona_px * px_m2 - area_datos),
+        "excluidas_m2": {
+            "banqueta": clasificada[BANQUETA],
+            "camellon": clasificada[CAMELLON],
+            "vegetacion": clasificada[VEGETACION],
+            "otro": clasificada[OTRO],
+        },
+        "cobertura_imagen_pct": cobertura,
+        "geometria_asfalto": geometrias["asfalto"],
+        "geometrias_clases": geometrias,
+        "fuente_imagen": orto.fuente,
+        "licencia_imagen": orto.licencia,
+        "fecha_imagen": orto.fecha,
+        **_extra_teselas(orto),
+        "gsd_m": orto.gsd_m,
+        "modelo": segmentador.nombre,
+        "version": segmentador.version,
+        "banderas": banderas,
+        "advertencias": advertencias,
+        "zona_m2": float(zona.area),
+        "ampliaciones_zona": expansiones,
+        "metodo": f"segmentación {segmentador.nombre} por píxel; sin validación de campo",
+    }
+
+
+def _contactos_anchos(asfalto, zona, gsd: float, extremos):
+    """Trozos de asfalto que tocan el borde de la zona con extensión > ANCHO_CRUCE_MAX_M.
+
+    Las calles transversales (<= ANCHO_CRUCE_MAX_M) y los extremos del corredor no cuentan: son la
+    continuación normal de la red, no un ensanche recortado por la zona.
+    """
+    if asfalto is None or asfalto.is_empty:
+        return []
+    contacto = asfalto.intersection(zona.boundary.buffer(max(2 * gsd, 1.0)))
+    if contacto.is_empty:
+        return []
+    cerca_extremo = extremos.buffer(config.MARGEN_ZONA_M + config.ANCHO_CRUCE_MAX_M)
+    out = []
+    for pieza in getattr(contacto, "geoms", [contacto]):
+        xmin, ymin, xmax, ymax = pieza.bounds
+        grande = math.hypot(xmax - xmin, ymax - ymin) > config.ANCHO_CRUCE_MAX_M
+        if grande and not pieza.intersects(cerca_extremo):
+            out.append(pieza)
+    return out
+
+
+def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pixeles):
+    import rasterio
+
     if max_pixeles is not None:
         xmin, ymin, xmax, ymax = zona.bounds
         gsd = orto.gsd_m
@@ -132,54 +257,7 @@ def medir(
         if k != sin_imagen
     }
 
-    def a(k: int) -> float:
-        return float(por_clase[k].area) if k in por_clase else 0.0
-
-    area_datos = con_datos_px * px_m2
-    clasificada = {k: a(k) for k in (ASFALTO, CONCRETO, BANQUETA, CAMELLON, VEGETACION, OTRO)}
-    etiquetas = {
-        ASFALTO: "asfalto", CONCRETO: "concreto", BANQUETA: "banqueta", CAMELLON: "camellon",
-        VEGETACION: "vegetacion", DESCONOCIDO: "desconocido", OTRO: "otro",
-    }
-    geometrias = {etiqueta: geo.a_geojson(por_clase.get(k)) for k, etiqueta in etiquetas.items()}
-    banderas = sorted({b for d in diagnosticos for b in d.get("banderas", [])})
-    advertencias = list(corredor.advertencias)
-    if cobertura < 100.0:
-        advertencias.append(f"imagen cubre {cobertura:.1f} % de la zona de análisis")
-    if "concreto_no_separable" in banderas:
-        advertencias.append("concreto no separable de asfalto en algunas teselas: concreto_m2 puede ser 0")
-    return {
-        **({"_poligonos_utm": por_clase} if incluir_utm else {}),
-        "tipo": "medicion_imagen",
-        "nombre_osm": corredor.nombre_osm,
-        "inicio": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.inicio_xy)},
-        "fin": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.fin_xy)},
-        "asfalto_m2": clasificada[ASFALTO],
-        "concreto_m2": clasificada[CONCRETO],
-        # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.
-        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values())),
-        "fuera_de_imagen_m2": max(0.0, zona_px * px_m2 - area_datos),
-        "excluidas_m2": {
-            "banqueta": clasificada[BANQUETA],
-            "camellon": clasificada[CAMELLON],
-            "vegetacion": clasificada[VEGETACION],
-            "otro": clasificada[OTRO],
-        },
-        "cobertura_imagen_pct": cobertura,
-        "geometria_asfalto": geometrias["asfalto"],
-        "geometrias_clases": geometrias,
-        "fuente_imagen": orto.fuente,
-        "licencia_imagen": orto.licencia,
-        "fecha_imagen": orto.fecha,
-        **_extra_teselas(orto),
-        "gsd_m": orto.gsd_m,
-        "modelo": segmentador.nombre,
-        "version": segmentador.version,
-        "banderas": banderas,
-        "advertencias": advertencias,
-        "zona_m2": float(zona.area),
-        "metodo": f"segmentación {segmentador.nombre} por píxel; sin validación de campo",
-    }
+    return zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd
 
 
 def _extra_teselas(orto) -> dict:

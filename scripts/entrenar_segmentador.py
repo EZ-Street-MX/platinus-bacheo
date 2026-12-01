@@ -1,11 +1,13 @@
 """Entrena U-Net pequeña desde un manifiesto JSONL de ortofotos y máscaras locales."""
 
 import argparse
+import io
 import json
 from pathlib import Path
 
 import numpy as np
 import rasterio
+from PIL import Image, ImageFilter
 from rasterio.features import rasterize
 from rasterio.warp import transform_geom
 from rasterio.windows import Window
@@ -75,14 +77,51 @@ def leer(par, esquema, rng=None, tam=256):
     return rgb, mascara.astype(np.int64)
 
 
+def ruido_gaussiano(rgb, sigma, semilla=0):
+    r = np.random.default_rng(semilla)
+    return np.clip(rgb.astype(np.float32) + r.normal(0, sigma, rgb.shape), 0, 255).astype(np.uint8)
+
+
+def desenfoque(rgb, radio):
+    return np.asarray(Image.fromarray(np.ascontiguousarray(rgb)).filter(ImageFilter.GaussianBlur(radio)))
+
+
+def jpeg(rgb, calidad):
+    buf = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(rgb)).save(buf, "JPEG", quality=int(calidad))
+    return np.asarray(Image.open(io.BytesIO(buf.getvalue())).convert("RGB"))
+
+
+def cambio_gsd(rgb, factor):
+    """Simula otro GSD: reduce por `factor` (>1 = más grueso) y reescala al tamaño original."""
+    h, w = rgb.shape[:2]
+    chico = Image.fromarray(np.ascontiguousarray(rgb)).resize(
+        (max(1, round(w / factor)), max(1, round(h / factor))), Image.BILINEAR
+    )
+    return np.asarray(chico.resize((w, h), Image.BILINEAR))
+
+
+def fotometria(rgb, rng):
+    """Aumentos fotométricos sobre RGB uint8: brillo/contraste, desenfoque, ruido y JPEG calidad 30-70."""
+    if rgb.dtype != np.uint8 or rgb.ndim != 3 or rgb.shape[2] != 3:
+        return rgb
+    contraste, brillo = rng.uniform(0.85, 1.15), rng.uniform(-12, 12)
+    rgb = np.clip((rgb.astype(np.float32) - 127.5) * contraste + 127.5 + brillo, 0, 255).astype(np.uint8)
+    if rng.random() < 0.3:
+        rgb = desenfoque(rgb, rng.uniform(0.3, 1.5))
+    if rng.random() < 0.3:
+        rgb = ruido_gaussiano(rgb, rng.uniform(1, 8), int(rng.integers(2**31)))
+    if rng.random() < 0.3:
+        rgb = jpeg(rgb, rng.integers(30, 71))
+    return rgb
+
+
 def aumentar(rgb, mascara, rng):
     giro = int(rng.integers(0, 4))
     rgb, mascara = np.rot90(rgb, giro), np.rot90(mascara, giro)
     if rng.random() < 0.5:
         rgb, mascara = rgb[:, ::-1], mascara[:, ::-1]
-    if rgb.dtype == np.uint8:
-        contraste, brillo = rng.uniform(0.85, 1.15), rng.uniform(-12, 12)
-        rgb = np.clip((rgb.astype(np.float32) - 127.5) * contraste + 127.5 + brillo, 0, 255).astype(np.uint8)
+    rgb = fotometria(rgb, rng)
     return rgb, np.ascontiguousarray(mascara)
 
 
