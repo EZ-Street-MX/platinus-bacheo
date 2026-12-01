@@ -31,3 +31,6 @@ en PDF directamente en Python. pypdf se usa solo en pruebas para verificar el co
 
 El modelo exporta logits con forma dinámica NCHW. El manifiesto ONNX identifica el esquema de etiquetas.
 OpenEarthMap aporta clases de cobertura y vialidad, con separación experimental de pavimentos por el método clásico.
+## Anotación de ortofotos (#28)
+Las teselas se generan al vuelo desde los GeoTIFF ya cargados. Las anotaciones se guardan como GeoJSON WGS84
+con la clase del contrato; Leaflet.draw (MIT) permite editar los polígonos.
