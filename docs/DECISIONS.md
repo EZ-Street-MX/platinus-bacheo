@@ -62,3 +62,5 @@ y hash de las constantes de `config` (SEG_*, ANCHO_*, PRIOR_*, etc.).
 Las exclusiones OSM en vivo (`fetch=None`) quedan congeladas hasta el TTL de 7 días (decisión consciente).
 Las correcciones se calculan y cachean aparte, con la secuencia completa de operaciones en la clave.
 Las entradas caducan a los siete días y se limita el espacio por tipo de resultado.
+
+- #113. Ensayo GPS público como diagnóstico de densidad. Se exige un mínimo de 200 posiciones asociadas por ventana antes de comparar contra datos de ancho.

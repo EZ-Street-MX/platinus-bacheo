@@ -40,3 +40,5 @@
 - Atributos OSM (`width`, `surface`, `lanes`) incompletos en Hermosillo → requieren validación.
 - Disponibilidad/licencia de ortofotos submétricas recientes.
 - Sin datos de campo no se puede afirmar precisión.
+
+- #113. Ensayo GPS público y resultados reproducibles en `docs/research/poc-gps-trazas.md`.

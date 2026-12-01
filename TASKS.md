@@ -69,3 +69,5 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (codex, 2026-12-01; #84) Evidencia de superficie a nivel de calle, PR listo.
 
 - [~] (chatgpt, 2026-12-01; #94, P1) Auditoría de fuentes híbridas, PR para revisión.
+
+- [~] (codex, 2026-12-01; #113, P1) Ensayo de dispersión lateral con trazas GPS públicas, PR listo.
