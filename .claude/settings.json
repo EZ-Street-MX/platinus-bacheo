@@ -43,6 +43,7 @@
         "hooks": [
           {
             "type": "command",
+            "shell": "bash",
             "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/setup-tools.sh\"",
             "timeout": 900,
             "async": true
@@ -56,6 +57,7 @@
         "hooks": [
           {
             "type": "command",
+            "shell": "bash",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/rtk-rewrite.sh\""
           }
         ]
@@ -66,7 +68,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/usage_log.py\"",
+            "shell": "bash",
+            "command": "if python3 -c 'import sys' >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/scripts/usage_log.py\"; fi; exit 0",
             "timeout": 20
           }
         ]
