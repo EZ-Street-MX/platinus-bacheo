@@ -12,10 +12,11 @@ from pathlib import Path
 
 import numpy as np
 from shapely import from_wkb, to_wkb
+from shapely.affinity import translate
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
-from . import area, cache_medicion, config, contexto, corridor, geo
+from . import area, cache_medicion, config, contexto, coregistro, corridor, geo
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -109,11 +110,14 @@ def medir(
     fetch: Callable[[str], dict] | None = None,
     max_pixeles: int | None = None,
     incluir_utm: bool = False,
+    ortos_adicionales: list | None = None,
 ) -> dict:
     segmentador = crear_segmentador() if segmentador is None else segmentador
+    extras = list(ortos_adicionales or [])
     if fetch is not None:
         return _medir(
             nombre, orto, segmentador, fetch=fetch, max_pixeles=max_pixeles, incluir_utm=incluir_utm,
+            ortos_adicionales=extras,
         )
     clave = (
         nombre.strip(), cache_medicion.firma_ortofoto(orto.ruta), orto.gsd_m, orto.fuente, orto.licencia,
@@ -121,9 +125,16 @@ def medir(
         getattr(segmentador, "firma_pesos", None), cache_medicion.firma(config.RUTA_INDICE), max_pixeles,
         getattr(segmentador, "contexto", True), _firma_codigo(),
     )
+    if extras:  # sin adicionales la clave (y el resultado) no cambia
+        clave += (tuple(
+            (cache_medicion.firma_ortofoto(e.ruta), e.gsd_m, e.fecha, getattr(e, "fecha_hasta", None))
+            for e in extras
+        ),)  # fmt: skip
 
     def calcular():
-        r = _medir(nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True)
+        r = _medir(
+            nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True, ortos_adicionales=extras
+        )
         return r | {"_poligonos_utm": {str(k): to_wkb(v, hex=True) for k, v in r["_poligonos_utm"].items()}}
 
     r = cache_medicion.ejecutar("medicion-v5", clave, calcular)
@@ -142,6 +153,7 @@ def _medir(
     fetch: Callable[[str], dict] | None = None,
     max_pixeles: int | None = None,
     incluir_utm: bool = False,
+    ortos_adicionales: list | None = None,
 ) -> dict:
     if segmentador is None:
         segmentador = crear_segmentador()
@@ -190,6 +202,17 @@ def _medir(
             "directo": por_clase.get(ASFALTO) or vacio, "inferido_sombra": vacio, "inferido_vehiculo": vacio,
             "inferido_follaje": vacio, "excluido": vacio, "incierto": vacio, "bordes": [], "anchos": [],
         }  # fmt: skip
+    multi = None
+    avisos_multi: list[str] = []
+    if ortos_adicionales:
+        if not getattr(segmentador, "contexto", True):
+            avisos_multi.append("fechas adicionales ignoradas: requieren el segmentador contextual")
+        else:
+            multi = _recuperar_multitemporal(
+                ctx, orto, ortos_adicionales, zona, prior_geom, segmentador, raster, vectorizar,
+                max_pixeles, avisos_multi,
+            )  # fmt: skip
+            ctx = multi["ctx"]
     inferido = unary_union([ctx["inferido_sombra"], ctx["inferido_vehiculo"], ctx["inferido_follaje"]])
     if por_clase.get(ASFALTO) is not None:
         por_clase[ASFALTO] = unary_union([ctx["directo"], inferido])
@@ -235,8 +258,19 @@ def _medir(
         )
     if "concreto_no_separable" in banderas:
         advertencias.append("concreto no separable de asfalto en algunas teselas: concreto_m2 puede ser 0")
+    advertencias += avisos_multi
+    extra_multi = (
+        {
+            "recuperado_multitemporal_m2": multi["m2"] if multi else 0.0,
+            "fechas_multitemporal": multi["fechas"] if multi else [],
+            "cobertura_otras_fechas_pct": multi["cobertura_pct"] if multi else None,
+        }
+        if ortos_adicionales
+        else {}
+    )
     return {
         **({"_poligonos_utm": por_clase} if incluir_utm else {}),
+        **extra_multi,
         "tipo": "medicion_imagen",
         "nombre_osm": corredor.nombre_osm,
         "inicio": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.inicio_xy)},
@@ -283,6 +317,72 @@ def _medir(
         "ampliaciones_zona": expansiones,
         "metodo": f"segmentación {segmentador.nombre} por píxel; sin validación de campo",
     }
+
+
+def _recuperar_multitemporal(
+    ctx, orto, extras, zona, prior_geom, segmentador, raster, vectorizar, max_pixeles, avisos
+) -> dict:
+    """Pasa a directo lo inferido/incierto de la referencia que otra fecha compatible ve como asfalto.
+
+    La geometría (bordes) la fija la referencia: solo se recupera dentro de `ctx["calzada"]` y solo
+    desde inferido (sombra/vehículo/follaje) o incierto; el excluido nunca cambia. Cada fecha se
+    alinea trasladando la zona (y los polígonos resultantes) por el desplazamiento estimado.
+    Lo que la referencia no cubre (sin dato) NO se mide: solo se informa `cobertura_pct`.
+    """
+    vacio = Polygon()
+    calzada = ctx.get("calzada") or vacio
+    claves = ("inferido_sombra", "inferido_vehiculo", "inferido_follaje", "incierto")
+    restante = {k: ctx[k] for k in claves}
+    recuperado, fechas = vacio, []
+    huella_ref = _huella_utm(orto)
+    sin_dato = zona.difference(huella_ref.buffer(orto.gsd_m * 2)) if huella_ref is not None else vacio
+    cubierto_otras = vacio
+    for extra in extras:
+        etiqueta = extra.fecha or extra.ruta.name
+        huella = _huella_utm(extra)
+        if huella is not None and not sin_dato.is_empty:
+            cubierto_otras = unary_union([cubierto_otras, sin_dato.intersection(huella)])
+        try:
+            reg = coregistro.estimar_desplazamiento(orto, extra, zona)
+        except ValueError as e:
+            avisos.append(f"Fecha {etiqueta} no combinada: {e}")
+            continue
+        if not reg.combinable:
+            dz = "" if reg.dx_m is None else f" (desplazamiento {math.hypot(reg.dx_m, reg.dy_m):.2f} m)"
+            avisos.append(f"Fecha {etiqueta} no combinada{dz}: {reg.advertencia}")
+            continue
+        dx, dy = reg.dx_m, reg.dy_m
+        try:
+            por_clase_b = _medir_zona(
+                extra, translate(zona, -dx, -dy), translate(prior_geom, -dx, -dy),
+                segmentador, raster, vectorizar, max_pixeles,
+            )[4]  # fmt: skip
+        except ValueError as e:
+            avisos.append(f"Fecha {etiqueta} no combinada: {e}")
+            continue
+        asf_b = por_clase_b.get(ASFALTO)
+        if asf_b is None or asf_b.is_empty:
+            continue
+        visible = translate(asf_b, dx, dy).intersection(calzada)
+        nuevo = vacio
+        for k in claves:
+            if restante[k].is_empty:
+                continue
+            ganado = contexto._poligonos(restante[k].intersection(visible).buffer(-0.15).buffer(0.15))
+            if ganado.is_empty:
+                continue
+            restante[k] = contexto._poligonos(restante[k].difference(ganado))
+            nuevo = unary_union([nuevo, ganado])
+        if not nuevo.is_empty:
+            recuperado = unary_union([recuperado, nuevo])
+            fechas.append(etiqueta)
+    ctx = {**ctx, **restante}
+    if not recuperado.is_empty:
+        ctx["directo"] = contexto._poligonos(unary_union([ctx["directo"], recuperado]))
+    pct = None
+    if not sin_dato.is_empty and sin_dato.area > 0:
+        pct = 100.0 * cubierto_otras.area / sin_dato.area
+    return {"ctx": ctx, "m2": float(recuperado.area), "fechas": fechas, "cobertura_pct": pct}
 
 
 def _contactos_anchos(asfalto, zona, gsd: float, extremos):

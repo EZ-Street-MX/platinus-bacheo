@@ -86,6 +86,8 @@ COLUMNAS_CONTEXTO = [
     ("asfalto_directo_m2", "Directo (m²)"), ("asfalto_inferido_m2", "Inferido (m²)"),
     ("por_sombra", "Por sombra (m²)"), ("por_vehiculo", "Por vehículo (m²)"),
     ("por_follaje", "Por follaje (m²)"), ("por_multitemporal", "Multitemporal (m²)"),
+    ("recuperado_multitemporal_m2", "Recuperado multitemporal (m²)"),
+    ("fechas_multitemporal", "Fechas multitemporal"),
     ("asfalto_total_m2", "Total contextual (m²)"), ("incierto_m2", "Incierto (m²)"),
     ("excluido_m2", "Excluido (m²)"),
 ]
@@ -108,6 +110,8 @@ def _hoja_medicion(wb: Workbook, medicion: dict) -> None:
         celda.font = Font(bold=True)
     for v in medicion["vialidades"]:
         datos = desglose_contextual(v) | v.get("excluidas_m2", {})
+        if isinstance(datos.get("fechas_multitemporal"), list):
+            datos["fechas_multitemporal"] = ", ".join(map(str, datos["fechas_multitemporal"]))
         ws.append([datos.get(campo) for campo, _ in columnas])
         for celda in ws[ws.max_row]:
             if isinstance(celda.value, str):

@@ -52,14 +52,20 @@ def _calcular(tipo, nombre, opciones, ortofoto):
         )
         previo = pipeline.superficies_vialidad(preparada, _ocupado())
         return pipeline.finalizar_vialidad(preparada, _ocupado(), previo), (preparada, previo)
-    ruta, meta = ortofoto
+    ruta, meta, *resto = ortofoto
+    extras = [
+        raster.abrir(Path(r), fuente=m["fuente"], licencia=m["licencia"], fecha=m.get("fecha"))
+        for r, m in (resto[0] if resto else [])
+    ]
     orto = raster.abrir(
         Path(ruta),
         fuente=meta["fuente"],
         licencia=meta["licencia"],
         fecha=meta.get("fecha"),
     )
-    resultado = medicion.medir(nombre, orto, max_pixeles=_MAX_PIXELES, incluir_utm=True)
+    resultado = medicion.medir(
+        nombre, orto, max_pixeles=_MAX_PIXELES, incluir_utm=True, ortos_adicionales=extras or None
+    )
     poligonos = resultado.pop("_poligonos_utm")
     return {"nombre_consultado": nombre, **resultado}, poligonos
 

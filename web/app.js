@@ -398,7 +398,24 @@ async function listarOrtofotos(seleccion = $('ortofoto').value) {
     selector.add(new Option(etiqueta, orto.id));
   }
   selector.value = ortofotos.some((orto) => orto.id === seleccion) ? seleccion : '';
+  state.ortofotos = ortofotos;
+  actualizarFechasExtra();
 }
+
+function actualizarFechasExtra() {
+  const extra = $('ortofotosExtra');
+  const marcadas = new Set([...extra.selectedOptions].map((o) => o.value));
+  const referencia = $('ortofoto').value;
+  extra.replaceChildren();
+  for (const orto of state.ortofotos || []) {
+    if (orto.id === referencia) continue;
+    const etiqueta = [orto.fecha, orto.fuente, `GSD ${fmt(orto.gsd_m, 3)} m`].filter(Boolean).join(' · ');
+    const opcion = new Option(etiqueta, orto.id);
+    opcion.selected = marcadas.has(orto.id);
+    extra.add(opcion);
+  }
+}
+$('ortofoto').addEventListener('change', actualizarFechasExtra);
 
 $('subirOrtofoto').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -440,6 +457,8 @@ async function medir() {
   setStatus('Midiendo la superficie en la ortofoto…', 'load');
   try {
     const body = {nombres, ortofoto_id};
+    const adicionales = [...$('ortofotosExtra').selectedOptions].map((o) => o.value);
+    if (adicionales.length) body.ortofoto_ids = [ortofoto_id, ...adicionales];
     const resultado = nombres.length > 1
       ? await ejecutarLote('medicion', body)
       : await (await api('/api/medir', body)).json();
@@ -485,6 +504,7 @@ function renderMedicion() {
         ${row('Asfalto total', v.asfalto_total_m2 ?? v.asfalto_m2, 'm²', true)}
         ${row('Directo', v.asfalto_directo_m2, 'm²')}${row('Inferido', v.asfalto_inferido_m2, 'm²')}
         ${inferencia(v).map(([k, n]) => row(k, n, 'm²')).join('')}
+        ${v.recuperado_multitemporal_m2 != null ? row('Recuperado multitemporal (incluido en directo)', v.recuperado_multitemporal_m2, 'm²') + `<dt>Fechas usadas</dt><dd>${esc((v.fechas_multitemporal || []).join(', ') || 'ninguna')}</dd>` + (v.cobertura_otras_fechas_pct != null ? row('Fuera de la referencia cubierto por otras fechas (no medido)', v.cobertura_otras_fechas_pct, '%') : '') : ''}
         ${row('Excluido', v.excluido_m2, 'm²')}${row('Incierto', v.incierto_m2, 'm²')}
         ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
         </dl>${compararSuperficie(v)}
@@ -523,6 +543,7 @@ function cambiarModo() {
   $('opcionesEstimacion').hidden = imagen;
   $('ortofotoCard').hidden = !imagen;
   $('ortofoto').disabled = !imagen;
+  $('ortofotosExtra').disabled = !imagen;
   $('go').textContent = imagen ? 'Medir superficie' : 'Calcular superficie';
   $('capasMedicion').hidden = true;
   $('exportCard').hidden = true;
