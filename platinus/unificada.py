@@ -24,6 +24,7 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 
 from . import area, ciudad, config, corridor, geo, hibrido, medicion, pipeline, raster
+from .fuente_inegi import LICENCIA as LICENCIA_INEGI
 
 CATEGORIAS = ("medido", "inferido", "estimado", "incierto")
 NOTA_CALIBRACION = (
@@ -190,6 +191,28 @@ def _asegurar_inegi(nombre: str) -> list[str]:
     )
 
 
+def _tramos_sin_evidencia(corr, zona_estimada, resultado):
+    """Tramos con imagen válida pero poco asfalto visible cerca del eje vigente."""
+    clases = resultado["geometrias_clases"]
+    pavimento = _a_utm(clases.get("directo"))
+    # Clases base vectorizadas por medicion. Las zonas NoData quedan fuera.
+    datos = unary_union([
+        _a_utm(g) for nombre, g in clases.items()
+        if nombre in {"asfalto", "concreto", "banqueta", "camellon", "vegetacion", "desconocido", "otro"}
+    ])
+    candidatos = []
+    for via in corr.vias:
+        doble = corr.sentidos[via.id] == corridor.SENT_AMBOS
+        ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_M, config.RANGO_ANCHO_CARRIL_M)
+        for eje in area.cortar(via.linea, 25.0):
+            franja = eje.buffer(3.0, cap_style="flat")
+            if franja.area == 0 or datos.intersection(franja).area < 0.9 * franja.area:
+                continue
+            if pavimento.intersection(franja).area < 0.2 * franja.area:
+                candidatos.append(area.buffer_linea(eje, ancho.nom_m).intersection(zona_estimada))
+    return unary_union(candidatos)
+
+
 def medir_vialidad(
     nombre: str,
     *,
@@ -217,6 +240,7 @@ def medir_vialidad(
     imgs = [i for i in imgs if from_wkb(i["huella"]).intersection(zona).area > 0]
     medidos, inferidos, inciertos, excluidos, bordes, fuentes_img, usadas = [], [], [], [], [], [], []
     fechas_img: list[str] = []
+    sin_evidencia = []
     huella = shapely.Polygon()
     for grupo in _grupos(imgs):
         campanas = _campanas(grupo)
@@ -230,11 +254,21 @@ def medir_vialidad(
                 f"imagen {Path(ref['ruta']).stem} no se pudo medir ({str(exc)[:120]}): se usa estimación"
             )
             continue
-        if r["asfalto_total_m2"] + r["incierto_m2"] <= 0:  # la imagen roza la zona pero no mide nada
+        edad = _edad_anos(ref["fecha"])
+        dudoso = shapely.Polygon()
+        if ref["licencia"] == LICENCIA_INEGI and edad is not None and edad > config.IMAGEN_ANTIGUA_ANOS:
+            dudoso = _tramos_sin_evidencia(corr, todo_est, r)
+            if not dudoso.is_empty:
+                sin_evidencia.append(dudoso)
+                avisos.append(
+                    f"INEGI {ref['fecha'][:4]}: tramos del eje actual con poca evidencia visible; "
+                    "posible obra posterior, oclusión o desalineación. Se marcan como inciertos."
+                )
+        if r["asfalto_total_m2"] + r["incierto_m2"] <= 0 and dudoso.is_empty:
             continue
         g = r["geometrias_clases"]
-        medidos.append(_a_utm(g.get("directo")))
-        inferidos.append(_a_utm(g.get("inferido")))
+        medidos.append(_a_utm(g.get("directo")).difference(dudoso))
+        inferidos.append(_a_utm(g.get("inferido")).difference(dudoso))
         inciertos.append(_a_utm(g.get("incierto")))
         excluidos.append(_a_utm(g.get("excluido")))
         bordes += [f for f in r.get("bordes_calzada", {}).get("features", [])]
@@ -248,7 +282,6 @@ def medir_vialidad(
             + (f"; {len(extras)} fecha(s) adicional(es) multitemporal" if extras else "")
         )
         avisos += [a for a in r.get("advertencias", []) if a not in avisos]
-        edad = _edad_anos(ref["fecha"])
         if edad is not None and edad > config.IMAGEN_ANTIGUA_ANOS:
             avisos.append(
                 f"imagen de referencia {ref['fuente']} de {ref['fecha'][:4]} ({edad} años): obras "
@@ -259,6 +292,9 @@ def medir_vialidad(
     inferido = unary_union(inferidos or [shapely.Polygon()]).difference(directo)
     incierto = unary_union(inciertos or [shapely.Polygon()]).difference(directo).difference(inferido)
     excluido = unary_union(excluidos or [shapely.Polygon()])
+    duda_historica = unary_union(sin_evidencia).difference(directo).difference(excluido)
+    inferido = inferido.difference(duda_historica)
+    incierto = unary_union([incierto, duda_historica])
     en_huella = todo_est.intersection(huella) if not huella.is_empty else shapely.Polygon()
     estimado = geo.solo_poligonos(neta.difference(huella)) if not huella.is_empty else neta
     if not huella.is_empty:
@@ -285,10 +321,11 @@ def medir_vialidad(
     if m2["estimado"] > 0:
         avisos.append(f"estimado: {NOTA_CALIBRACION}")
 
-    if usadas and registrar_calibracion and en_huella.area > 0:
+    area_calibrable = en_huella.difference(duda_historica).area
+    if usadas and registrar_calibracion and area_calibrable > 0:
         calibrar_estimado([{
             "nombre": v["nombre_osm"], "imagen_m2": m2["medido"] + m2["inferido"],
-            "estimado_m2": en_huella.area, "ortofotos": sorted(usadas),
+            "estimado_m2": area_calibrable, "ortofotos": sorted(usadas),
         }])  # fmt: skip
 
     gc = {

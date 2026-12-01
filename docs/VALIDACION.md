@@ -72,3 +72,19 @@ Consistencia con la medición automática v5.1 (no exactitud de campo); tramo cu
 estimado −49.6 %; 4 puntos propuestos −9.5 %; 4 puntos en extremos +7.8 %; cada 50 m +6.2 %; cada 25 m (5 puntos) +4.6 %.
 Bordes: distancia media 0.18–1.45 m según puntos. El eje OSM está descentrado hasta 6 m → anchos por lado obligatorios.
 Detalle: `docs/evaluacion/hibrido.md`.
+
+### Eje actual frente a ortofoto histórica de INEGI (#118)
+
+Se muestrea cada way OSM en tramos de hasta 25 m y una banda de ±3 m.
+Con ≥90 % de superficie clasificada y <20 % de asfalto directo,
+una imagen INEGI de más de cinco años deja el tramo como incierto.
+Poca evidencia puede ser obra posterior, sombra, material, desalineación
+o un error del clasificador. El aviso expresa esa incertidumbre y no
+atribuye fecha de construcción. Los huecos de imagen no activan la regla.
+Los tramos marcados quedan fuera de la calibración del estimado.
+
+Prueba sintética en `tests/test_unificada.py`: dos calzadas del mapa actual
+y una ortofoto histórica que muestra solo la primera mitad longitudinal
+de cada una. Se conservan aproximadamente 7,000 m² medidos y se marcan
+aproximadamente 7,000 m² como inciertos. Aún falta un caso real con fecha
+de construcción y huella verificadas.
