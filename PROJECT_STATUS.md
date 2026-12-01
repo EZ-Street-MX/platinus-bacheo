@@ -7,6 +7,7 @@
 - [x] Herramientas: RTK (OSS), Context7 (CLI+caché), skills de Superpowers y Anthropic seleccionadas.
 
 ## En curso
+- [ ] Revisar edición manual de superficies (#42).
 - [ ] Revisar el modelo preentrenado (#34) y validar separación de materiales con datos locales.
 - [ ] Revisar lotes en paralelo, progreso y deduplicación (#30).
 - [ ] Revisar exclusiones locales del índice OSM (#29).

@@ -113,6 +113,11 @@ def _cambios(antes: dict, despues: dict, antes_nombre: str, despues_nombre: str)
         "nombre_cambio": antes_nombre != despues_nombre,
         "vialidades_cambiaron": antes.get("vialidades", []) != despues.get("vialidades", []),
         "correcciones_cambiaron": antes.get("overrides", {}) != despues.get("overrides", {}),
+        "superficie_editada": any(
+            ((antes.get("correcciones_superficie") or {}).get(modo) or {}).get("operaciones", [])
+            != ((despues.get("correcciones_superficie") or {}).get(modo) or {}).get("operaciones", [])
+            for modo in ("estimacion", "medicion")
+        ),
         "presupuesto_cambio": antes.get("presupuesto") != despues.get("presupuesto"),
         "superficies": areas,
         "segmentos": cambios[:100],

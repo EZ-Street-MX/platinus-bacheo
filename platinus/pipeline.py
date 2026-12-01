@@ -179,6 +179,7 @@ def finalizar_vialidad(preparada, ocupado, previas=None) -> dict:
         "advertencias": avisos,
         "supuestos": config.supuestos(ancho_carril_m),
         "geometria": geo.a_geojson(nom.asfalto),
+        "geometria_concreto": geo.a_geojson(nom.concreto),
         "geometria_no_confirmado": geo.a_geojson(nom.no_confirmado),
         "geometria_bruta": geo.a_geojson(nom.restante),
     }

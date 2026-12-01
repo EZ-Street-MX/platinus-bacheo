@@ -47,3 +47,9 @@ Los trabajos son temporales y la cancelación descarta las tareas pendientes y l
 Se añade un codificador ResNet-18 con pesos ImageNet locales, congelado durante el ajuste del decodificador.
 La evaluación reserva ciudades completas. El clásico sigue como predeterminado hasta validar la medición
 con etiquetas locales y superficies diferenciadas.
+
+## Correcciones de superficie (#42)
+
+Las operaciones se aplican en orden sobre una instantánea automática. Las áreas se recalculan en UTM
+y los solapes se asignan por orden de vialidad. La comparación reporta pavimento total; el presupuesto
+sigue usando la superficie de asfalto, hasta que se confirme un cambio de base.

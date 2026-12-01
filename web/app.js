@@ -125,11 +125,15 @@ function draw(res) {
       const l = L.geoJSON(v.geometria, {style: {color: '#0a4da2', weight: 1, fillColor: '#0a4da2', fillOpacity: .22}, interactive: false});
       l.addTo(gNeta); bounds.addLayer(l);
     }
+    if (v.correccion_superficie && v.geometria_concreto) {
+      L.geoJSON(v.geometria_concreto, {style: {color: '#0a4da2', weight: 1, fillOpacity: .22}})
+        .addTo(gNeta);
+    }
     if (v.geometria_no_confirmado) {
       const l = L.geoJSON(v.geometria_no_confirmado, {style: {color: '#555', weight: 1, dashArray: '5 4', fillColor: '#8a8f98', fillOpacity: .5}, interactive: false});
       l.addTo(gNeta); bounds.addLayer(l);
     }
-    (v.segmentos || []).forEach((s) => {
+    (v.correccion_superficie ? [] : (v.segmentos || [])).forEach((s) => {
       if (!s.geometry) return;
       const l = L.geoJSON(s.geometry, {style: () => segStyle(s.material, false)});
       l.bindTooltip(`${esc(s.id)} · ${fmt(s.area_m2)} m² · ${fmt(s.ancho_m, 2)} m`, {sticky: true});
@@ -250,7 +254,10 @@ async function run(withOverrides) {
     }
     if (!withOverrides) { state.auto = res; state.overrides = {}; }
     else if (!state.auto) state.auto = null;
-    state.params = params; state.result = res;
+    state.params = params;
+    estadoEdicion.estimacion.original = res;
+    if (!withOverrides) estadoEdicion.estimacion.operaciones = [];
+    state.result = await aplicarEdicion('estimacion', estadoEdicion.estimacion.operaciones);
     actualizarBasesPrograma();
     if (withOverrides) {
       state.history.push({fecha: new Date().toISOString(), correcciones: {...state.overrides}, neta_total_m2: res.totales?.neta_asfalto_m2 ?? null});
@@ -266,6 +273,7 @@ function autoOf(v) { return (state.auto?.vialidades || []).find((a) => a.nombre_
 
 function render() {
   const res = state.result;
+  actualizarEdicion();
   if (state.modo !== 'estimacion' || !res) return;
   draw(res);
   $('exportCard').hidden = false;
@@ -306,6 +314,7 @@ function vialHtml(v, i) {
     ${rango ? `<dt>Rango neta (sensibilidad)</dt><dd>${rango}</dd>` : ''}
     ${confs.length ? `<dt>Confianza (% longitud)</dt><dd>${confs.map((c) => `<span class="conf">${esc(c)}</span>`).join(' ')}</dd>` : ''}
   </dl>
+  ${compararSuperficie(v)}
   ${(v.advertencias || []).map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
   ${fuentes.length ? `<details><summary>Fuentes</summary><ul>${fuentes.map((f) => `<li>${f}</li>`).join('')}</ul></details>` : ''}
   <div class="tablewrap"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
@@ -381,6 +390,7 @@ async function medir() {
       if (state.medicion) renderMedicion(); else drawMedicion({vialidades: []});
       return setStatus('Lote cancelado.');
     }
+    estadoEdicion.medicion = {original: resultado, operaciones: []};
     state.medicion = resultado;
     actualizarBasesPrograma();
     renderMedicion();
@@ -396,6 +406,7 @@ async function medir() {
 
 function renderMedicion() {
   const resultado = state.medicion;
+  actualizarEdicion();
   if (!resultado) return;
   drawMedicion(resultado);
   $('capasMedicion').hidden = false;
@@ -409,12 +420,14 @@ function renderMedicion() {
     if (v.error) return encabezado + `<p class="warn">${esc(v.error)}</p></section>`;
     const excluidas = v.excluidas_m2 || {};
     return encabezado + `<dl>
+      ${row('Material sin confirmar', v.no_confirmado_m2, 'm²')}
       ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${row('Concreto medido', v.concreto_m2, 'm²')}
       ${row('Desconocido', v.desconocido_m2, 'm²')}${row('Fuera de imagen', v.fuera_de_imagen_m2, 'm²')}
       ${row('Banqueta', excluidas.banqueta, 'm²')}${row('Camellón', excluidas.camellon, 'm²')}
       ${row('Vegetación', excluidas.vegetacion, 'm²')}${row('Otro', excluidas.otro, 'm²')}
       ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
       <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd></dl>
+      ${compararSuperficie(v)}
       ${(v.advertencias || []).map((aviso) => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
   }).join('');
 }
@@ -539,6 +552,98 @@ function download(blob, name) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+// ---------- Edición de superficie ----------
+let estadoEdicion = {estimacion: {operaciones: []}, medicion: {operaciones: []}};
+let dibujoActivo = null;
+let operacionActiva = null;
+let guardandoSuperficie = false;
+
+function compararSuperficie(v) {
+  const c = v.correccion_superficie;
+  if (!c) return '';
+  const delta = c.delta_pct == null ? '' : ` · Δ ${fmt(c.delta_pct, 2)} %`;
+  return `<p class="cmp"><strong>Corrección manual</strong><br>
+    Pavimento automático ${fmt(c.automatico_m2, 2)} m² · corregido ${fmt(c.corregido_m2, 2)} m²${delta}</p>`;
+}
+
+function actualizarEdicion() {
+  const edicion = estadoEdicion[state.modo];
+  const resultado = state.modo === 'medicion' ? state.medicion : state.result;
+  const selector = $('vialCorreccion');
+  const actual = selector.value;
+  const vias = resultado?.vialidades || [];
+  selector.replaceChildren(...vias.map(v =>
+    new Option(v.nombre_osm || v.nombre_consultado, v.nombre_consultado)));
+  if (vias.some(v => v.nombre_consultado === actual)) selector.value = actual;
+  $('edicionSuperficie').hidden = !vias.length;
+  $('deshacerCorreccion').disabled = !edicion.operaciones.length || guardandoSuperficie;
+  $('dibujarCorreccion').disabled = !L.Draw || guardandoSuperficie;
+}
+
+async function aplicarEdicion(modo, operaciones) {
+  const original = estadoEdicion[modo].original;
+  if (!operaciones.length) return original;
+  return (await api('/api/correcciones', {resultado: original, operaciones})).json();
+}
+
+async function fijarOperaciones(modo, operaciones) {
+  if (guardandoSuperficie) return;
+  guardandoSuperficie = true;
+  actualizarEdicion();
+  try {
+    const resultado = await aplicarEdicion(modo, operaciones);
+    estadoEdicion[modo].operaciones = operaciones;
+    if (modo === 'medicion') state.medicion = resultado;
+    else state.result = resultado;
+    actualizarBasesPrograma();
+    if (state.modo === 'medicion') renderMedicion(); else render();
+    $('avisoCorreccion').textContent = 'Cambios aplicados. Guarda el proyecto para versionarlos.';
+  } catch (err) { $('avisoCorreccion').textContent = err.message; }
+  finally { guardandoSuperficie = false; actualizarEdicion(); }
+}
+
+$('tipoCorreccion').onchange = () => {
+  const tipo = $('tipoCorreccion').value;
+  $('campoClaseCorreccion').hidden = !['agregar', 'tramo'].includes(tipo);
+  $('campoAnchoCorreccion').hidden = tipo !== 'tramo';
+};
+
+$('dibujarCorreccion').onclick = () => {
+  if (dibujoActivo) dibujoActivo.disable();
+  const tipo = $('tipoCorreccion').value;
+  const ancho = $('anchoCorreccion').valueAsNumber;
+  if (tipo === 'tramo' && !(ancho > 0 && ancho <= 100)) {
+    $('avisoCorreccion').textContent = 'Indica un ancho mayor que cero y de hasta 100 m.';
+    return;
+  }
+  const limite = tipo === 'inicio' || tipo === 'fin';
+  const Modo = limite ? L.Draw.Marker : tipo === 'tramo' ? L.Draw.Polyline : L.Draw.Polygon;
+  operacionActiva = {
+    modo: state.modo, vialidad: $('vialCorreccion').value, tipo: limite ? 'limite' : tipo,
+    clase: $('claseCorreccion').value, extremo: limite ? tipo : null,
+    ancho_m: tipo === 'tramo' ? ancho : null,
+  };
+  dibujoActivo = new Modo(map, {allowIntersection: false});
+  dibujoActivo.enable();
+  $('terminarCorreccion').hidden = limite;
+  $('avisoCorreccion').textContent = limite ? 'Marca el nuevo límite en el mapa.'
+    : 'Marca los vértices y pulsa el último punto para terminar la línea o el primero para cerrar el polígono.';
+};
+
+$('terminarCorreccion').onclick = () => dibujoActivo?.completeShape();
+map.on('draw:drawstop', () => { $('terminarCorreccion').hidden = true; });
+map.on('draw:created', (evento) => {
+  if (!operacionActiva) return;
+  const {modo, ...datos} = operacionActiva;
+  operacionActiva = null;
+  const operacion = {...datos, geometria: evento.layer.toGeoJSON(8).geometry};
+  fijarOperaciones(modo, [...estadoEdicion[modo].operaciones, operacion]);
+});
+$('deshacerCorreccion').onclick = () => {
+  const modo = state.modo;
+  fijarOperaciones(modo, estadoEdicion[modo].operaciones.slice(0, -1));
+};
+
 // ---------- Proyecto ----------
 let proyectoActual = null;
 let proyectoOcupado = false;
@@ -548,6 +653,7 @@ const projectObj = () => ({
   params: state.params, result: state.result, auto: state.auto,
   overrides: state.overrides, history: state.history, medicion: state.medicion,
   presupuesto: {base: basePrograma.value, parametros: datosPrograma()},
+  correcciones_superficie: estadoEdicion,
 });
 
 function applyProject(p) {
@@ -556,6 +662,10 @@ function applyProject(p) {
   }
   state.params = p.params || null; state.result = p.result || null; state.auto = p.auto || null;
   state.medicion = p.medicion || null;
+  estadoEdicion = p.correcciones_superficie || {
+    estimacion: {original: state.result, operaciones: []},
+    medicion: {original: state.medicion, operaciones: []},
+  };
   state.overrides = p.overrides || {}; state.history = Array.isArray(p.history) ? p.history : [];
   $('q').value = '';
   $('lote').value = (p.vialidades || p.params?.nombres || []).join('\n');
@@ -659,7 +769,7 @@ $('compararProyecto').onclick = () => operarProyecto(async () => {
     · Δ ${fmt(s.delta_m2, 2)} m²</li>`);
   const otros = [
     ['nombre_cambio', 'Nombre del proyecto'], ['vialidades_cambiaron', 'Lista de vialidades'],
-    ['correcciones_cambiaron', 'Correcciones manuales'], ['presupuesto_cambio', 'Parámetros de bacheo'],
+    ['correcciones_cambiaron', 'Anchos manuales'], ['superficie_editada', 'Correcciones de superficie'], ['presupuesto_cambio', 'Parámetros de bacheo'],
   ].filter(([clave]) => cambios[clave]).map(([, texto]) => `<li>${texto}</li>`);
   const items = [...areas, ...segmentos, ...otros];
   $('comparacionProyecto').innerHTML = `<p>v${desde} → v${hasta} · ${cambios.total_segmentos} segmentos con cambios</p>
