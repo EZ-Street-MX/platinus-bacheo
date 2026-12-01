@@ -76,6 +76,19 @@ jobs:
           rt = api.get_space_runtime(sid)
           print("stage:", rt.stage, "hardware:", rt.hardware)
           if rt.stage in ("PAUSED", "STOPPED"):
+              # Cupo gratuito de CPU Basic: pausar (reversible) otros Spaces encendidos del mismo dueño.
+              dueno = sid.split("/")[0]
+              for sp in api.list_spaces(author=dueno):
+                  if sp.id == sid:
+                      continue
+                  try:
+                      etapa = api.get_space_runtime(sp.id).stage
+                  except Exception as e:  # noqa: BLE001
+                      print("sin estado:", sp.id, type(e).__name__); continue
+                  print("Space:", sp.id, etapa)
+                  if etapa in ("RUNNING", "BUILDING", "RUNNING_BUILDING", "APP_STARTING", "RUNNING_APP_STARTING"):
+                      api.pause_space(sp.id)
+                      print("  pausado para liberar cupo:", sp.id)
               api.restart_space(sid)
               print("reiniciado")
           PY
