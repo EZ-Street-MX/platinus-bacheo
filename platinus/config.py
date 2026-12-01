@@ -75,3 +75,24 @@ def supuestos(ancho_carril_m: float | None = None) -> dict:
         "densificacion_m": DENSIFICACION_M,
         "naturaleza": "supuestos configurables, no mediciones; el rango es sensibilidad, no estadístico",
     }
+
+# --- SEGMENTACION / MEDICION POR IMAGEN (Etapa 3) ---
+# Heurística, calibrar con validación (ortofoto real + verdad de terreno): TODOS los valores de esta sección.
+# No son mediciones.
+SEG_NODATA_RGB = 0  # todas las bandas == este valor -> fuera de imagen (clase 0)
+SEG_V_SOMBRA = 0.10  # brillo V (0-1) bajo el cual es sombra/desconocido; heurística, calibrar con validación
+SEG_S_MAX_PAVIMENTO = 0.25  # saturación HSV máx. de pavimento; heurística, calibrar con validación
+SEG_EXG_VEGETACION = 0.08  # ExG=2g-r-b (canales normalizados); heurística, calibrar con validación
+SEG_EXG_VEG_TEXTURA = 0.04  # ExG mínimo si la textura es alta; heurística, calibrar con validación
+SEG_TEXTURA_ALTA = 0.08  # desv. estándar local de V = textura alta; heurística, calibrar con validación
+SEG_VENTANA_TEXTURA_PX = 5  # heurística, calibrar con validación
+SEG_MIN_PIXELES_AJUSTE = 200  # mín. píxeles en el prior para ajustar; heurística, calibrar con validación
+SEG_K_SEPARACION = 4.0  # 2 grupos si dist. centros > K*sigma intragrupo; heurística, calibrar con validación
+SEG_SEPARACION_MIN_V = 0.10  # ...y dist. absoluta mínima en V; heurística, calibrar con validación
+SEG_FRACCION_MIN_GRUPO = 0.03  # ambos grupos > 3 % de píxeles; heurística, calibrar con validación
+SEG_MODA_PX = 3  # ventana (impar) del filtro de moda; heurística, calibrar con validación
+SEG_MIN_SOLAPE_PRIOR_PX = 5  # mín. píxeles de componente en el prior; heurística, calibrar con validación
+
+MARGEN_ZONA_M = 25.0  # margen alrededor de las calzadas para recortar; heurística, calibrar con validación
+PRIOR_FACTOR_ANCHO = 1.3  # prior = ancho estimado * factor + holgura; heurística, calibrar con validación
+PRIOR_HOLGURA_M = 3.0  # holgura total (m) del prior; heurística, calibrar con validación

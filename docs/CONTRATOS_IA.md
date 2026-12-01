@@ -53,6 +53,11 @@ def medir(nombre: str, orto: Ortofoto, segmentador: Segmentador) -> dict
 #       cobertura_imagen_pct, geometria_asfalto (GeoJSON WGS84), fuente_imagen, fecha_imagen, gsd_m, modelo, version}
 ```
 
+## Detalles fijados por la implementación de Claude (segmentacion.py / medicion.py)
+- `Tesela` expone `.array` (H,W,C uint8 RGB) y `.transform` (Affine de la ventana); `recortar` usa **nodata = 0** en RGB.
+- `medir` agrega `fuera_de_imagen_m2`, `licencia_imagen`, `banderas`, `advertencias`, `tipo: "medicion_imagen"`.
+- Prueba de integración lista: `tests/test_medicion.py` (se activa sola cuando existan `raster` y `vectorizar`).
+
 ## Reglas
 - Todo en EPSG:32612 para medir; GeoJSON WGS84 solo para salida.
 - Sin descargas de imágenes cuya licencia no permita procesamiento automatizado (ver issue #4).
