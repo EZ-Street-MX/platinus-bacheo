@@ -40,3 +40,5 @@
 - Atributos OSM (`width`, `surface`, `lanes`) incompletos en Hermosillo → requieren validación.
 - Disponibilidad/licencia de ortofotos submétricas recientes.
 - Sin datos de campo no se puede afirmar precisión.
+
+- #98 (Codex): PoC de video y propuesta independiente listos para revisión; validación sintética documentada en `docs/VIDEO.md`.

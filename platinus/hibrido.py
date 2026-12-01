@@ -23,9 +23,9 @@ from shapely.ops import linemerge, substring, unary_union
 
 from . import area, config, corridor, geo, names, overpass, pipeline
 
-FUENTES = ("campo", "kml", "osm", "imagen", "lanes")
-PRIORIDAD = {"campo": 0, "kml": 0, "imagen": 1, "osm": 2, "lanes": 3}  # menor = más confiable
-MEDIDAS = frozenset({"campo", "kml", "imagen", "osm"})
+FUENTES = ("campo", "kml", "osm", "imagen", "lanes", "video")
+PRIORIDAD = {"campo": 0, "kml": 0, "imagen": 1, "osm": 2, "video": 2, "lanes": 3}  # menor = más confiable
+MEDIDAS = frozenset({"campo", "kml", "imagen", "osm", "video"})
 CATEGORIAS = ("medido", "estimado", "inferido", "incierto")
 MODOS = ("automatico", "hibrido", "estimado")
 AVISO_HIBRIDO = (

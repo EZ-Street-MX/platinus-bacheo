@@ -62,3 +62,5 @@ y hash de las constantes de `config` (SEG_*, ANCHO_*, PRIOR_*, etc.).
 Las exclusiones OSM en vivo (`fetch=None`) quedan congeladas hasta el TTL de 7 días (decisión consciente).
 Las correcciones se calculan y cachean aparte, con la secuencia completa de operaciones en la clave.
 Las entradas caducan a los siete días y se limita el espacio por tipo de resultado.
+
+- #98. Video propio con geometría calibrada sobre plano local y controles con procedencia explícita. El ensayo sintético verifica la proyección y el detector en escenas controladas.

@@ -23,6 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 onnx = ["onnxruntime>=1.20"]
+video = ["opencv-python-headless>=4.8"]
 entrenamiento = ["onnx>=1.16", "onnxruntime>=1.20", "torch>=2.5", "torchvision>=0.20"]
 dev = ["pytest>=8", "ruff>=0.5", "pypdf>=6", "onnx>=1.16", "onnxruntime>=1.20"]
 

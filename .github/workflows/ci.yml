@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -q -e ".[dev]"
+      - run: pip install -q -e ".[dev,video]"
       - run: ruff check platinus tests
       - run: pytest -q
   e2e:
