@@ -18,6 +18,11 @@ Ver tabla en historial git de este archivo / `python3 -m platinus "<bulevar>"` (
 `pip install -e ".[dev]"` · `python -m scripts.build_index --pbf data/sonora.osm.pbf` · `uvicorn platinus.api:app` ·
 Docker: `docs/PUBLICACION.md`.
 
+## Entorno local Windows (2026-12-01, claude, rama `claude/entorno-local-docker`)
+- `Iniciar PLATINUS.bat` → pull + build + `docker run` (contenedor `platinus-app`, datos en `datos-usuario/datos` → `/data`).
+- `scripts/probar.ps1` = pytest en Docker (`Dockerfile.test`; 131 OK). `scripts/sync-platinus.ps1 antes|publicar`.
+- Dockerfile: añadido `libexpat1` (rasterio fallaba en la imagen slim). Mapa 403 ya resuelto en main (CARTO + Referrer-Policy).
+
 ## Bloqueo principal
 **Ortofoto real (GeoTIFF ≤ 30 cm/px)** de Hermosillo: sin ella no hay medición real ni margen de error.
 Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Google/Bing/Mapbox.

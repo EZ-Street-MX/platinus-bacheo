@@ -1,0 +1,9 @@
+# Imagen de pruebas (pytest dentro de Docker; no requiere Python en Windows).
+# El código se monta en /src al ejecutar (ver scripts/probar.ps1), así que no se reconstruye en cada cambio.
+FROM python:3.12
+WORKDIR /src
+COPY pyproject.toml ./
+COPY platinus ./platinus
+RUN pip install --no-cache-dir ".[dev]" "osmium>=4" && pip uninstall -y platinus
+ENV PYTHONPATH=/src PYTHONDONTWRITEBYTECODE=1
+CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]

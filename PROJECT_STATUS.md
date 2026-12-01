@@ -6,6 +6,8 @@
 - [x] Entorno optimizado: reglas (CLAUDE/AGENTS), skills, hooks, caché, protocolo multi-IA.
 - [x] Herramientas: RTK (OSS), Context7 (CLI+caché), skills de Superpowers y Anthropic seleccionadas.
 
+- [x] Entorno local Windows (Docker + pruebas en Docker + sync GitHub), 2026-12-01.
+
 ## En curso
 - [ ] Revisar edición manual de superficies (#42).
 - [ ] Revisar el modelo preentrenado (#34) y validar separación de materiales con datos locales.
