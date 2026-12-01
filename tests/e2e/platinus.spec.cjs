@@ -62,10 +62,10 @@ test('mide un GeoTIFF, muestra capas y calcula presupuesto', async ({page, reque
   await page.locator('#q').fill('Bulevar Prueba');
   await page.locator('#go').click();
   await expect(page.locator('#capasMedicion')).toBeVisible();
-  await expect(page.locator('#capa-asfalto')).toBeEnabled();
-  await page.locator('#capa-asfalto').uncheck();
-  expect(await page.evaluate(() => map.hasLayer(gruposMedicion.asfalto))).toBe(false);
-  await page.locator('#capa-asfalto').check();
+  await expect(page.locator('#capa-directo')).toBeEnabled();
+  await page.locator('#capa-directo').uncheck();
+  expect(await page.evaluate(() => map.hasLayer(gruposMedicion.directo))).toBe(false);
+  await page.locator('#capa-directo').check();
   for (const [campo, valor] of Object.entries({
     porcentaje_danado: '20', espesor_cm: '5', densidad_t_m3: '2.35', cuadrillas: '2',
   })) await page.locator(`#programaForm [name="${campo}"]`).fill(valor);
