@@ -54,3 +54,13 @@ fiable/interpolado). Clases raster disjuntas → sin doble conteo.
 | `platinus/coregistro.py` multitemporal | Codex |
 | Modelo ONNX con aumentos de sombra/vehículos; benchmark CPU/GPU local | Claude local |
 | Investigación de métodos (sombras, oclusión, extracción de vías) y revisión independiente | ChatGPT |
+
+### Interfaz de co-registro
+
+`coregistro.estimar_desplazamiento(a, b, zona_utm)` devuelve `Registro(dx_m, dy_m, calidad, combinable, advertencia)`.
+Los desplazamientos son el ajuste este/norte que lleva B al marco de A. La calidad es la relación pico/fondo de
+la correlación de fase. Se usa el GSD más grueso y se rechazan registros con baja señal o más de `COREG_MAX_M`.
+
+`combinar_evidencia(capas_por_fecha)` recibe primero la referencia, con máscaras booleanas `directo` y `oculto`.
+Las fechas alternativas aportan `fecha`, `directo` ya alineado y, opcionalmente, `combinable`. Devuelve las máscaras
+`recuperado` y `fecha` por píxel. Si dos fechas aportan el mismo píxel, conserva la primera en el orden indicado.
