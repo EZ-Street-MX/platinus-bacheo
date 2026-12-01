@@ -2,6 +2,8 @@
 
 Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `#n` = issue de GitHub
 
+- [~] (chatgpt, 2026-12-01; #94, P1) Auditoría de fuentes híbridas, PR para revisión.
+
 ## Etapa 1 â€” Motor (OSM + ancho por segmento)
 - [x] E1-0 Arquitectura y metodologÃ­a (`docs/DECISIONS.md` #7â€“10, `docs/METODOLOGIA.md`)
 - [x] E1-1 Motor `platinus/`: identificaciÃ³n, trayectoria, sentidos, cruces, anchos, superficie, segmentaciÃ³n, CLI, pruebas
@@ -66,5 +68,3 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [~] (codex, 2026-12-01; #83) Corrida del catálogo completo y tablero, PR listo.
 - [~] (codex, 2026-12-01; #82) Planificador de levantamiento y conversión ODM listos para revisión.
 - [~] (codex, 2026-12-01; #84) Evidencia de superficie a nivel de calle, PR listo.
-
-- [~] (chatgpt, 2026-12-01; #94, P1) Auditoría de fuentes híbridas, PR para revisión.
