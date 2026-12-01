@@ -1,0 +1,257 @@
+"""Reconstrucción contextual de calzada (medición v5). Contrato: docs/CONTEXTO_IA.md.
+
+Determinista, sin IA. Todos los parámetros están en config.py (heurística, calibrar con validación).
+Pasos: (1) detectores de evidencia (sombra); (2) modelo de bordes L(s)/R(s) por calzada ajustado solo con
+estaciones fiables; (3) clasificación final disjunta: directo / inferido (sombra, vehículo, follaje) /
+excluido / incierto.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from shapely.geometry import LineString, Polygon
+from shapely.ops import unary_union
+
+from . import calzada, config, geo
+from .segmentacion import DESCONOCIDO, OTRO, textura_local
+
+
+# ------------------------------------------------------------------ detector de sombra (raster)
+def detectar_sombra(rgb: np.ndarray, clases: np.ndarray, asfalto: np.ndarray) -> np.ndarray:
+    """Máscara de sombra: rgb (3,H,W) en 0-1, clases (H,W), asfalto (H,W) bool = asfalto soleado (referencia).
+
+    Luminancia relativa baja respecto del asfalto vecino + cromaticidad conservada + textura compatible.
+    Solo en píxeles sin clasificar o 'otro' (el follaje oscuro y el asfalto ya detectado no cuentan).
+    Modelo de tonos: referencia global de la escena (mediana de luminancia/cromaticidad del asfalto).
+    """
+    lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+    if asfalto.sum() < config.SEG_MIN_PIXELES_AJUSTE:
+        return np.zeros(lum.shape, bool)
+    ref_lum = float(np.median(lum[asfalto]))
+    suma = np.maximum(rgb.sum(0), 1e-6)
+    norm = rgb / suma
+    ref_c = np.array([np.median(norm[c][asfalto]) for c in range(3)])
+    dist_c = np.abs(norm - ref_c[:, None, None]).max(0)
+    # En luminancias muy bajas la cromaticidad es ruido: se acepta.
+    croma_ok = (dist_c < config.SOMBRA_CROMA_TOL) | (lum < 0.08)
+    textura = textura_local(lum.astype(np.float32), config.SEG_VENTANA_TEXTURA_PX)
+    return (
+        np.isin(clases, (DESCONOCIDO, OTRO))
+        & (lum < config.SOMBRA_REL_MAX * ref_lum)
+        & croma_ok
+        & (textura < config.SOMBRA_TEXTURA_MAX)
+    )
+
+
+# ------------------------------------------------------------------ modelo de bordes
+def _estaciones(linea, paso: float):
+    n = max(1, math.ceil(linea.length / paso))
+    paso_real = linea.length / n
+    d = (np.arange(n) + 0.5) * paso_real
+    delta = min(1.0, paso_real / 2)
+    pos = shapely.get_coordinates(shapely.line_interpolate_point(linea, d))
+    a = shapely.get_coordinates(shapely.line_interpolate_point(linea, np.maximum(0.0, d - delta)))
+    b = shapely.get_coordinates(shapely.line_interpolate_point(linea, np.minimum(linea.length, d + delta)))
+    t = b - a
+    t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]
+    return pos, t, np.column_stack([-t[:, 1], t[:, 0]]), paso_real
+
+
+def _borde_lado(w_vis, termina, paso: float):
+    """Borde robusto por lado: (w_uso, estado, con_borde).
+
+    w_uso = mediana móvil (VENTANA_ANCHO_M) de los anchos medidos, SIN recortar al ancho local: salta
+    sombras/vehículos usando las estaciones vecinas y no sigue picos cortos (estacionamientos).
+    estado 0 fiable (|medido - robusto| <= TOLERANCIA_ANCHO_M y terminador no-asfalto no oscuro),
+    1 interpolado, 2 incierto (racha no fiable > GAP_MAX_M). con_borde: hay estaciones vecinas con asfalto.
+    """
+    robusto = calzada._mediana_movil(
+        np.where(w_vis > 0, w_vis, np.nan), int(round(config.VENTANA_ANCHO_M / paso))
+    )
+    con_borde = np.isfinite(robusto)
+    w_uso = np.where(con_borde, robusto, 0.0)
+    fiable = con_borde & (np.abs(w_vis - w_uso) <= config.TOLERANCIA_ANCHO_M) & termina
+    estado = np.where(fiable, 0, 1).astype(np.int8)
+    n, i = len(w_vis), 0
+    while i < n:
+        if fiable[i] or not con_borde[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and not fiable[j] and con_borde[j]:
+            j += 1
+        if (j - i) * paso > config.GAP_MAX_M:
+            estado[i:j] = 2
+        i = j
+    return w_uso, estado, con_borde
+
+
+def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio):
+    """Estaciones + anchos visibles + terminadores de una vía."""
+    paso = config.PASO_TRANSECTO_M
+    pos, t, nor, paso_real = _estaciones(linea, paso)
+    n = len(pos)
+    w_vis = np.zeros((2, n))
+    termina = np.zeros((2, n), bool)
+    for k, signo in enumerate((1.0, -1.0)):
+        fin = pos + signo * nor * cota
+        cortes = shapely.intersection(shapely.linestrings(np.stack([pos, fin], axis=1)), asfalto_local)
+        for i in range(n):
+            tr = calzada._tramos_radiales(cortes[i], pos[i, 0], pos[i, 1])
+            w_vis[k, i] = min(calzada._longitud_contigua(tr, config.HUECO_MAX_M), cota)
+        sonda = pos + signo * nor * (w_vis[k] + config.SONDA_BORDE_M)[:, None]
+        ok = ~shapely.contains_xy(oscuro, sonda[:, 0], sonda[:, 1])
+        if dominio is not None:
+            ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
+        termina[k] = ok & (w_vis[k] > 0) & (w_vis[k] < cota - 0.1)
+    return pos, t, nor, paso_real, w_vis, termina
+
+
+# ------------------------------------------------------------------ vehículos
+def _es_vehiculo(pieza, ejes, entorno) -> bool:
+    if not (2.0 <= pieza.area <= 60.0):
+        return False
+    mrr = pieza.minimum_rotated_rectangle
+    if mrr.is_empty or mrr.geom_type != "Polygon" or pieza.area / mrr.area < config.VEH_SOLIDEZ_MIN:
+        return False
+    c = np.asarray(mrr.exterior.coords)
+    e1, e2 = c[1] - c[0], c[2] - c[1]
+    largo_v, ancho_v = (e1, e2) if np.hypot(*e1) >= np.hypot(*e2) else (e2, e1)
+    largo, ancho = float(np.hypot(*largo_v)), float(np.hypot(*ancho_v))
+    if not (
+        config.VEH_LARGO_M[0] <= largo <= config.VEH_LARGO_M[1]
+        and config.VEH_ANCHO_M[0] <= ancho <= config.VEH_ANCHO_M[1]
+    ):
+        return False
+    cen = pieza.centroid
+    linea = min(ejes, key=lambda ln: ln.distance(cen))
+    s = linea.project(cen)
+    p0, p1 = linea.interpolate(max(0.0, s - 1.0)), linea.interpolate(min(linea.length, s + 1.0))
+    eje = np.array([p1.x - p0.x, p1.y - p0.y])
+    cosang = abs(float(largo_v @ eje)) / max(largo * float(np.hypot(*eje)), 1e-9)
+    if math.degrees(math.acos(min(1.0, cosang))) > config.VEH_ANGULO_MAX_GRADOS:
+        return False
+    anillo = pieza.buffer(0.6).difference(pieza)
+    return anillo.area > 0 and anillo.intersection(entorno).area / anillo.area >= config.VEH_ENTORNO_MIN
+
+
+def _partes(g):
+    return [p for p in shapely.get_parts(g) if isinstance(p, Polygon) and not p.is_empty]
+
+
+def _poligonos(g):
+    if g is None or g.is_empty:
+        return Polygon()
+    return geo.solo_poligonos(shapely.make_valid(g))
+
+
+# ------------------------------------------------------------------ reconstrucción
+def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
+    """Clasificación disjunta de la calzada.
+
+    asfalto: asfalto visible (UTM). vias: [(id, LineString, cota_m)]. ev: geometrías de evidencia
+    {"sombra", "follaje", "nopavimento" (concreto/banqueta/camellón), "otro", "dominio"} (None = vacío).
+    Devuelve geometrías `directo, inferido_{sombra,vehiculo,follaje}, excluido, incierto`, `bordes`, `anchos`.
+    """
+    vacio = Polygon()
+    g = lambda k: ev.get(k) if ev.get(k) is not None else vacio  # noqa: E731
+    sombra, follaje, nopav = g("sombra"), g("follaje"), g("nopavimento")
+    res = {
+        k: vacio
+        for k in (
+            "directo",
+            "inferido_sombra",
+            "inferido_vehiculo",
+            "inferido_follaje",
+            "excluido",
+            "incierto",
+        )
+    }
+    res |= {"bordes": [], "anchos": []}
+    if asfalto is None or asfalto.is_empty:
+        return res
+    oscuro = unary_union([sombra, g("desconocido")])
+    dominio_ev = ev.get("dominio")
+    shapely.prepare(oscuro)
+    if dominio_ev is not None:
+        shapely.prepare(dominio_ev)
+    tiras, tiras_inc = [], []
+    for via_id, linea, cota in vias:
+        if linea is None or linea.length <= 0:
+            continue
+        local = asfalto.intersection(linea.buffer(cota + 1.0))
+        if local.is_empty:
+            continue
+        pos, t, nor, paso_real, w_vis, termina = _modelo_via(linea, cota, local, oscuro, dominio_ev)
+        uso, estado, valido = {}, {}, {}
+        for k in (0, 1):
+            uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real)
+        hp = paso_real / 2
+        for i in range(len(pos)):
+            if uso[0][i] + uso[1][i] <= 0:
+                continue
+            pi, ti, ni = pos[i], t[i], nor[i]
+            q = Polygon([pi + ni * uso[0][i] - ti * hp, pi + ni * uso[0][i] + ti * hp,
+                         pi - ni * uso[1][i] + ti * hp, pi - ni * uso[1][i] - ti * hp])  # fmt: skip
+            if not q.is_valid or q.area <= 0:
+                continue
+            tiras.append(q)
+            if estado[0][i] == 2 or estado[1][i] == 2:
+                tiras_inc.append(q)
+        for k, signo in ((0, 1.0), (1, -1.0)):
+            pts = pos + signo * nor * uso[k][:, None]
+            i = 0
+            while i < len(pts):
+                j = i
+                while j < len(pts) and estado[k][j] == estado[k][i] and valido[k][j] == valido[k][i]:
+                    j += 1
+                if valido[k][i]:
+                    seg = pts[max(0, i - 1) : j + 1] if j - i == 1 else pts[i:j]
+                    if len(seg) >= 2:
+                        res["bordes"].append(
+                            (via_id, "izq" if k == 0 else "der", int(estado[k][i]), LineString(seg))
+                        )
+                i = j
+        tot = (uso[0] + uso[1])[(uso[0] + uso[1]) > 0]
+        if tot.size:
+            res["anchos"].append({
+                "via_id": via_id, "mediana_m": float(np.median(tot)), "p10_m": float(np.percentile(tot, 10)),
+                "p90_m": float(np.percentile(tot, 90)), "estaciones": int(tot.size),
+                "fuente": "medido en imagen (transectos); no es ancho OSM",
+            })  # fmt: skip
+    if not tiras:
+        res["excluido"] = asfalto
+        return res
+    zona = unary_union(tiras).buffer(0.05)
+    inc = unary_union(tiras_inc).buffer(0.05) if tiras_inc else vacio
+    directo = _poligonos(asfalto.intersection(zona))
+    excluido = [_poligonos(asfalto.difference(zona))]
+    cand = zona.difference(asfalto)
+    dominio = ev.get("dominio")
+    if dominio is not None:
+        cand = cand.intersection(dominio)
+    cand = _poligonos(cand.buffer(-0.15).buffer(0.15))
+    incierto = [_poligonos(cand.intersection(inc))]
+    cand = _poligonos(cand.difference(inc))
+    s_inf = _poligonos(cand.intersection(sombra))
+    cand = _poligonos(cand.difference(sombra))
+    f_inf = _poligonos(cand.intersection(follaje))
+    cand = _poligonos(cand.difference(follaje))
+    ejes = [ln for _, ln, _ in vias if ln is not None]
+    entorno = unary_union([directo, sombra])
+    veh = [p for p in _partes(cand) if _es_vehiculo(p, ejes, entorno)]
+    v_inf = _poligonos(unary_union(veh)) if veh else vacio
+    cand = _poligonos(cand.difference(v_inf))
+    for p in _partes(cand):
+        if p.area < config.INCIERTO_MIN_M2:
+            continue
+        explicado = p.intersection(nopav).area >= 0.5 * p.area
+        (excluido if explicado else incierto).append(p)
+    res.update(
+        directo=directo, inferido_sombra=s_inf, inferido_vehiculo=v_inf, inferido_follaje=f_inf,
+        excluido=_poligonos(unary_union(excluido)), incierto=_poligonos(unary_union(incierto)),
+    )  # fmt: skip
+    return res

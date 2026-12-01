@@ -117,6 +117,22 @@ HUECO_MAX_M = 0.6
 VENTANA_ANCHO_M = 80.0
 TOLERANCIA_ANCHO_M = 1.0  # tope = mediana local + esto; heurística, calibrar con validación
 
+# Reconstrucción contextual (v5, platinus/contexto.py). Heurística, calibrar con validación: TODO el bloque.
+GAP_MAX_M = 40.0  # distancia máx. entre estaciones fiables para interpolar un borde oculto
+BORDE_PERSISTENCIA_M = 20.0  # un borde es fiable si el mismo terminador no-vial persiste a lo largo de esto
+FRACCION_PERSISTENCIA = 0.6  # fracción de estaciones con terminador no-vial en la ventana de persistencia
+SONDA_BORDE_M = 0.5  # distancia tras el fin del asfalto donde se comprueba que hay no-vial
+SOMBRA_REL_MAX = 0.75  # luminancia / luminancia de asfalto soleado bajo la cual hay sombra
+SOMBRA_CROMA_TOL = 0.07  # distancia máx. de cromaticidad (rgb normalizado) al asfalto de referencia
+SOMBRA_TEXTURA_MAX = 0.06  # desv. estándar local de luminancia máx. de sombra (el follaje es más rugoso)
+SOMBRA_MIN_PX = 20  # píxeles mínimos de un parche de sombra
+VEH_LARGO_M = (2.5, 14.0)  # largo del rectángulo mínimo de un vehículo
+VEH_ANCHO_M = (1.2, 3.6)  # ancho del rectángulo mínimo de un vehículo
+VEH_ANGULO_MAX_GRADOS = 25.0  # desviación máx. respecto del eje
+VEH_SOLIDEZ_MIN = 0.6  # área / área del rectángulo mínimo
+VEH_ENTORNO_MIN = 0.6  # fracción del anillo (0.6 m) cubierta por asfalto o sombra
+INCIERTO_MIN_M2 = 1.0  # trozos no explicados menores que esto se ignoran (ruido de borde)
+
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
 SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")
 RUTA_MODELO_ONNX = Path(os.getenv("PLATINUS_MODELO_ONNX", "models/segmentador.onnx"))
