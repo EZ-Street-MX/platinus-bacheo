@@ -21,7 +21,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from . import anotaciones, auth, config, correcciones, lotes, proyectos
+from . import anotaciones, auth, cache_medicion, config, correcciones, lotes, proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -692,7 +692,11 @@ def api_correcciones(req: CorreccionesRequest) -> dict:
                 raise ValueError("Indica el ancho total del tramo")
             if op.tipo == "limite" and op.extremo is None:
                 raise ValueError("Selecciona el extremo que quieres mover")
-        return correcciones.aplicar(req.resultado, [op.model_dump() for op in req.operaciones])
+        operaciones = [op.model_dump() for op in req.operaciones]
+        return cache_medicion.ejecutar(
+            "correccion-v1", (req.resultado, operaciones),
+            lambda: correcciones.aplicar(req.resultado, operaciones),
+        )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise HTTPException(422, str(e)) from e
 

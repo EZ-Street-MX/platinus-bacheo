@@ -7,6 +7,7 @@
 - [x] Herramientas: RTK (OSS), Context7 (CLI+caché), skills de Superpowers y Anthropic seleccionadas.
 
 ## En curso
+- [ ] Revisar la caché y los cambios de accesibilidad móvil (#46).
 - [ ] Revisar edición manual de superficies (#42).
 - [ ] Revisar el modelo preentrenado (#34) y validar separación de materiales con datos locales.
 - [ ] Revisar lotes en paralelo, progreso y deduplicación (#30).

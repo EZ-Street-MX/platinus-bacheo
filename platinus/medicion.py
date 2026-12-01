@@ -11,9 +11,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+from shapely import from_wkb, to_wkb
 from shapely.ops import unary_union
 
-from . import area, config, corridor, geo
+from . import area, cache_medicion, config, corridor, geo
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -66,6 +67,38 @@ def crear_segmentador() -> Segmentador:
 
 
 def medir(
+    nombre: str,
+    orto,
+    segmentador: Segmentador | None = None,
+    *,
+    fetch: Callable[[str], dict] | None = None,
+    max_pixeles: int | None = None,
+    incluir_utm: bool = False,
+) -> dict:
+    segmentador = crear_segmentador() if segmentador is None else segmentador
+    if fetch is not None:
+        return _medir(
+            nombre, orto, segmentador, fetch=fetch, max_pixeles=max_pixeles, incluir_utm=incluir_utm,
+        )
+    clave = (
+        nombre.strip(), cache_medicion.firma_ortofoto(orto.ruta), orto.gsd_m, orto.fuente, orto.licencia,
+        orto.fecha, getattr(orto, "fecha_hasta", None), segmentador.nombre, segmentador.version,
+        getattr(segmentador, "firma_pesos", None), cache_medicion.firma(config.RUTA_INDICE), max_pixeles,
+    )
+
+    def calcular():
+        r = _medir(nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True)
+        return r | {"_poligonos_utm": {str(k): to_wkb(v, hex=True) for k, v in r["_poligonos_utm"].items()}}
+
+    r = cache_medicion.ejecutar("medicion-v1", clave, calcular)
+    r = dict(r)
+    poligonos = r.pop("_poligonos_utm")
+    if incluir_utm:
+        r["_poligonos_utm"] = {int(k): from_wkb(v) for k, v in poligonos.items()}
+    return r
+
+
+def _medir(
     nombre: str,
     orto,
     segmentador: Segmentador | None = None,

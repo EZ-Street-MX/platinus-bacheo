@@ -106,7 +106,8 @@ function marker(pt, color, label) {
   const ll = ptLatLng(pt);
   if (!ll) return;
   const m = L.marker(ll, {icon: L.divIcon({className: 'mk', html: `<span style="background:${color}"></span>`, iconSize: [16, 16]})});
-  m.bindTooltip(label, {permanent: false, direction: 'top'}).addTo(gMk);
+  m.bindTooltip(esc(label), {permanent: false, direction: 'top'}).addTo(gMk);
+  m.getElement()?.setAttribute('aria-label', label);
 }
 function ptLatLng(p) {
   if (!p) return null;
@@ -321,7 +322,7 @@ function vialHtml(v, i) {
   ${compararSuperficie(v)}
   ${(v.advertencias || []).map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
   ${fuentes.length ? `<details><summary>Fuentes</summary><ul>${fuentes.map((f) => `<li>${f}</li>`).join('')}</ul></details>` : ''}
-  <div class="tablewrap"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Segmentos de vialidad"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
   ${(v.segmentos || []).map((s) => segRow(s)).join('')}</tbody></table></div>
   <button data-recalc style="margin-top:8px">Recalcular con anchos corregidos</button>
   <div class="cmp" id="cmp-${i}" ${cmp ? '' : 'hidden'}>${cmp}</div></section>`;
@@ -531,7 +532,7 @@ formularioPrograma.addEventListener('submit', async (e) => {
     ];
     const filas = (v) => `<tr><th scope="row">${esc(v.nombre)}</th>${columnas.map(([clave]) =>
       `<td>${fmt(v[clave], clave === 'dias' ? 0 : 2)}</td>`).join('')}</tr>`;
-    $('tablaPrograma').innerHTML = `<div class="tablewrap"><table class="programa-tabla">
+    $('tablaPrograma').innerHTML = `<div class="tablewrap" tabindex="0" role="region" aria-label="Programa de bacheo"><table class="programa-tabla">
       <thead><tr><th scope="col">Vialidad</th>${columnas.map(([, nombre]) =>
         `<th scope="col">${nombre}</th>`).join('')}</tr></thead>
       <tbody>${res.vialidades.map(filas).join('')}</tbody>
@@ -837,6 +838,23 @@ $('form').addEventListener('submit', (e) => {
 });
 document.querySelectorAll('button[data-fmt]').forEach((b) => b.addEventListener('click', () => exportFmt(b.dataset.fmt)));
 const panel = $('panel');
-$('togglePanel').onclick = () => panel.classList.toggle('min');
-$('handle').onclick = () => panel.classList.toggle('min');
+const vistaMovil = window.matchMedia('(max-width: 820px)');
+function sincronizarPanel() {
+  const cerrado = vistaMovil.matches && panel.classList.contains('min');
+  $('contenidoPanel').inert = cerrado;
+  $('togglePanel').setAttribute('aria-expanded', String(!cerrado));
+  $('handle').setAttribute('aria-expanded', String(!cerrado));
+}
+function alternarPanel() {
+  panel.classList.toggle('min');
+  sincronizarPanel();
+}
+$('togglePanel').onclick = alternarPanel;
+$('handle').onclick = alternarPanel;
+document.querySelector('.saltar').onclick = () => {
+  panel.classList.remove('min');
+  sincronizarPanel();
+};
+vistaMovil.addEventListener('change', sincronizarPanel);
+sincronizarPanel();
 window.addEventListener('resize', () => map.invalidateSize());
