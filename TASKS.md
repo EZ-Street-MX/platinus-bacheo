@@ -16,6 +16,8 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 =======
 - [x] (claude, 2026-12-01) E1-6 Entorno local Windows: lanzador Docker, pruebas en Docker, sincronización con GitHub
 
+- [x] (claude, 2026-12-01) E1-6 Entorno local Windows: lanzador Docker, pruebas en Docker, sincronización con GitHub
+
 ## Etapa 2 — Aplicación web
 >>>>>>> origin/claude/docker-instalacion
 - [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
