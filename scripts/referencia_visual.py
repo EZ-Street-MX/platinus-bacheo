@@ -67,7 +67,8 @@ def poligono(carpeta: Path, archivo_csv: Path) -> dict:
     pts: dict[tuple[str, str], list[tuple[float, float]]] = {}
     with open(archivo_csv) as f:
         for fila in csv.DictReader(f):
-            pts.setdefault((fila["recorte"], fila["poligono"]), []).append((float(fila["x"]), float(fila["y"])))
+            clave = (fila["recorte"], fila["poligono"])
+            pts.setdefault(clave, []).append((float(fila["x"]), float(fila["y"])))
     polis = []
     for (rid, _), xy in pts.items():
         a = rasterio.Affine(*meta[rid]["transform"])
