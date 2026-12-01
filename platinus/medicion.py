@@ -163,7 +163,8 @@ def _contactos_anchos(asfalto, zona, gsd: float, extremos):
     out = []
     for pieza in getattr(contacto, "geoms", [contacto]):
         xmin, ymin, xmax, ymax = pieza.bounds
-        if math.hypot(xmax - xmin, ymax - ymin) > config.ANCHO_CRUCE_MAX_M and not pieza.intersects(cerca_extremo):
+        grande = math.hypot(xmax - xmin, ymax - ymin) > config.ANCHO_CRUCE_MAX_M
+        if grande and not pieza.intersects(cerca_extremo):
             out.append(pieza)
     return out
 

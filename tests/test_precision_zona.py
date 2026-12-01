@@ -1,4 +1,4 @@
-"""Dependencia del asfalto medido respecto del ancho supuesto (zona/prior). Verdad analítica = área pintada."""
+"""Dependencia del asfalto medido respecto del ancho supuesto. Verdad analítica = área pintada."""
 
 import numpy as np
 import pytest
@@ -19,7 +19,7 @@ GSD = 0.5
 
 
 def _geotiff(ruta, ancho_real, extras=()):
-    """Dos calzadas (ejes Y0±10, 1000 m) de ancho real `ancho_real`; `extras` = rectángulos (x0,x1,y0,y1) m."""
+    """Dos calzadas (ejes Y0±10, 1000 m) de ancho real dado; `extras` = rectángulos (x0,x1,y0,y1)."""
     x_min, y_max = X0 - 100.0, Y0 + 150.0
     w, h = int(1200 / GSD), int(300 / GSD)
     rgb = np.empty((h, w, 3), np.uint8)
