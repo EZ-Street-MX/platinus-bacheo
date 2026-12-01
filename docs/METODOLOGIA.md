@@ -42,6 +42,23 @@ Incertidumbre reportada = resultado con ancho mínimo y máximo del rango (no es
 ## 5. Segmentación
 Cortar cada calzada cada N m (100 ó 500) → tabla: km inicial, sentido, carriles, ancho, fuente, material, área.
 
+## 5b. Medición por imagen: calzada vs. pavimento contiguo (v3, `platinus/calzada.py`)
+Heurística, calibrar con validación (parámetros en `config.py`). El segmentador marca como asfalto también
+estacionamientos y patios contiguos; `asfalto_m2` debe ser solo la calzada. El ancho de OSM (`lanes`) subestima
+calzadas reales (v2 lo usó como tope y recortó carriles exteriores), así que **el ancho se mide en la imagen**:
+1. **Cota superior de seguridad** (`medicion.cotas_calzada`): semiancho = ancho OSM (`width` o carriles ×
+   `ANCHO_CARRIL_MAX_M`)/2 + `MARGEN_COTA_M` (8 m). No es el ancho, solo el máximo que un transecto puede recorrer.
+2. **Transectos** perpendiculares al eje de cada vía del corredor (incluye `*_link` y cruces del mismo nombre) cada
+   `PASO_TRANSECTO_M`: longitud de asfalto contiguo por lado desde el eje, tolerando huecos ≤ `HUECO_MAX_M`.
+3. **Ancho robusto**: tope local = mediana móvil por lado (`VENTANA_ANCHO_M`) + `TOLERANCIA_ANCHO_M`. Ensanches
+   persistentes (> ventana/2, p. ej. carril de giro) se conservan; picos cortos (estacionamientos, accesos) no.
+   Calzada = unión de tiras recortadas ∩ asfalto detectado; el resto del asfalto es `pavimento_contiguo`.
+4. `_contactos_anchos` solo ve asfalto dentro de la cota (evita ampliaciones/bultos por pavimento ajeno).
+Salidas: `pavimento_contiguo_m2` (no suma a `asfalto_m2`), `geometrias_clases["pavimento_contiguo"]`, y
+`ancho_calzada_m` (mediana/p10/p90 por vía, medido en imagen, no ancho OSM). Limitaciones: estacionamiento lateral
+persistente (> ventana/2) cuenta como calzada; calles transversales de otro nombre quedan como contiguo; sin error
+cuantificado aún.
+
 ## 6. Validación
 Sin mediciones de referencia no se reporta precisión. Plan: medir manualmente (ortofoto/campo) secciones de Solidaridad y
 comparar; registrar en `docs/VALIDACION.md`. Meta < 5 % solo si se demuestra.

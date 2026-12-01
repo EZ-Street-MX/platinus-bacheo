@@ -43,37 +43,31 @@ def _medir(ruta):
     return medicion.medir("Bulevar Prueba", orto, SegmentadorClasico(), fetch=fetch_falso)
 
 
+# v3: el ancho se mide en la imagen por transectos; OSM solo da la cota superior (width/2 + MARGEN_COTA_M).
 @pytest.mark.parametrize("ancho_real", [4.0, 7.0, 14.0, 20.0])
 def test_calzada_real_distinta_del_nominal(tmp_path, ancho_real):
     ruta, verdad = _geotiff(tmp_path / "o.tif", ancho_real)
     r = _medir(ruta)
     assert r["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
+    assert r["pavimento_contiguo_m2"] == pytest.approx(0, abs=50)
     assert "asfalto_toca_borde_zona" not in r["banderas"]
 
 
-def test_plaza_ancha_mas_alla_del_margen_se_mide_completa(tmp_path):
-    """Plaza 86 m al norte de la calzada: sin ampliación adaptativa se perdían ~3700 m² de ~19 000."""
-    plaza = (X0 + 400, X0 + 460, Y0 + 13.5, Y0 + 100)
-    ruta, verdad = _geotiff(tmp_path / "o.tif", 7.0, (plaza,))
+@pytest.mark.parametrize("y_max", [100, 148])
+def test_plaza_contigua_se_limita_a_la_cota_y_va_a_contiguo(tmp_path, y_max):
+    """Plaza al norte: solo entra a la calzada la franja bajo la cota superior; el resto es contiguo."""
+    plaza = (X0 + 400, X0 + 460, Y0 + 13.5, Y0 + y_max)
+    ruta, _ = _geotiff(tmp_path / "o.tif", 7.0, (plaza,))
     r = _medir(ruta)
-    assert r["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
-    assert r["ampliaciones_zona"] >= 1
+    assert 14_000 <= r["asfalto_m2"] <= 14_000 + 2_000
+    assert r["pavimento_contiguo_m2"] > 500
+    assert r["geometrias_clases"]["pavimento_contiguo"] is not None
+    assert r["ampliaciones_zona"] == 0
     assert "asfalto_toca_borde_zona" not in r["banderas"]
 
 
-def test_plaza_enorme_se_marca_si_agota_ampliaciones(tmp_path):
-    plaza = (X0 + 400, X0 + 460, Y0 + 13.5, Y0 + 148)
-    ruta, verdad = _geotiff(tmp_path / "o.tif", 7.0, (plaza,))
+def test_ancho_calzada_medido_en_imagen(tmp_path):
+    ruta, _ = _geotiff(tmp_path / "o.tif", 14.0)
     r = _medir(ruta)
-    assert r["asfalto_m2"] <= verdad * 1.01
-    if r["asfalto_m2"] < verdad * 0.99:
-        assert "asfalto_toca_borde_zona" in r["banderas"]
-        assert any("borde de la zona" in a for a in r["advertencias"])
-
-
-def test_ensanche_dentro_del_margen_no_levanta_bandera(tmp_path):
-    ensanche = (X0 + 400, X0 + 440, Y0 + 13.5, Y0 + 30)  # 16 m: dentro de los 25 m de margen
-    ruta, verdad = _geotiff(tmp_path / "o.tif", 7.0, (ensanche,))
-    r = _medir(ruta)
-    assert r["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
-    assert "asfalto_toca_borde_zona" not in r["banderas"]
+    assert all(c["mediana_m"] == pytest.approx(14.0, abs=0.5) for c in r["ancho_calzada_m"])
+    assert len(r["ancho_calzada_m"]) >= 2

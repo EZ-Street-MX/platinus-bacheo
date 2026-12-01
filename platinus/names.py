@@ -23,16 +23,25 @@ def _tokens(nombre: str) -> list[str]:
     return limpio.split()
 
 
+# Palabras que no identifican por sí solas una vía: si solo queda esto, el tipo es parte del nombre
+# ("Periférico Sur", "Carretera Norte").
+GENERICAS = frozenset("norte sur oriente poniente este oeste nte pte ote centro".split())
+
+
 def normalize(nombre: str) -> str:
-    """Minúsculas, sin acentos ni puntuación, sin tipo de vía (si queda algo más)."""
+    """Minúsculas, sin acentos ni puntuación, sin tipo de vía (si queda algo distintivo)."""
     tokens = _tokens(nombre)
     sin_tipo = [t for t in tokens if t not in TIPOS_VIA]
-    return " ".join(sin_tipo or tokens)
+    if not [t for t in sin_tipo if t not in GENERICAS and t not in CONECTORES]:
+        return " ".join(tokens)
+    return " ".join(sin_tipo)
 
 
 def token_distintivo(nombre: str) -> str:
     """Token más largo (≥3) que no sea conector; cadena vacía si no hay."""
-    candidatos = [t for t in normalize(nombre).split() if t not in CONECTORES and len(t) >= 3]
+    candidatos = [
+        t for t in normalize(nombre).split() if t not in CONECTORES and t not in GENERICAS and len(t) >= 3
+    ]
     return max(candidatos, key=len, default="")
 
 

@@ -14,7 +14,7 @@ import numpy as np
 from shapely import from_wkb, to_wkb
 from shapely.ops import unary_union
 
-from . import area, cache_medicion, config, corridor, geo
+from . import area, cache_medicion, calzada, config, corridor, geo
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -48,6 +48,25 @@ def zona_y_calzadas(corredor: corridor.Corredor):
         priors.append(area.buffer_linea(via.linea, ancho_prior))
     zona = unary_union(calzadas).buffer(config.MARGEN_ZONA_M)
     return zona, unary_union(priors)
+
+
+def cotas_calzada(corredor: corridor.Corredor) -> list[tuple[int, object, float]]:
+    """(id, eje, semiancho máx.) por vía: cota superior de seguridad, no el ancho (ese se mide en imagen).
+
+    semiancho = ancho OSM con carriles de ANCHO_CARRIL_MAX_M (o `width`) / 2 + MARGEN_COTA_M.
+    """
+    lmin, lmax = config.RANGO_ANCHO_CARRIL_M
+    out = []
+    for via in corredor.vias:
+        doble = corredor.sentidos[via.id] == corridor.SENT_AMBOS
+        ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_MAX_M, (lmin, lmax)).nom_m
+        out.append((via.id, via.linea, ancho / 2 + config.MARGEN_COTA_M))
+    return out
+
+
+def envolvente_calzada(corredor: corridor.Corredor):
+    """Unión de buffers de las cotas por vía (cota superior para la ampliación de zona)."""
+    return unary_union([eje.buffer(c) for _, eje, c in cotas_calzada(corredor) if eje is not None])
 
 
 def _rasterizar(geom, transform, shape) -> np.ndarray:
@@ -90,7 +109,7 @@ def medir(
         r = _medir(nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True)
         return r | {"_poligonos_utm": {str(k): to_wkb(v, hex=True) for k, v in r["_poligonos_utm"].items()}}
 
-    r = cache_medicion.ejecutar("medicion-v1", clave, calcular)
+    r = cache_medicion.ejecutar("medicion-v3", clave, calcular)
     r = dict(r)
     poligonos = r.pop("_poligonos_utm")
     if incluir_utm:
@@ -113,17 +132,31 @@ def _medir(
     corredor = corridor.identificar(nombre, fetch=fetch) if fetch else corridor.identificar(nombre)
     zona, prior_geom = zona_y_calzadas(corredor)
     extremos = unary_union([v.linea.boundary for v in corredor.vias if v.linea is not None])
+    envolvente = envolvente_calzada(corredor)
     expansiones = 0
     while True:
         (zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd) = _medir_zona(
             orto, zona, prior_geom, segmentador, raster, vectorizar, max_pixeles
         )
-        anchos = _contactos_anchos(por_clase.get(ASFALTO), zona, gsd, extremos)
+        # Solo asfalto dentro de la envolvente de calzada: el pavimento contiguo ajeno (estacionamientos)
+        # tocando el borde de zona disparaba ampliaciones que generaban bultos semicirculares. La
+        # cota (ancho OSM/2 + MARGEN_COTA_M) queda dentro de la zona (margen 25 m), así que solo la
+        # calzada misma puede indicar un ensanche recortado.
+        asf_env = por_clase.get(ASFALTO)
+        if asf_env is not None:
+            asf_env = asf_env.intersection(envolvente)
+        anchos = _contactos_anchos(asf_env, zona, gsd, extremos)
         if not anchos or expansiones >= config.MAX_EXPANSIONES_ZONA:
             break
         # Asfalto ancho tocando el borde: la zona nominal lo estaba recortando; crecer solo ahí.
         zona = unary_union([zona, *(c.buffer(config.MARGEN_ZONA_M) for c in anchos)])
         expansiones += 1
+
+    asf_calzada, contiguo, resumen_ancho = calzada.medir_calzada(
+        por_clase.get(ASFALTO), cotas_calzada(corredor), gsd
+    )
+    if asf_calzada is not None:
+        por_clase[ASFALTO] = asf_calzada
 
     def a(k: int) -> float:
         return float(por_clase[k].area) if k in por_clase else 0.0
@@ -135,6 +168,8 @@ def _medir(
         VEGETACION: "vegetacion", DESCONOCIDO: "desconocido", OTRO: "otro",
     }
     geometrias = {etiqueta: geo.a_geojson(por_clase.get(k)) for k, etiqueta in etiquetas.items()}
+    geometrias["pavimento_contiguo"] = geo.a_geojson(contiguo)
+    contiguo_m2 = float(contiguo.area) if contiguo is not None else 0.0
     banderas = sorted({b for d in diagnosticos for b in d.get("banderas", [])})
     advertencias = list(corredor.advertencias)
     if cobertura < 100.0:
@@ -156,7 +191,10 @@ def _medir(
         "asfalto_m2": clasificada[ASFALTO],
         "concreto_m2": clasificada[CONCRETO],
         # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.
-        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values())),
+        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values()) - contiguo_m2),
+        # Asfalto fuera del ancho medido de calzada (picos cortos, contiguo ajeno); NO suma a asfalto_m2.
+        "pavimento_contiguo_m2": contiguo_m2,
+        "ancho_calzada_m": resumen_ancho,  # medido en imagen por transectos, no es el ancho de OSM
         "fuera_de_imagen_m2": max(0.0, zona_px * px_m2 - area_datos),
         "excluidas_m2": {
             "banqueta": clasificada[BANQUETA],
@@ -203,8 +241,31 @@ def _contactos_anchos(asfalto, zona, gsd: float, extremos):
     return out
 
 
+def _huella_utm(orto):
+    """Rectángulo (EPSG:32612) que contiene la ortofoto; None si no se puede leer."""
+    import rasterio
+    from rasterio.warp import transform_bounds
+    from shapely.geometry import box
+
+    try:
+        with rasterio.open(orto.ruta) as src:
+            return box(*transform_bounds(src.crs, config.CRS_CALCULO, *src.bounds, densify_pts=21))
+    except Exception:  # noqa: BLE001 - conjuntos virtuales u otros: sin recorte previo
+        return None
+
+
 def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pixeles):
     import rasterio
+
+    # Procesar solo la parte de la zona que la imagen puede cubrir: con ortofotos parciales evita
+    # recortar y segmentar kilómetros de zona vacía. La cobertura se reporta contra la zona completa.
+    zona_total = zona
+    huella = _huella_utm(orto)
+    if huella is not None:
+        zona = zona.intersection(huella.buffer(orto.gsd_m * 2))
+        if zona.is_empty:
+            px_m2 = orto.gsd_m**2
+            return int(round(zona_total.area / px_m2)), 0, px_m2, 0.0, {}, [], orto.gsd_m
 
     if max_pixeles is not None:
         xmin, ymin, xmax, ymax = zona.bounds
@@ -244,7 +305,7 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
 
     en_zona = _rasterizar(zona, transform, clases.shape).astype(bool)
     px_m2 = abs(transform.a * transform.e)
-    zona_px = int(en_zona.sum())
+    zona_px = max(int(en_zona.sum()), int(round(zona_total.area / px_m2)))
     con_datos_px = int((en_zona & datos).sum())
     cobertura = 100.0 * con_datos_px / zona_px if zona_px else 0.0
     # El fondo queda separado de los píxeles desconocidos que sí tienen imagen.
