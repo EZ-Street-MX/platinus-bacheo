@@ -31,7 +31,7 @@ packages = ["platinus"]
 
 [tool.ruff]
 line-length = 110
-extend-exclude = [".claude/skills"]
+extend-exclude = [".claude/skills", "scripts/poc"]  # poc: scripts exploratorios de investigación
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

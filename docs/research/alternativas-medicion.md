@@ -33,6 +33,6 @@ Ventaja clave de (1): las cuadrillas ya recorren las vialidades; el mismo video 
 ## Pruebas de concepto
 | PoC | Estado |
 |---|---|
-| 4 Huellas de edificios (Overture) en Periférico Sur/Solidaridad vs imagen OAM | En curso (Claude) |
+| 4 Huellas de edificios (Overture) | **Negativo**: fachada a ambos lados en 36–41 % de estaciones; DdV supera calzada ~26 m (σ 23 m); correlación de cambios −0.05 → solo contexto (`poc-huellas-edificios.md`) |
 | 5 Desmezcla Sentinel-2 en Periférico Sur vs imagen OAM | En curso (Claude) |
 | 1 Video de celular: calibración + perspectiva inversa | Requiere 1–2 min de video de prueba en el tramo OAM; prototipo con datos sintéticos (Codex) |
