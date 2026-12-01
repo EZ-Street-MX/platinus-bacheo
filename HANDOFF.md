@@ -3,28 +3,24 @@
 **Agente:** Claude (nube, dirección) · **Fecha:** 2026-12-01 · **Base:** `main`
 
 ## Qué se realizó
-- #68 listo para revisión: mapa contextual, Excel/PDF y selección de base total o directa. Ver captura sintética.
-- #69 listo: traslación subpíxel y recuperación de píxeles ocultos por fecha, con pruebas sintéticas.
-- Integradas 9 ramas de Claude local + #61 de Codex (PR #62); #58 cerrado por duplicar #43.
-- **Primera medición real**: ortofoto OpenAerialMap CC BY (GSD 0.065 m, 2020) sobre Periférico Sur.
-  v3 (calzada por ancho medido en imagen): **12,300 m²** de calzada asfáltica en ~600 m cubiertos; pavimento contiguo
-  9,093 m² aparte. Detalle y evidencias: `docs/VALIDACION.md`, `docs/evidencias/oam-periferico-clasico-v*.jpg`.
-- Medición limitada a la huella de la ortofoto; nombres "Periférico Sur" (tipo como nombre) → **reconstruir índice**.
-
-## Archivos clave
-`platinus/calzada.py` (nuevo), `platinus/medicion.py`, `platinus/names.py`, `platinus/config.py` (bloque v3),
-`docs/METODOLOGIA.md` §5b, `docs/research/ortofotos_hermosillo.md`.
+- **Medición contextual v5.1** (`docs/CONTEXTO_IA.md`, `platinus/contexto.py`): bordes de calzada por ancho robusto medido
+  en imagen; clases disjuntas directo / inferido (sombra, vehículo, follaje) / excluido / incierto; caché con hash de código.
+- Codex integró #67 banco sintético (`platinus/escenas.py`, `scripts/evaluar_contexto.py`), #68 mapa 4 colores y Excel/PDF,
+  #69 co-registro multitemporal (`platinus/coregistro.py`, aún no conectado al motor).
+- Banco (12 escenas): clásico −3.5 % / IoU 0.936 → contextual +0.3 % / IoU 0.982, FP inferido 0.
+- Real OAM Periférico Sur: total 13,379 m² (directo 13,370, inferido 9), incierto 1,510 m². r05 vs referencia IA: IoU 0.727.
+- Herramienta `scripts/referencia_visual.py`; referencia por IA = aproximada (±1–2 m), no válida para acreditar < 5 %.
 
 ## Qué falta
-1. **Referencia manual independiente** de la calzada en la imagen OAM (`/anotar.html`) → `python3 -m platinus.validacion areas`.
-2. Comparar ONNX vs clásico en la misma imagen (#64, Claude local).
-3. Ortofoto con cobertura de corredores completos: solicitud IMPLAN (texto en `docs/research/ortofotos_hermosillo.md`).
-4. Hugging Face: cupo CPU agotado; app corre local con Docker (`docs/PUBLICACION.md`).
+1. Referencia humana o de campo en la imagen OAM → `python3 -m platinus.validacion areas` (error real).
+2. Conectar `coregistro.combinar_evidencia` en `contexto.py` cuando haya 2+ fechas.
+3. Calibrar detectores con imágenes reales (huecos reales quedan en incierto); ONNX con aumentos (#64, Claude local).
+4. Ortofoto con cobertura de bulevares completos (IMPLAN; texto en `docs/research/ortofotos_hermosillo.md`).
 
 ## Errores / limitaciones
-- v3: muescas por vehículos/sombras (subestimación local); calles transversales de otro nombre → contiguo.
 - Índice SQLite guarda nombres normalizados: reconstruir tras cambios en `names.py`.
-- #67 de Codex listo: 12 escenas y benchmark sintético del clásico. Ver docs/evaluacion/contexto.md.
+- Escena débil del banco: ensanche con estacionamiento (IoU 0.82).
+- HF Spaces: cupo CPU agotado; uso local con Docker.
 
 ## Siguiente IA debe
-Con la referencia: calibrar `HUECO_MAX_M`, `VENTANA_ANCHO_M`, `TOLERANCIA_ANCHO_M` minimizando error de área; reportar IoU.
+Integrar multitemporal; con referencia humana calibrar `GAP_MAX_M`, `VENTANA_ANCHO_M`, `TOLERANCIA_ANCHO_M` y detectores.
