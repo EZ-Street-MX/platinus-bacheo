@@ -1,0 +1,213 @@
+vialidad_osm,consulta,cruce_inicial,cruce_final,longitud_corredor_m,bruta_m2,neta_asfalto_m2,neta_min_m2,neta_max_m2,no_confirmado_m2,concreto_m2
+Carretera Hermosillo - Bahía de Kino,Carretera Hermosillo - Bahía de Kino,sin cruce identificado,Calle Papalote,50945.2,946909,0,0,0,946909,0
+Boulevard Solidaridad,Boulevard Solidaridad,Periferico Sur,Mina Pilares,20052.5,517321,501065,437786,560624,16209,0
+Mina Pilares,Mina Pilares,sin cruce identificado,Carretera Hermosillo-Nogales,37313.0,460215,0,0,0,460215,0
+Carretera Hermosillo-Sahuaripa,Carretera Hermosillo-Sahuaripa,sin cruce identificado,sin cruce identificado,35158.1,435641,420158,365944,474372,12012,3471
+Carretera Moctezuma-Hermosillo,Carretera Moctezuma-Hermosillo,sin cruce identificado,sin cruce identificado,23276.7,424333,403943,352443,455281,20390,0
+Boulevard Doctor Antonio Quiroga,Boulevard Doctor Antonio Quiroga,Carretera a Costa de Hermosillo,Boulevard Pueblo Grande,15195.7,290863,89176,77670,100683,172853,28833
+Libramiento Oriente de Hermosillo,Libramiento Oriente de Hermosillo,sin cruce identificado,sin cruce identificado,39773.5,247515,0,0,0,247515,0
+Carretera Hermosillo-Nogales,Carretera Hermosillo-Nogales,Carretera Internacional,sin cruce identificado,17752.9,220133,220133,191729,248537,0,0
+Carretera a Costa de Hermosillo,Carretera a Costa de Hermosillo,sin cruce identificado,Lázaro Cárdenas,17397.8,215728,0,0,0,215728,0
+Hermosillo-Guaymas,Hermosillo-Guaymas,sin cruce identificado,Bulevar Manuel J. Clouthier,12993.7,166370,166370,144903,187837,0,0
+Carretera San Pedro El Saucito - Estación Pesqueira,Carretera San Pedro El Saucito - Estación Pesqueira,Lateral,sin cruce identificado,13153.7,163104,0,0,0,163104,0
+Camino del Seri,Camino del Seri,sin cruce identificado,Reforma,13726.3,156100,0,0,0,110049,46052
+Boulevard Lázaro Cárdenas,Boulevard Lázaro Cárdenas,Carretera a Costa de Hermosillo,sin cruce identificado,12854.7,153608,52287,45541,59034,99951,1369
+Luis Encinas Johnson,Luis Encinas Johnson,Boulevard Jesús García Morales,Periferico Oriente,7431.1,137444,0,0,0,136322,0
+Boulevard José María Morelos Norte,Boulevard José María Morelos Norte,Abelardo L Rodriguez,Boulevard Gustavo Mazón López,5414.8,134963,59742,52191,67292,75222,0
+Boulevard Progreso,Boulevard Progreso,Boulevard Doctor Antonio Quiroga,Boulevard José María Morelos Norte,7005.5,130268,128169,111958,144339,0,0
+Boulevard Jesús García Morales,Boulevard Jesús García Morales,Calle Papalote,Boulevard Luis Encinas Johnson,5951.2,109678,0,0,0,109678,0
+Boulevard Enrique Mazón López,Boulevard Enrique Mazón López,Gomez Farias,Carretera Hermosillo-Nogales,7470.4,109531,92418,80493,104342,17048,0
+Carretera Hermosillo-La Colorada,Carretera Hermosillo-La Colorada,sin cruce identificado,Carretera A La Colorada,5659.4,104887,104661,91249,118037,227,0
+Boulevard Francisco Serna,Boulevard Francisco Serna,sin cruce identificado,sin cruce identificado,6998.8,103793,86538,75440,97291,17255,0
+Carlos Quintero Arce,Carlos Quintero Arce,Mina la Colorada,República de Panamá,6355.2,101565,7585,6607,8564,93980,0
+Periferico Oriente,Periferico Oriente,sin cruce identificado,Boulevard Enrique Mazón López,7224.6,98980,98980,86241,111612,0,0
+Paseo Rio Sonora Norte,Paseo Rio Sonora Norte,Boulevard Doctor Antonio Quiroga,sin cruce identificado,6745.8,98437,77264,67514,86983,20517,0
+Boulevard Luis Donaldo Colosio Murrieta,Boulevard Luis Donaldo Colosio Murrieta,sin cruce identificado,Calle Pino Suárez,5210.9,96271,13666,12349,14973,3370,79234
+Boulevard Gustavo Mazón López,Boulevard Gustavo Mazón López,Boulevard José María Morelos Norte,sin cruce identificado,6031.0,93710,36934,32168,41700,56776,0
+Carretera Hermosillo - Yécora,Carretera Hermosillo - Yécora,Carretera A La Colorada,sin cruce identificado,14863.3,92152,92152,80262,104043,0,0
+Avenida Navojoa,Avenida Navojoa,sin cruce identificado,Republica Colombia,10494.0,91556,0,0,0,91556,0
+Calle de la Reforma,Calle de la Reforma,Camino del Seri,"Concordia, San Pedro",6918.2,86417,17959,15685,20209,52734,15484
+Paseo Rio Sonora Sur,Paseo Rio Sonora Sur,Boulevard Doctor Antonio Quiroga,sin cruce identificado,5540.2,83000,69283,60343,78223,13717,0
+Calle General Miguel Piña,Calle General Miguel Piña,Gaston Madrid,Avenida Paseo del Aranjuez,6518.6,80193,0,0,0,79842,0
+Boulevard Olivares,Boulevard Olivares,Camino del Seri,Calle 3,6262.6,75602,9509,8282,10736,65435,0
+Navarrete,Navarrete,Boulevard Doctor Antonio Quiroga,Boulevard Luis Encinas Johnson,5914.7,73334,0,0,0,73329,0
+Avenida Gaspar Luken Escalante,Avenida Gaspar Luken Escalante,Avenida Montebello,Pedro Ascensio,5632.1,70156,48905,42595,55205,21251,0
+Francisco Monteverde,Francisco Monteverde,Navarrete,sin cruce identificado,5256.7,64021,1476,1285,1666,62531,0
+Las Quintas,Paseo de las Quintas,Lázaro Cárdenas,Boulevard Solidaridad,6001.3,62240,56136,48893,63379,6104,0
+Calle General Bernardo Reyes,Calle General Bernardo Reyes,Boulevard Luis Encinas Johnson,sin cruce identificado,6190.9,61491,0,0,0,61454,0
+Avenida Jose Maria Mendoza,Avenida Jose Maria Mendoza,Cerrada de la Cima,Mariano Escobedo,4642.0,57091,0,0,0,57091,0
+Calle López del Castillo,Calle López del Castillo,Luis Encinas Johnson,Boulevard Progreso,5795.1,53895,0,0,0,53831,0
+Arizona,Arizona,Nayarit,Francisco I. Madero,4644.4,49663,0,0,0,49581,0
+Periferico Norte,Periferico Norte,Perimetral Norte,Boulevard José María Morelos Norte,3046.4,49392,0,0,0,49392,0
+Blvd. Ignacio Soto,Blvd. Ignacio Soto,Periferico Norte,Bulevard Eusebio Kino,2549.8,47424,0,0,0,47424,0
+Boulevard Libertad,Boulevard Libertad,sin cruce identificado,Progreso,4057.4,46157,16421,14345,18494,29474,0
+Agustín de Vildósola,Agustín de Vildósola,Topacio,Rosales,3214.1,45966,45966,40035,51896,0,0
+Avenida José López Portillo,Avenida José López Portillo,Margarita Maza de Juárez,Boulevard José María Morelos Norte,3652.3,45289,0,0,0,45289,0
+Boulevard Músaro,Boulevard Músaro,Boulevard Jaudiel Zamorano Ledesma,Boulevard Cimarrón,3490.0,43275,22835,19889,25781,9415,11025
+República de Panamá,República de Panamá,Carlos Quintero Arce,Boulevard Lázaro Cárdenas,4229.4,41144,0,0,0,41144,0
+Rosales,Calle Rosales,Domingo Olivares,Boulevard Luis Encinas Johnson,3280.8,39691,29898,26041,33681,9793,0
+Calle Agustín Gómez del Campo,Calle Agustín Gómez del Campo,Boulevard Jesús García Morales,Boulevard Lázaro Cárdenas del Río,3566.2,39673,0,0,0,39672,0
+Boulevard Agustín F. Zamora,Boulevard Agustín F. Zamora,Boulevard Progreso,sin cruce identificado,3786.5,39078,6628,5772,7483,32450,0
+Avenida Granados,Avenida Granados,Boulevard Solidaridad,Avenida Las Torres,3377.3,39054,0,0,0,39054,0
+Avenida Xólotl,Avenida Xolotl,Calzada Santa Clara,sin cruce identificado,3795.6,35627,31042,27061,35014,3737,0
+Benito Juárez,Calle Benito Juárez,Lirio,Avenida José López Portillo,5422.8,35477,16093,14016,18169,19385,0
+Circunvalacion,Circunvalacion,sin cruce identificado,Boulevard Enrique Mazón López,2773.7,34533,0,0,0,34533,0
+Abelardo L Rodriguez,Abelardo L Rodriguez,Boulevard Luis Encinas Johnson,Gomez Farias,1856.0,34518,34325,29896,38753,193,0
+Capomo,Capomo,Calle Sexta,Amapolas,3302.2,34073,0,0,0,34073,0
+De la Plata,De la Plata,Carretera La Colorada-Hermosillo,sin cruce identificado,2734.3,33880,0,0,0,33880,0
+Avenida Enguerrando Tapia Quijada,Avenida Enguerrando Tapia Quijada,sin cruce identificado,Boulevard Solidaridad,3660.6,33115,0,0,0,33115,0
+Boulevard Lucrecia Ruiz de Ayón,Boulevard Lucrecia Ruiz de Ayón,Calle de los Molinos,sin cruce identificado,2774.1,33051,0,0,0,33051,0
+Boulevard Cimarrón,Boulevard Cimarrón,Boulevard el Pichaco,sin cruce identificado,2629.8,32520,0,0,0,32520,0
+Boulevard Luz Valencia,Boulevard Luz Valencia,Boulevard Doctor Antonio Quiroga,Calle General Bernardo Reyes,4295.8,32265,0,0,0,32265,0
+Yañez,Yañez,Calle Obregón,Boulevard Progreso,4258.8,32077,0,0,0,32058,0
+Republica Belice,Republica Belice,Esteban Baca Calderon,Boulevard Lázaro Cárdenas,3801.6,31986,0,0,0,31986,0
+Emiliano Zapata,Emiliano Zapata,Boulevard Santa Clara,Jesús Arvayo,4268.6,31409,10260,8936,11584,21149,0
+Villa Bonita,Villa Bonita,Calle Haciendas del Sur,Paseo Rio de Sonora,2696.1,31289,0,0,0,31289,0
+Avenida Ángel García Aburto,Angel Garcia Aburto,Boulevard Solidaridad,sin cruce identificado,2764.1,31287,0,0,0,31287,0
+Avenida Pueblo Nuevo,Avenida Pueblo Nuevo,sin cruce identificado,Boulevard Solidaridad,2523.6,31282,0,0,0,31282,0
+Prolongación Profesor Alfonso López Riesgo,Prolongación Profesor Alfonso López Riesgo,Calle Treinta,Avenida Xolotl,3019.2,30749,13700,11933,15468,17049,0
+Veracruz,Veracruz,sin cruce identificado,Periferico Oriente,3120.8,30720,0,0,0,30720,0
+De Los Olivos,De Los Olivos,De Los Seris,sin cruce identificado,2451.4,30268,0,0,0,30268,0
+Avenida Jose Carmelo,Avenida Jose Carmelo,Boulevard Solidaridad,Avenida Seguro Social,3238.3,30116,0,0,0,30116,0
+Boulevard Perimetral,Boulevard Perimetral,Tormes,Boulevard Antonio Quiroga,3235.7,29781,0,0,0,29781,0
+Bulevar Manuel J. Clouthier,Bulevar Manuel J. Clouthier,sin cruce identificado,sin cruce identificado,2322.1,28794,28794,25078,32509,0,0
+Blvd. Paseo las Lomas,Blvd. Paseo las Lomas,Parque Escondio,sin cruce identificado,2598.1,28259,0,0,0,28214,0
+Avenida Siete,Avenida Siete,sin cruce identificado,Boulevard José María Morelos Norte,2235.7,27273,0,0,0,27192,0
+Avenida Bacerac,Avenida Bacerac,Avenida Ignacio M Altamirano,sin cruce identificado,2196.3,27234,0,0,0,27234,0
+Avenida Yecora,Avenida Yecora,sin cruce identificado,Avenida Las Torres,3955.0,26817,0,0,0,26817,0
+Adolfo López Mateos,Adolfo López Mateos,Río Jordán,Bulevar Manuel J. Clouthier,2212.2,26798,23030,20061,25999,3768,0
+Nayarit,Nayarit,Luis Encinas Johnson,Circunvalacion,2017.1,26181,20513,17866,23160,5668,0
+Luis Orci,Calle Luis Orcí,Boulevard Antonio Quiroga,Puerto Rico,2442.4,25747,0,0,0,25668,0
+Israel Gonzáles,Israel Gonzáles,Aguascalientes,Calle Israel González,2805.9,25614,0,0,0,25612,0
+Revolucion,Revolucion,Surfragio Efectivo,Salamanca,2366.7,24984,9518,8290,10747,15466,0
+Pitahaya Madura,Calle Pitahaya Madura,Cerrada Bocamaya Norte,Septima,3193.3,24532,0,0,0,24532,0
+Margarita Maza de Juárez,Margarita Maza de Juárez,Periferico Norte,Boulevard Progreso,3754.8,23934,0,0,0,23934,0
+Calzada de los Ángeles,Paseo de los Ángeles,Boulevard da Vinci,Boulevard Jesús García Morales,3236.3,23826,3803,3312,4294,20023,0
+San Luis Potosi,San Luis Potosi,De la Reforma,Circunvalacion,2769.9,23728,0,0,0,23728,0
+Israel González,Israel González,Periferico Norte,Avenida José López Portillo,1860.2,23066,0,0,0,23066,0
+Ignacio Salazar,Ignacio Salazar,Del Yaqui,Privada Gandara,2170.9,22758,112,98,127,22646,0
+Avenida Luis Orci,Luis Orci,Boulevard Solidaridad,Boulevard José María Morelos Norte,3664.5,22720,0,0,0,22720,0
+Lázaro Mercado,Lázaro Mercado,Boulevard Jesús García Morales,Robert Mejia Serna,2770.7,22508,0,0,0,22508,0
+Villa Hermosa,Villa Hermosa,Villa del Bosque,Cabo San Pedro,2706.1,22472,0,0,0,22472,0
+Bulevard Eusebio Kino,Bulevard Eusebio Kino,Gomez Farias,Boulevard Enrique Mazón López,1809.9,22442,0,0,0,0,22442
+Colegio Militar,Colegio Militar,Boulevard Jesús García Morales,Calle Chanate,1783.5,22115,0,0,0,22115,0
+Periferico Sur,Periferico Sur,Boulevard Solidaridad,sin cruce identificado,1499.5,22098,22098,19271,24877,0,0
+Avenida Justo Sierra,Avenida Justo Sierra,Israel Gonzáles,Blvd. Ignacio Soto,2002.9,21673,3130,2726,3534,17992,0
+Boulevard las Torres,Boulevard las Torres,Boulevard Solidaridad,Boulevard Lázaro Cárdenas,1811.3,21460,0,0,0,21460,0
+Carlos Balderrama,Carlos Balderrama,sin cruce identificado,sin cruce identificado,2568.4,21180,0,0,0,21180,0
+Garmendia,Garmendia,Miguel Hidalgo,Avenida Ley 57,2657.0,21165,0,0,0,20629,536
+Avenida Jose S Healy,Avenida Jose S Healy,Boulevard Solidaridad,Rio Mayo,3486.3,20694,0,0,0,20694,0
+Del Yaqui,Del Yaqui,Boulevard Antonio Quiroga,Republica de Honduras,1786.4,20632,5552,4836,6268,15080,0
+Gomez Farias,Gomez Farias,Boulevard Enrique Mazón López,Av Tres,1984.4,20037,0,0,0,20037,0
+Avenida Real del Arco,Avenida Real del Arco,Paseo Rio Sonora Norte,Luis Donaldo Colosio,1601.7,19787,0,0,0,19787,0
+Calzada Santa Clara,Calzada Santa Clara,Villa Aldama,Avenida Xólotl,1641.2,19783,0,0,0,19745,0
+Avenida Ignacio M Altamirano,Avenida Ignacio M Altamirano,Boulevard Lázaro Cárdenas,Avenida Bacerac,1819.4,19589,0,0,0,19589,0
+Luis Campillo,Luis Campillo,sin cruce identificado,Boulevard Progreso,1569.2,19458,0,0,0,19458,0
+Boulevard Fusion,Boulevard Fusion,sin cruce identificado,sin cruce identificado,1565.5,19413,0,0,0,19413,0
+Pluma Blanca,Pluma Blanca,Lázaro Cárdenas,Camino del Seri,1621.1,19387,12735,11091,14378,6561,0
+Boulevard Gilberto Escoboza Gámez,Boulevard Gilberto Escoboza Gámez,Calle Santa Mónica,Calle Inglaterra,1563.9,19351,0,0,0,19351,0
+Calle Chanate,Calle Chanate,Boulevard Perimetral,Avenida Gaspar Luken Escalante,1544.3,19148,0,0,0,19148,0
+Calle Pino Suárez,Calle Pino Suárez,Rosales,Abelardo L Rodríguez,1553.5,18831,17541,15278,19802,1290,0
+Carretera Internacional,Carretera Internacional,Boulevard Enrique Mazón López,Carretera Hermosillo-Nogales,2996.0,18575,0,0,0,18575,0
+Boulevard Pueblo Grande,Boulevard Pueblo Grande,Boulevard Ingeniero Armando V. Escalante,Boulevard Solidaridad,2376.8,18570,0,0,0,18570,0
+Labradores,Labradores,Templo de Mitla,Correo Mayor,2946.3,18227,9850,8579,11121,8377,0
+Avenida Pedro Salazar Félix,Avenida Pedro Salazar Félix,Cerrada del Paraíso,sin cruce identificado,1440.5,17947,0,0,0,17947,0
+Boulevard Jaudiel Zamorano Ledesma,Boulevard Jaudiel Zamorano Ledesma,Seiko,sin cruce identificado,1553.7,17806,8659,7552,9762,9147,0
+Salamanca,Salamanca,sin cruce identificado,Calle del Rosario Norte,1431.9,17433,17109,14902,19317,323,0
+Avenida Las Torres,Avenida Las Torres,Avenida Baviacora,Vistas Sur,2147.1,17248,0,0,0,17248,0
+Avenida Enrique Quijada,Avenida Enrique Quijada,Boulevard Solidaridad,Mariano Escobedo,1657.0,17163,0,0,0,17163,0
+Avenida del Paseo,Avenida del Paseo,Calzada de los Ángeles,Boulevard Solidaridad,1905.9,17139,0,0,0,17139,0
+Boulevard Montecarlo,Boulevard Montecarlo,sin cruce identificado,Paseo Rio de Sonora,1380.9,17123,0,0,0,16811,0
+Avenida Cultura,Avenida Cultura,Boulevard Solidaridad,Avenida Cutrura,1378.3,17088,17088,14883,19292,0,0
+Boulevard Paseo de las Rivieras,Boulevard Paseo de las Rivieras,Boulevard Francisco Serna,Boulevard Luis Donaldo Colosio Murrieta,1377.5,17081,0,0,0,17081,0
+Avenida Doctor Paliza,Avenida Doctor Paliza,sin cruce identificado,Calle Rosales,1306.5,16200,0,0,0,16200,0
+San Bernardino,San Bernardino,Arroyo Claro,San Isidro,2386.0,16129,1938,1688,2188,14191,0
+14 de Abril,14 de Abril,Navarrete,Avenida Jose Maria Mendoza,2120.5,16121,0,0,0,16121,0
+Calzada Santa Cecilia,Calzada Santa Cecilia,Leandro Valle,Boulevard José María Morelos Norte,2584.0,16021,15707,13692,17722,0,0
+Avenida Tecnologico,Avenida Tecnologico,República de Panamá,Boulevard Solidaridad,1262.6,15654,0,0,0,15654,0
+Heriberto Aja,Heriberto Aja,Luis Encinas Johnson,Abelardo L Rodriguez,834.4,15520,0,0,0,15482,0
+Las Águilas,Las Águilas,sin cruce identificado,Chapala,1226.7,15211,0,0,0,15211,0
+Boulevard el Pichaco,Boulevard el Pichaco,Boulevard del Picacho,De la Plata,1172.1,14530,0,0,0,14530,0
+Avenida Huásabas,Avenida Huásabas,Francisco Monteverde,Calle Santa Mónica,1711.2,14463,0,0,0,14463,0
+Boulevard Hípico,Boulevard Hípico,Boulevard Paseo de las Rivieras,Boulevard Doctor Antonio Quiroga,1116.8,13848,0,0,0,13848,0
+Eucalipto,Eucalipto,sin cruce identificado,Biznaga,1686.7,13746,0,0,0,13746,0
+Boulevard Paseo de la Colina,Boulevard Paseo de la Colina,Boulevard Gilberto Escoboza Gámez,Avenida del Pedregal,1034.9,12833,0,0,0,12833,0
+Ojuelos,Ojuelos,Paseo Valle de Arandas,Boulevard Enrique Mazón López,1195.1,12529,45,39,51,12484,0
+Boulevard Héctor Espino,Boulevard Héctor Espino,sin cruce identificado,Avenida del Jet,1122.4,12330,0,0,0,12330,0
+Boulevard Villas del Mediterráneo,Boulevard Villas del Mediterráneo,Calle Paseo Real del Llano,Boulevard Luis Donaldo Colosio Murrieta,995.5,12314,0,0,0,12279,0
+San Antonio,Canal San Antonio,De la tuna colorada,Sahuaripa,1943.4,12049,0,0,0,12049,0
+Francisco Villa,Francisco Villa,Lázaro Cárdenas,Sufragio Efectivo,1033.1,12040,7442,6481,8402,4598,0
+La Iglesia,La Iglesia,sin cruce identificado,Boulevard Enrique Mazón López,970.4,12033,0,0,0,12033,0
+Villas del Pitic,Villas del Pitic,sin cruce identificado,Luis Encinas,953.1,11818,0,0,0,11818,0
+Templo de Quetzalcoatl,Templo de Quetzalcoatl,Avenida Xolotl,Perisur,935.0,11593,11198,9777,12619,309,0
+Palo Citabaro,Palo Citabaro,Escorpion Dorado,Gral. Felix Gomez,905.7,11231,11231,9782,12680,0,0
+Boulevard Ingeniero Armando V. Escalante,Boulevard Ingeniero Armando V. Escalante,Boulevard Pueblo Grande,sin cruce identificado,1184.4,10861,0,0,0,10861,0
+Casimiro Estrada Bustamante,Casimiro Estrada Bustamante,Refugio Arnulfo,Adelina Sáenz Alegría,1295.2,10795,0,0,0,10795,0
+Lateral,Lateral,Carretera Hermosillo-Moctezuma,sin cruce identificado,857.8,10636,6979,6078,7879,3658,0
+Calle de Los Pinos,Calle de Los Pinos,Luis Encinas,Periferico Oriente,836.0,10538,0,0,0,10538,0
+Avenida Pueblos Bajos,Avenida Pueblos Bajos,Avenida Pueblo Nuevo,Avenida Pueblo Nuevo,843.8,10463,10463,9113,11813,0,0
+Francisco I. Madero,Francisco I. Madero,Boulevard Progreso,Calle 3,981.5,10418,0,0,0,10044,0
+Boulevard Calesa,Boulevard Calesa,Avenida Guayin,Carretera La Colorada-Hermosillo,949.7,9954,0,0,0,9954,0
+Ignacio Martinez Gutierrez,Ignacio Martinez Gutierrez,sin cruce identificado,Boulevard Enrique Mazón López,781.1,9685,0,0,0,9276,0
+Chapala,Chapala,Rosario I. De Piedra,Ciudad Jiménez,946.0,9399,9286,8139,10433,0,0
+Escorpion Dorado,Escorpion Dorado,Palo Citabaro,Boulevard Libertad,992.4,9390,0,0,0,9390,0
+Boulevard Sierra Alpina,Boulevard Sierra Alpina,Circuito Aguarapo,Cimarrón,829.0,9352,0,0,0,9332,0
+La Caridad,La Caridad,Boulevard Enrique Mazón López,sin cruce identificado,915.5,9143,0,0,0,9143,0
+Leandro Valencia Urias,Leandro Valencia Urias,Avenida Francisco Piri Lares,sin cruce identificado,1441.9,9073,323,281,365,8750,0
+Roberto Reynoso Dávila,Roberto Reynoso Dávila,Villa Bonita,Carlos Quintero Arce,713.5,8847,8704,7609,9788,0,0
+Calle Paseo Real del Llano,Calle Paseo Real del Llano,Helicóptero,Boulevard Jesús García Morales,739.7,8801,0,0,0,8801,0
+Boulevard Santa Clara,Boulevard Santa Clara,sin cruce identificado,Bulevar Manuel J. Clouthier,917.3,8581,8581,7474,9689,0,0
+Boulevard Diego Rivera,Boulevard Diego Rivera,Boulevard Jose Emilio Pacheco,Periferico Oriente,861.0,8415,0,0,0,8397,0
+Avenida Paseo de los Álamos,Avenida Paseo de los Álamos,Cerrada Del Quetzal,San Bernardino,678.4,8413,0,0,0,8413,0
+Avenida Seguro Social,Avenida Seguro Social,Yañez,Calle Benito Juárez,676.5,8388,0,0,0,8356,0
+Villa del Canal,Canal,sin cruce identificado,Gutierrez,948.9,8094,0,0,0,8094,0
+Paseo Los Lagos,Paseo Los Lagos,sin cruce identificado,Periférico Oriente,649.5,8054,8054,7014,9093,0,0
+Paseo de las Palmas,Paseo de las Palmas,sin cruce identificado,Periferico Oriente,651.0,8022,6797,5920,7674,1225,0
+Mina La Bonancita,Mina La Bonancita,Lázaro Cárdenas,Ingeniero Arnulfo Arellano Tapia,928.6,7939,0,0,0,7939,0
+Prolongacion Ignacio Pesqueira,Prolongacion Ignacio Pesqueira,Carlos Quintero Arce,Boulevard Solidaridad,2486.0,7694,0,0,0,7694,0
+Calle Puerta de Triana,Calle Puerta de Triana,Avenida Navojoa,Avenida Gaspar Luken Escalante,616.4,7636,0,0,0,7636,0
+Avenida de Los Naranjos,Avenida de Los Naranjos,Calle de Los Pinos,Luis Encinas,614.0,7613,0,0,0,7613,0
+Boulevard Fuente de Piedra,Boulevard Fuente de Piedra,Calle Constelación Signus,sin cruce identificado,594.1,7367,0,0,0,7367,0
+Palo Verde,Palo Verde,Palo Alto,Palo Fierro,781.2,7366,0,0,0,7366,0
+Gral. Felix Gomez,Gral. Felix Gomez,Palo Citabaro,Mineral de la Esmeralda,579.3,7180,6849,6019,7675,172,0
+Avenida Cutrura,Avenida Cutrura,Avenida Cultura,Paseo Rio Sonora Sur,572.1,7093,7093,6178,8008,0,0
+Blvd. Jarda,Blvd. Jarda,Camino del Seri,Roberto Reynoso Dávila,573.8,7085,7085,6171,7999,0,0
+Agustín Gómez del Campo,Boulevard Agustín Gómez del Campo,Calle Villa Santa Natalia,Avenida Navojoa,550.2,6789,0,0,0,6789,0
+Las Virgenes,Las Virgenes,sin cruce identificado,Periferico Oriente,721.6,6711,6711,5845,7576,0,0
+Sierra de la Huerta,Sierra de la Huerta,sin cruce identificado,Boulevard Progreso,1050.8,6592,0,0,0,6592,0
+Refugio Arnulfo,Refugio Arnulfo,Lázaro Cárdenas,Casimiro Estrada Bustamante,530.8,6582,0,0,0,6582,0
+Avenida Villa del Real,Avenida Villa del Real,Boulevard Progreso,Calle La Ceiba,1028.5,6464,0,0,0,6464,0
+Rosario I. De Piedra,Rosario I. De Piedra,Parral,Lampazos,541.4,6387,6387,5563,7211,0,0
+Avenida El Bachoco,Avenida El Bachoco,Avenida Banámichi,Boulevard José María Morelos Norte,498.2,6177,0,0,0,6177,0
+Avenida Paseo de la Castaña,Avenida Paseo de la Castaña,Boulevard José María Morelos Norte,Boulevard Gilberto Escoboza Gámez,483.7,5998,0,0,0,5998,0
+Pedregal,Avenida del Pedregal,Blvd. Ignacio Soto,sin cruce identificado,954.2,5916,0,0,0,5916,0
+Sierra Colorada,Sierra Colorada,Calle General Trujillo,Boulevard Progreso,918.1,5786,0,0,0,5786,0
+Boulevard Viila de Seris,Boulevard Viila de Seris,Boulevard Solidaridad,sin cruce identificado,508.5,5523,0,0,0,5523,0
+Equitacion,Equitacion,sin cruce identificado,Luis Encinas Johnson,868.1,5477,0,0,0,5477,0
+Apache Oriente,Apache Oriente,sin cruce identificado,Domingo Olivares,865.8,5467,5261,4582,5940,205,0
+Boulevard Banús,Boulevard Banús,Calle Ribes,sin cruce identificado,432.1,5336,0,0,0,5322,0
+Boulevard Los Sabinos,Boulevard Los Sabinos,Boulevard José María Morelos Norte,Calle Uvalama,429.3,5324,0,0,0,5324,0
+Perisur,Perisur,sin cruce identificado,Periferico Sur,473.2,5308,0,0,0,5308,0
+Avenida del Jet,Avenida del Jet,Boulevard Héctor Espino,Boulevard Jesús García Morales,420.5,5215,0,0,0,5215,0
+Los Seris,De Los Seris,Cabo San Lucas,Callejon Sahuaro,830.1,5147,0,0,0,5147,0
+Sierra Maycota,Sierra Maycota,Avenida Sierra del Sur,Boulevard Progreso,769.6,4945,0,0,0,4945,0
+Unidad,Unidad,Avenida Sierra del Pinacate,Boulevard Progreso,734.2,4621,70,61,79,4551,0
+Francisco Bojoquez Pesqueira,Francisco Bojoquez Pesqueira,Calle Chanate,Avenida Navojoa,719.0,4560,0,0,0,4560,0
+Jacaranda,Jacaranda,Prolongacion Reforma,Manuel Ojeda,695.6,4313,4313,3756,4869,0,0
+Boulevard Los Fresnos,Boulevard Los Fresnos,Boulevard el Pichaco,sin cruce identificado,446.4,4280,0,0,0,4280,0
+Calle Vía Palermo,Calle Vía Palermo,sin cruce identificado,Calzada Ixtazíhuatl,335.4,4137,0,0,0,4137,0
+Rio Santa Cruz,Rio Santa Cruz,sin cruce identificado,Paseo Rio Sonora Sur,323.9,4017,4017,3499,4535,0,0
+Olmos,Olmos,Los Olivos,Castellana,554.5,3491,0,0,0,3487,0
+Boulevard Montecelli,Boulevard Montecelli,Calle Santa Mónica,sin cruce identificado,461.4,3438,0,0,0,3438,0
+Vistas Sur,Vistas Sur,Avenida Las Torres,sin cruce identificado,274.3,3401,0,0,0,3401,0
+Boulevard Eje Gala,Boulevard Eje Gala,Prolongación Profesor Alfonso López Riesgo,sin cruce identificado,346.5,3145,0,0,0,3145,0
+Calle Santa Monica,Calle Santa Mónica,Boulevard Lucrecia Ruíz de Ayón,sin cruce identificado,501.7,3111,0,0,0,3111,0
+Calzada Ixtazíhuatl,Calzada Ixtazíhuatl,Calle Vía Palermo,sin cruce identificado,458.0,3021,0,0,0,3021,0
+Calle Arándanos,Calle Arándanos,Boulevard Progreso,Boulevard Luz Valencia,442.8,2832,0,0,0,2832,0
+Calle San Javier,San Javier,sin cruce identificado,Calle Pitahayo,414.0,2545,0,0,0,2545,0
+Monte Arbel,Monte Arbel,Ignacio Martinez Gutierrez,sin cruce identificado,154.7,1918,0,0,0,1918,0
+Martha Félix Félix,Martha Félix Félix,Antonio Quiroga,Camino del Seri,308.0,1910,1910,1663,2156,0,0
+Avenida Luis Donaldo Colosio Murrieta,Avenida Luis Donaldo Colosio Murrieta,Calle Rosales,Yañez,59.8,881,0,0,0,881,0
+Maraton,Maraton,Del Tenis,Natacion,53.4,486,0,0,0,486,0
+Manuel Ojeda,Manuel Ojeda,Jacaranda,Agustín de Vildósola,18.8,117,117,102,132,0,0
+Boulevard Colosio return,Boulevard Colosio return,sin cruce identificado,sin cruce identificado,0.0,52,0,0,0,0,52
