@@ -11,6 +11,8 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 
 - [x] (codex #7, integrado) E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
 
+- [x] (claude, 2026-12-01) E1-6 Entorno local Windows: lanzador Docker, pruebas en Docker, sincronización con GitHub
+
 ## Etapa 2 — Aplicación web
 - [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
 - [x] E2-2 Frontend Leaflet: buscador, lote ≤50, mapa satelital/cartográfico, polígono azul, inicio/fin, tabla de segmentos
