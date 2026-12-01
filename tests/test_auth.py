@@ -65,3 +65,12 @@ def test_peticion_demasiado_grande(cli, monkeypatch):
     monkeypatch.delenv("PLATINUS_PASSWORD", raising=False)
     r = cli.post("/api/analyze", content=b"x", headers={"content-length": str(auth.MAX_BODY_BYTES + 1)})
     assert r.status_code == 413
+
+
+def test_referrer_policy_permite_mosaicos_osm():
+    from fastapi.testclient import TestClient
+
+    from platinus.api import app
+
+    r = TestClient(app).get("/api/health")
+    assert r.headers["referrer-policy"] == "strict-origin-when-cross-origin"

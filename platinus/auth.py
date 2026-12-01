@@ -180,5 +180,6 @@ async def middleware(request: Request, call_next):
 
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    # Los proveedores de mosaicos (OSM) exigen Referer: enviar solo el origen a otros sitios.
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return resp
