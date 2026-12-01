@@ -152,3 +152,21 @@ HIB_PASO_POLIGONO_M = 2.0  # muestreo de los bordes a lo largo del eje
 HIB_PASO_IMAGEN_M = 25.0  # separación de los puntos fuente=imagen derivados de la medición v5.1
 HIB_LINK_TOL_M = 3.0  # un extremo de enlace a esta distancia de otra calzada se considera conectado
 HIB_RAYO_MAX_M = 40.0  # longitud máx. del transecto para leer bordes medidos en imagen
+
+# Vigía de imágenes abiertas (platinus/vigia_imagenes.py).
+VIGIA_GSD_MAX_M = 0.5  # solo imágenes con GSD <= esto se registran como medibles
+# GSD mayor (p. ej. Satellogic 1 m): solo «contexto», no medición, salvo que esto sea True
+VIGIA_PERMITE_CONTEXTO_COMO_MEDICION = False
+# prefijos sin distinguir mayúsculas; Maxar CC BY-NC se acepta aparte (uso no comercial)
+VIGIA_LICENCIAS_OK = ("CC-BY", "CC0", "ODBL", "CC BY")
+VIGIA_TIMEOUT_S = 60
+VIGIA_REINTENTOS = 3
+VIGIA_MAX_BYTES = 512 * 1024**2  # igual que el límite de la API de ortofotos
+
+# Incertidumbre calibrada del estimado (carriles × ancho), platinus/unificada.py.
+# Empírico, n=1 tramo (Periférico Sur, docs/evaluacion/hibrido.md: estimado -49.6 % vs imagen v5.1):
+# imagen ≈ estimado / (1 - 0.496). Recalibrar automáticamente (unificada.calibrar_estimado) cuando
+# haya más tramos con medición por imagen y estimado coexistiendo.
+EST_SESGO_SEMILLA_PCT = -49.6
+EST_FACTOR_SUPERIOR = 1.0 / (1.0 - 0.496)
+RUTA_CALIBRACION_ESTIMADO = DATA_DIR / "calibracion_estimado.json"

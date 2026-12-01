@@ -458,6 +458,48 @@ def api_medir(req: MedirRequest) -> dict:
         raise HTTPException(502, "No se pudo completar la medición por imagen") from e
 
 
+def _medir_auto(nombres: list[str]) -> dict:
+    from platinus import unificada
+
+    try:
+        return unificada.medir_auto(nombres)
+    except Exception as e:
+        raise HTTPException(502, "No se pudo completar la medición unificada") from e
+
+
+@app.get("/api/medir_auto")
+def api_medir_auto_get(nombres: Annotated[list[str], Query(min_length=1, max_length=50)]) -> dict:
+    return _medir_auto(nombres)
+
+
+@app.post("/api/medir_auto")
+def api_medir_auto(req: AnalyzeRequest) -> dict:
+    return _medir_auto(req.nombres)
+
+
+@app.get("/api/medir_auto/{nombre}.kmz")
+def api_medir_auto_kmz(nombre: str) -> Response:
+    from platinus import kml
+
+    return Response(
+        kml.to_kmz(_medir_auto([nombre])),
+        media_type="application/vnd.google-earth.kmz",
+        headers={"Content-Disposition": 'attachment; filename="platinus.kmz"'},
+    )
+
+
+@app.on_event("startup")
+def _arrancar_vigia() -> None:
+    """Con PLATINUS_VIGIA=1 busca imágenes abiertas nuevas en segundo plano (no bloquea el arranque)."""
+    if os.environ.get("PLATINUS_VIGIA") != "1":
+        return
+    import threading
+
+    from platinus import vigia_imagenes
+
+    threading.Thread(target=vigia_imagenes.vigilar, daemon=True, name="vigia").start()
+
+
 PROYECTOS_DB = config.DATA_DIR / "proyectos.sqlite"
 _TextoProyecto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 _VersionProyecto = Annotated[int, Field(ge=1)]
