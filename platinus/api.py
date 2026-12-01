@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from . import anotaciones, config, lotes, proyectos
+from . import anotaciones, config, correcciones, lotes, proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -337,6 +337,7 @@ class DatosProyecto(BaseModel):
     overrides: dict = Field(default_factory=dict)
     history: list = Field(default_factory=list)
     presupuesto: dict | None = None
+    correcciones_superficie: dict | None = None
 
     @field_validator("result", "auto", "medicion")
     @classmethod
@@ -555,6 +556,37 @@ def api_cancelar_lote(identificador: UUID) -> Response:
     except KeyError as exc:
         raise HTTPException(404, "Lote no encontrado o caducado") from exc
     return Response(status_code=204)
+
+
+class OperacionSuperficie(BaseModel):
+    vialidad: str = Field(min_length=1, max_length=120)
+    tipo: Literal["agregar", "eliminar", "limite", "tramo"]
+    geometria: dict
+    clase: Literal["asfalto", "concreto", "no_confirmado"] | None = None
+    extremo: Literal["inicio", "fin"] | None = None
+    ancho_m: float | None = Field(default=None, gt=0, le=100, allow_inf_nan=False)
+
+
+class CorreccionesRequest(BaseModel):
+    resultado: dict
+    operaciones: list[OperacionSuperficie] = Field(max_length=100)
+
+
+@app.post("/api/correcciones")
+def api_correcciones(req: CorreccionesRequest) -> dict:
+    try:
+        if not isinstance(req.resultado.get("vialidades"), list) or len(req.resultado["vialidades"]) > 50:
+            raise ValueError("Se requieren hasta 50 vialidades")
+        for op in req.operaciones:
+            if op.tipo in {"agregar", "tramo"} and op.clase is None:
+                raise ValueError("Elige la clase de superficie")
+            if op.tipo == "tramo" and op.ancho_m is None:
+                raise ValueError("Indica el ancho total del tramo")
+            if op.tipo == "limite" and op.extremo is None:
+                raise ValueError("Selecciona el extremo que quieres mover")
+        return correcciones.aplicar(req.resultado, [op.model_dump() for op in req.operaciones])
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise HTTPException(422, str(e)) from e
 
 
 if WEB_DIR.is_dir():

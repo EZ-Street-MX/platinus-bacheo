@@ -152,6 +152,8 @@ def medir(
         **({"_poligonos_utm": por_clase} if incluir_utm else {}),
         "tipo": "medicion_imagen",
         "nombre_osm": corredor.nombre_osm,
+        "inicio": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.inicio_xy)},
+        "fin": {"type": "Point", "coordinates": geo.punto_a_wgs84(*corredor.fin_xy)},
         "asfalto_m2": clasificada[ASFALTO],
         "concreto_m2": clasificada[CONCRETO],
         # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.

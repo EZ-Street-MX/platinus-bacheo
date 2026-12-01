@@ -71,6 +71,7 @@ def _hoja_estimacion(wb: Workbook, resultado: dict, titulo: str) -> None:
 
 COLUMNAS_MEDICION = [
     ("nombre_consultado", "Consultado"), ("nombre_osm", "Nombre OSM"),
+    ("no_confirmado_m2", "Material sin confirmar (m²)"),
     ("asfalto_m2", "Asfalto medido (m²)"), ("concreto_m2", "Concreto medido (m²)"),
     ("desconocido_m2", "Desconocido (m²)"), ("fuera_de_imagen_m2", "Fuera de imagen (m²)"),
     ("banqueta", "Banqueta (m²)"), ("camellon", "Camellón (m²)"),
@@ -134,6 +135,21 @@ def a_xlsx(resultado: dict, ruta: str | Path) -> None:
         _hoja_medicion(wb, resultado["medicion_ia"])
     else:
         _hoja_estimacion(wb, resultado, "Resumen")
+    fuentes = ((resultado["estimacion_cartografica"], "Estimación cartográfica"),
+               (resultado["medicion_ia"], "Medición IA")) if "medicion_ia" in resultado else (
+        (resultado, "Medición IA" if resultado.get("tipo") == "medicion_imagen" else
+         "Estimación cartográfica"),
+    )
+    filas = [
+        (metodo, v["nombre_consultado"], c["automatico_m2"], c["corregido_m2"], c["delta_pct"])
+        for fuente, metodo in fuentes for v in fuente["vialidades"] if (c := v.get("correccion_superficie"))
+    ]
+    if filas:
+        ws = wb.create_sheet("Correcciones manuales")
+        ws.append(["Método", "Vialidad", "Pavimento automático (m²)", "Pavimento corregido (m²)", "Δ %"])
+        for fila in filas:
+            ws.append(fila)
+            ws.cell(ws.max_row, 2).data_type = "s"
     if "programa_bacheo" in resultado:
         _hoja_programa(wb, resultado["programa_bacheo"])
     wb.save(ruta)

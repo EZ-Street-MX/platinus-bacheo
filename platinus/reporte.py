@@ -89,6 +89,16 @@ def generar(proyecto: dict) -> bytes:
     )
     agregar("— indica que ese resultado no está disponible.")
 
+    correcciones = [
+        [nombre, metodo, _numero(c["automatico_m2"]), _numero(c["corregido_m2"]), _numero(c["delta_pct"])]
+        for vias, metodo in ((estimacion, "Estimación"), (medicion, "Medición IA"))
+        for nombre, via in vias.items() if (c := via.get("correccion_superficie"))
+    ]
+    if correcciones:
+        agregar("Correcciones manuales de superficie", "Heading2")
+        tabla(["Vialidad", "Método", "Pavimento automático (m²)", "Pavimento corregido (m²)", "Δ %"],
+              correcciones, [.25, .19, .22, .22, .12])
+
     presupuesto = datos.get("presupuesto") or {}
     if base := _BASES.get(str(presupuesto.get("base"))):
         _, campo, etiqueta = base
