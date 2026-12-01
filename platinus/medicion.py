@@ -1,0 +1,152 @@
+"""Medición de asfalto a partir de píxeles de una ortofoto (docs/CONTRATOS_IA.md, Etapa 3).
+
+Etiqueta `tipo: "medicion_imagen"`: distinta de la estimación cartográfica (carriles × ancho).
+"""
+
+from __future__ import annotations
+
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+from shapely.geometry import box
+from shapely.ops import unary_union
+
+from . import area, config, corridor, geo
+from .segmentacion import (
+    ASFALTO,
+    BANQUETA,
+    CAMELLON,
+    CONCRETO,
+    DESCONOCIDO,
+    OTRO,
+    VEGETACION,
+    Segmentador,
+)
+
+
+def _modulos():
+    try:
+        from . import raster, vectorizar
+    except ImportError as e:
+        raise NotImplementedError("pendiente #8/#9") from e
+    return raster, vectorizar
+
+
+def zona_y_calzadas(corredor: corridor.Corredor):
+    """(zona de análisis, prior de calzada) en UTM; los anchos son supuestos usados solo para zona/prior."""
+    lmin, lmax = config.RANGO_ANCHO_CARRIL_M
+    calzadas, priors = [], []
+    for via in corredor.vias:
+        doble = corredor.sentidos[via.id] == corridor.SENT_AMBOS
+        ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_M, (lmin, lmax)).nom_m
+        calzadas.append(area.buffer_linea(via.linea, ancho))
+        ancho_prior = ancho * config.PRIOR_FACTOR_ANCHO + config.PRIOR_HOLGURA_M
+        priors.append(area.buffer_linea(via.linea, ancho_prior))
+    zona = unary_union(calzadas).buffer(config.MARGEN_ZONA_M)
+    return zona, unary_union(priors)
+
+
+def _rasterizar(geom, transform, shape) -> np.ndarray:
+    from rasterio import features
+
+    return features.rasterize([(geom, 1)], out_shape=shape, transform=transform, fill=0, dtype="uint8")
+
+
+def medir(
+    nombre: str,
+    orto,
+    segmentador: Segmentador,
+    *,
+    fetch: Callable[[str], dict] | None = None,
+) -> dict:
+    raster, vectorizar = _modulos()
+    import rasterio
+
+    corredor = corridor.identificar(nombre, fetch=fetch) if fetch else corridor.identificar(nombre)
+    zona, prior_geom = zona_y_calzadas(corredor)
+
+    with tempfile.TemporaryDirectory(prefix="platinus_") as tmp:
+        tmp = Path(tmp)
+        recorte = raster.recortar(orto, zona, tmp / "recorte.tif")
+        diagnosticos: list[dict] = []
+
+        def con_probs():
+            for tesela in raster.teselas(recorte):
+                arr = tesela.array
+                prior = _rasterizar(prior_geom, tesela.transform, arr.shape[:2])
+                probs, diag = _predecir(segmentador, arr, prior)
+                diagnosticos.append(diag)
+                yield tesela, probs
+
+        mosaico = raster.mosaico(con_probs(), recorte, tmp / "probs.tif")
+        with rasterio.open(mosaico) as src:
+            probs = src.read()
+            transform = src.transform
+        cubierto = probs.sum(0) > 0
+        clases = np.where(cubierto, probs.argmax(0), DESCONOCIDO).astype(np.uint8)
+        with rasterio.open(recorte) as src:
+            datos = src.dataset_mask() > 0
+            gsd = float(abs(src.transform.a))
+        if datos.shape != clases.shape:
+            raise ValueError("el mosaico y el recorte difieren de tamaño")
+
+    en_zona = _rasterizar(zona, transform, clases.shape).astype(bool)
+    px_m2 = abs(transform.a * transform.e)
+    zona_px = int(en_zona.sum())
+    con_datos_px = int((en_zona & datos).sum())
+    cobertura = 100.0 * con_datos_px / zona_px if zona_px else 0.0
+    clases = np.where(datos, clases, DESCONOCIDO).astype(np.uint8)
+
+    polis = vectorizar.a_poligonos(clases, transform, gsd_m=gsd)
+
+    def a(k: int) -> float:
+        g = polis.get(k)
+        return float(g.intersection(zona).area) if g is not None and not g.is_empty else 0.0
+
+    area_datos = con_datos_px * px_m2
+    clasificada = {k: a(k) for k in (ASFALTO, CONCRETO, BANQUETA, CAMELLON, VEGETACION, OTRO)}
+    asfalto_geom = polis.get(ASFALTO)
+    asfalto_zona = asfalto_geom.intersection(zona) if asfalto_geom is not None else box(0, 0, 0, 0)
+    banderas = sorted({b for d in diagnosticos for b in d.get("banderas", [])})
+    advertencias = list(corredor.advertencias)
+    if cobertura < 100.0:
+        advertencias.append(f"imagen cubre {cobertura:.1f} % de la zona de análisis")
+    if "concreto_no_separable" in banderas:
+        advertencias.append("concreto no separable de asfalto en algunas teselas: concreto_m2 puede ser 0")
+    return {
+        "tipo": "medicion_imagen",
+        "nombre_osm": corredor.nombre_osm,
+        "asfalto_m2": clasificada[ASFALTO],
+        "concreto_m2": clasificada[CONCRETO],
+        # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.
+        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values())),
+        "fuera_de_imagen_m2": max(0.0, zona_px * px_m2 - area_datos),
+        "excluidas_m2": {
+            "banqueta": clasificada[BANQUETA],
+            "camellon": clasificada[CAMELLON],
+            "vegetacion": clasificada[VEGETACION],
+            "otro": clasificada[OTRO],
+        },
+        "cobertura_imagen_pct": cobertura,
+        "geometria_asfalto": geo.a_geojson(asfalto_zona),
+        "fuente_imagen": orto.fuente,
+        "licencia_imagen": orto.licencia,
+        "fecha_imagen": orto.fecha,
+        "gsd_m": orto.gsd_m,
+        "modelo": segmentador.nombre,
+        "version": segmentador.version,
+        "banderas": banderas,
+        "advertencias": advertencias,
+        "zona_m2": float(zona.area),
+        "metodo": "segmentación clásica por píxel; resultado no validado contra verdad de terreno",
+    }
+
+
+def _predecir(segmentador, arr, prior):
+    """Usa el diagnóstico si el segmentador lo ofrece; si no, diagnóstico vacío."""
+    f = getattr(segmentador, "predecir_con_diagnostico", None)
+    if f is not None:
+        return f(arr, prior)
+    return segmentador.predecir(arr, prior), {}
