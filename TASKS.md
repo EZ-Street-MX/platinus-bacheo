@@ -23,10 +23,11 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (codex) E3-B E/S de ortofotos y teselado — #8
 - [~] (codex) E3-C Máscaras → polígonos, dedupe — #9
 - [~] (codex) E3-D Web/API/Excel de medición IA — #10
-- [~] (claude) E3-E Segmentador base clásico + orquestador `medicion.py`
+- [x] E3-E Segmentador base clásico + orquestador `medicion.py` (pruebas sintéticas; espera #8/#9 para prueba integral)
 - [~] (chatgpt) E3-F Modelos/datasets con licencia — #11 · Revisión y protocolo de validación — #12 · Fuentes abiertas / solicitud IMPLAN — #4
 - [ ] E3-G Ajuste fino de modelo entrenado (SegFormer/U-Net, ONNX CPU) con etiquetas locales (depende #11 + ortofoto)
 - [ ] E3-H Validación con polígonos de referencia y campo → `docs/VALIDACION.md`
+- **BLOQUEO 2:** Codex requiere entorno en chatgpt.com/codex (acción del usuario); luego Claude activa #7–#10 con `@codex`.
 - **BLOQUEO:** ortofoto de alta resolución con licencia (ver #4); sin ella el motor se prueba con rásters sintéticos.
 - [~] (chatgpt) E3-1 Fuentes de ortofotos y licencias — #4
 - [ ] E3-2 Pipeline de teselas + segmentación (asfalto/concreto/camellón) y validación
