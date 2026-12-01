@@ -9,7 +9,11 @@ let segLayers = {}, selId = null;
 
 // ---------- Mapa ----------
 const map = L.map('map', {zoomControl: true}).setView([29.0892, -110.9613], 12);
-const carto = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; Colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+// Base cartográfica: CARTO Voyager (datos OSM, uso libre con atribución); tile.openstreetmap.org bloquea apps (403).
+const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  maxZoom: 20, subdomains: 'abcd',
+  attribution: '&copy; Colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+});
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Imágenes &copy; Esri, Maxar, Earthstar Geographics y la comunidad de usuarios de GIS'});
 carto.addTo(map);
 L.control.layers({'Cartográfico': carto, 'Satelital': sat}, null, {position: 'topright'}).addTo(map);
