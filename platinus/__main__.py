@@ -15,7 +15,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("nombres", nargs="+", help="nombre(s) de vialidad")
     p.add_argument("--seg", type=float, default=config.SEGMENTO_M, help="longitud de segmento en m (100)")
     p.add_argument("--ancho-carril", type=float, default=None, help=f"m (supuesto {config.ANCHO_CARRIL_M})")
-    p.add_argument("--con-exclusiones", action="store_true", help="consultar exclusiones OSM (lento)")
+    p.add_argument(
+        "--con-exclusiones", action="store_true", help="forzar exclusiones OSM (defecto: auto)"
+    )
     p.add_argument("--json", metavar="ARCHIVO")
     p.add_argument("--csv", metavar="ARCHIVO")
     p.add_argument("--xlsx", metavar="ARCHIVO")
@@ -52,7 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         res = pipeline.analyze(
-            args.nombres, args.seg, args.ancho_carril, consultar_exclusiones=args.con_exclusiones
+            args.nombres,
+            args.seg,
+            args.ancho_carril,
+            consultar_exclusiones=True if args.con_exclusiones else None,
         )
     except OverpassError as exc:
         print(f"error: {exc}", file=sys.stderr)

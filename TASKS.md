@@ -28,7 +28,9 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [x] E3-G Infraestructura de modelo ONNX — #27 (codex; piloto IoU vialidad = 0, no útil aún)
 - [~] (codex #34, P2) E3-G2 Modelo útil desde pesos preentrenados, IoU medido
 - [x] E3-I Herramienta web de anotación de referencia — #28 (codex)
-- [~] (codex #29, P2) E3-J Exclusiones desde índice local
+- [x] E3-J Exclusiones desde índice local — #29 (codex; Solidaridad 47 m², Navarrete 5 m²)
+- [~] (codex, 2026-12-01; #27, P1; PR listo) E3-G Modelo de segmentación entrenado ONNX
+- [~] (codex #28, P1) E3-I Herramienta web de anotación de referencia
 - [~] (codex #30, P2) E2-6 Lotes en paralelo con progreso
 - [~] E3-H Validación: herramienta `platinus/validacion.py` lista; faltan datos de referencia (ortofoto + mediciones)
 - **BLOQUEO:** ortofoto de alta resolución con licencia (ver #4); sin ella el motor se prueba con rásters sintéticos.

@@ -101,3 +101,27 @@ def test_pbf_local(tmp_path, monkeypatch):
     assert meta["n_vias"] == 1
     assert meta["fecha_snapshot"] == "2026-11-30T12:00:00Z"
     assert indice.buscar("Prueba", ruta=ruta)["elements"][0]["nodes"] == [1, 2]
+
+
+def test_exclusiones_equivalentes_al_parser_overpass(tmp_path, monkeypatch):
+    from shapely.geometry import Point
+
+    from platinus import exclusiones, geo
+
+    a, b, c, d = (29.1, -111.0), (29.1, -110.999), (29.101, -110.999), (29.101, -111.0)
+    parque = _via(20, None, [1, 2, 3, 4, 1], [a, b, c, d, a], highway="", leisure="park")
+    verde = {
+        "type": "relation", "id": 20, "tags": {"type": "multipolygon", "landuse": "grass"},
+        "members": [{"type": "way", "role": "outer", "geometry": parque["geometry"]}],
+    }
+    datos = {"elements": [parque, verde]}
+    monkeypatch.delenv("PLATINUS_OSM_PBF", raising=False)
+    monkeypatch.setattr(overpass, "fetch", lambda consulta: datos)
+    ruta = tmp_path / "local.sqlite"
+    assert indice.construir(config.BBOX_CIUDAD, ruta)["n_exclusiones"] == 2
+    punto = Point(geo.a_utm([-110.9995], [29.1005])[0]).buffer(1)
+    esperado = exclusiones.parsear(datos)
+    encontrado = exclusiones.buscar_local(punto, ruta)
+    assert all(encontrado[k].equals(esperado[k]) for k in exclusiones.TIPOS)
+    lejano = Point(0, 0).buffer(1)
+    assert all(g.is_empty for g in exclusiones.buscar_local(lejano, ruta).values())

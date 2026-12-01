@@ -34,3 +34,6 @@ OpenEarthMap aporta clases de cobertura y vialidad, con separación experimental
 ## Anotación de ortofotos (#28)
 Las teselas se generan al vuelo desde los GeoTIFF ya cargados. Las anotaciones se guardan como GeoJSON WGS84
 con la clase del contrato; Leaflet.draw (MIT) permite editar los polígonos.
+## Exclusiones OSM locales (#29)
+El constructor guarda polígonos UTM como WKB y usa un R-tree para filtrar por extensión. Los índices previos
+siguen resolviendo nombres y se reconstruyen para activar exclusiones en modo local.
