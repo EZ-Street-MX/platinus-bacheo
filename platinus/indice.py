@@ -13,7 +13,7 @@ from pyproj import Transformer
 from shapely.geometry import LineString, box, shape
 from shapely.ops import transform as reproyectar
 
-from . import config, exclusiones, names, overpass
+from . import alias, config, exclusiones, names, overpass
 
 _CLASES = sorted(config.CLASES_INCLUIDAS | {"service", "road", "track"})
 _FILTRO = "|".join(_CLASES)
@@ -197,6 +197,15 @@ def buscar(nombre: str, *, ruta: Path | None = None) -> dict:
         db.create_function("coincide", 1, lambda n: bool(patron and patron.search(n)), deterministic=True)
         db.execute("CREATE TEMP TABLE objetivos (id INTEGER PRIMARY KEY)")
         db.execute("INSERT OR IGNORE INTO objetivos SELECT way_id FROM nombres WHERE coincide(normalizado)")
+        if (a := alias.resolver(nombre)) is not None:
+            normalizados = [names.normalize(n) for n in a.nombres_osm]
+            db.executemany(
+                "INSERT OR IGNORE INTO objetivos SELECT way_id FROM nombres WHERE normalizado = ?",
+                ((n,) for n in normalizados),
+            )
+            db.executemany(
+                "INSERT OR IGNORE INTO objetivos SELECT id FROM ways WHERE id = ?", ((i,) for i in a.way_ids)
+            )
         objetivos = db.execute("""
             SELECT id, tags_json, nodes_json, geom_json
             FROM objetivos JOIN ways USING (id) ORDER BY id
