@@ -54,6 +54,8 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [x] Despliegue con contraseña y persistencia — #45 (claude)
 - [~] (codex, 2026-12-01; #46, P3; PR listo) Caché de mediciones y auditoría móvil/accesibilidad
 
+- [~] (chatgpt, 2026-12-01; #97, P1) Propuesta independiente y comparación, PR para revisión.
+
 ## Mantenimiento
 - [ ] P-OPT Revisión mensual de herramientas de optimización (próxima: 2027-01)
 
