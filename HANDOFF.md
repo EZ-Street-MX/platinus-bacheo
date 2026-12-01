@@ -39,5 +39,5 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 
 ## Robustez sintética (2026-12-01, claude) — `tests/test_medicion_robustez.py`
 - Clásico vs verdad pintada: exacto (≤1 %) a 0.25–1.0 m/px. El −4.3 % a 0.3 m/px era `raster.recortar` remuestreando (bilineal) a malla absoluta; ahora usa la malla propia si la imagen ya está en EPSG:32612 sin rotación. Imágenes en otro CRS siguen remuestreando (borde ±~1 px).
-- Ruido σ=5: OK (≤5 %). **σ=12: pierde ~54 % del asfalto** (xfail estricto) → el clásico es frágil ante ruido/JPEG; razón extra para ONNX o preprocesado.
+- Ruido: con mediana previa 5×5 (`SEG_MEDIANA_PX`, solo en saturación y confirmación de vegetación) σ=12 → −1 %, σ=20 → −5 % (antes −54 % / −98 %). Límite: elementos <~3 px pueden perderse; con GSD ≥1 m bajar a 3 o 1. Sintético: falta validar con JPEG real.
 - Cobertura parcial: no extrapola, reporta `fuera_de_imagen_m2` y advertencia. Son datos sintéticos: no son precisión real.
