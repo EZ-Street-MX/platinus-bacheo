@@ -9,7 +9,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (chatgpt) E1-3 Anchos normativos con citas — #5
 - [ ] E1-4 Validación inicial Solidaridad: medición manual de secciones de referencia → `docs/VALIDACION.md`
 
-- [ ] E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
+- [~] (codex #7) E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
 
 ## Etapa 2 — Aplicación web
 - [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
@@ -18,7 +18,16 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] E2-4 Exportación Excel/CSV/GeoJSON (hecho), KML (#3)
 - [ ] E2-5 Publicación (Docker, hosting gratuito)
 
-## Etapa 3 — Imágenes y segmentación
+## Etapa 3 — Medición por visión computacional (PRIORIDAD) — contratos: `docs/CONTRATOS_IA.md`
+- [~] (codex) E3-A Base cartográfica local — #7
+- [~] (codex) E3-B E/S de ortofotos y teselado — #8
+- [~] (codex) E3-C Máscaras → polígonos, dedupe — #9
+- [~] (codex) E3-D Web/API/Excel de medición IA — #10
+- [~] (claude) E3-E Segmentador base clásico + orquestador `medicion.py`
+- [~] (chatgpt) E3-F Modelos/datasets con licencia — #11 · Revisión y protocolo de validación — #12 · Fuentes abiertas / solicitud IMPLAN — #4
+- [ ] E3-G Ajuste fino de modelo entrenado (SegFormer/U-Net, ONNX CPU) con etiquetas locales (depende #11 + ortofoto)
+- [ ] E3-H Validación con polígonos de referencia y campo → `docs/VALIDACION.md`
+- **BLOQUEO:** ortofoto de alta resolución con licencia (ver #4); sin ella el motor se prueba con rásters sintéticos.
 - [~] (chatgpt) E3-1 Fuentes de ortofotos y licencias — #4
 - [ ] E3-2 Pipeline de teselas + segmentación (asfalto/concreto/camellón) y validación
 
