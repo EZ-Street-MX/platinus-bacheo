@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 import numpy as np
 import rasterio
 from rasterio import features
 from rasterio.enums import Resampling
 from rasterio.transform import Affine, from_origin
-from rasterio.warp import calculate_default_transform, reproject
+from rasterio.warp import calculate_default_transform, reproject, transform_bounds
 from rasterio.windows import Window
 from shapely.geometry.base import BaseGeometry
 
@@ -26,6 +27,7 @@ class Ortofoto:
     fecha: str | None
     fuente: str
     licencia: str
+    teselas: list[dict] = field(default_factory=list)  # metadatos por tesela si es mosaico
 
 
 @dataclass
@@ -152,3 +154,119 @@ def mosaico(probs: Iterable[tuple[Tesela, np.ndarray]], ruta_ref: Path, destino:
     ) as dst:  # fmt: skip
         dst.write(out)
     return destino
+
+
+def _fecha_rango(fechas: list[str | None]) -> tuple[str | None, str | None]:
+    validas = sorted(f for f in fechas if f)
+    return (validas[0], validas[-1]) if validas else (None, None)
+
+
+def abrir_conjunto(
+    rutas: list[Path], destino: Path, *, fuente: str, licencia: str,
+    fechas: dict[str, str | None] | None = None, fecha: str | None = None, tol_gsd: float = 0.05,
+) -> Ortofoto:
+    """Mosaico VRT (sin copiar píxeles) de varios GeoTIFF; escribe el VRT en `destino`.
+
+    Teselas en otro CRS se reproyectan a EPSG:32612 sobre la malla del mosaico (GeoTIFF junto al VRT).
+    Rutas del VRT relativas a `destino`. GSD no homogéneos (> tol_gsd relativo) se rechazan.
+    Huecos entre teselas quedan sin dato (nodata 0) y `medir` los reporta como fuera de imagen.
+    """
+    rutas = [Path(r) for r in rutas]
+    destino = Path(destino)
+    if not rutas:
+        raise ValueError("no hay GeoTIFF para el mosaico")
+    fechas = fechas or {}
+    ortos = [abrir(r, fuente=fuente, licencia=licencia, fecha=fechas.get(r.name, fecha)) for r in rutas]
+    gsds = sorted(o.gsd_m for o in ortos)
+    gsd = gsds[len(gsds) // 2]
+    if any(abs(g - gsd) / gsd > tol_gsd for g in gsds):
+        raise ValueError(f"GSD no homogéneos en las teselas ({gsds[0]:.4f}–{gsds[-1]:.4f} m/px)")
+    utm = rasterio.crs.CRS.from_string(config.CRS_CALCULO)
+    ref = next((o for o in ortos if o.crs == utm.to_string()), None)
+    cajas = []
+    for o in ortos:
+        with rasterio.open(o.ruta) as src:
+            if src.crs == utm:
+                cajas.append(tuple(src.bounds))
+            else:
+                cajas.append(transform_bounds(src.crs, utm, *src.bounds))
+    if ref is not None:
+        with rasterio.open(ref.ruta) as src:
+            ox, oy = src.transform.c, src.transform.f
+    else:
+        ox, oy = cajas[0][0], cajas[0][3]
+    minx, maxx = min(c[0] for c in cajas), max(c[2] for c in cajas)
+    miny, maxy = min(c[1] for c in cajas), max(c[3] for c in cajas)
+    x0 = ox + np.floor((minx - ox) / gsd + 1e-6) * gsd
+    y1 = oy - np.floor((oy - maxy) / gsd + 1e-6) * gsd
+    ancho = int(np.ceil((maxx - x0) / gsd - 1e-6))
+    alto = int(np.ceil((y1 - miny) / gsd - 1e-6))
+    fuentes: list[tuple[Path, int, int, int, int]] = []
+    meta: list[dict] = []
+    for o, caja in zip(ortos, cajas, strict=True):
+        ruta = o.ruta
+        with rasterio.open(ruta) as src:
+            alineada = (
+                src.crs == utm and src.transform.b == 0 and src.transform.d == 0
+                and np.isclose(src.transform.a, gsd, rtol=1e-4)
+                and np.isclose(-src.transform.e, gsd, rtol=1e-4)
+                and np.isclose((src.transform.c - x0) / gsd, round((src.transform.c - x0) / gsd), atol=1e-3)
+                and np.isclose((y1 - src.transform.f) / gsd, round((y1 - src.transform.f) / gsd), atol=1e-3)
+            )
+            reproyectada = not alineada
+            if alineada:
+                c0 = round((src.transform.c - x0) / gsd)
+                r0 = round((y1 - src.transform.f) / gsd)
+                w, h = src.width, src.height
+            else:
+                c0 = max(0, int(np.floor((caja[0] - x0) / gsd)))
+                r0 = max(0, int(np.floor((y1 - caja[3]) / gsd)))
+                w = min(ancho, int(np.ceil((caja[2] - x0) / gsd))) - c0
+                h = min(alto, int(np.ceil((y1 - caja[1]) / gsd))) - r0
+                tr = from_origin(x0 + c0 * gsd, y1 - r0 * gsd, gsd, gsd)
+                ruta = destino.parent / f"{destino.stem}_{o.ruta.stem}_utm.tif"
+                datos = np.zeros((3, h, w), np.uint8)
+                for i in range(3):
+                    reproject(
+                        rasterio.band(src, i + 1), datos[i], src_transform=src.transform, src_crs=src.crs,
+                        dst_transform=tr, dst_crs=utm, resampling=Resampling.bilinear,
+                        src_nodata=src.nodata, dst_nodata=0,
+                    )
+        if reproyectada:
+            with rasterio.open(
+                ruta, "w", driver="GTiff", height=h, width=w, count=3, dtype="uint8",
+                crs=utm, transform=tr, nodata=0, compress="deflate",
+            ) as dst:  # fmt: skip
+                dst.write(datos)
+        fuentes.append((ruta, c0, r0, w, h))
+        meta.append({
+            "archivo": o.ruta.name, "fecha": o.fecha, "fuente": o.fuente, "crs_origen": o.crs,
+            "gsd_m": o.gsd_m, "reproyectada": reproyectada,
+        })
+    bandas = []
+    for b in (1, 2, 3):
+        src_xml = "".join(
+            '<ComplexSource><SourceFilename relativeToVRT="1">'
+            f"{_xml(r.name)}</SourceFilename><SourceBand>{b}</SourceBand>"
+            f'<SrcRect xOff="0" yOff="0" xSize="{w}" ySize="{h}"/>'
+            f'<DstRect xOff="{c0}" yOff="{r0}" xSize="{w}" ySize="{h}"/>'
+            "<NODATA>0</NODATA></ComplexSource>"
+            for r, c0, r0, w, h in fuentes
+        )
+        color = ("Red", "Green", "Blue")[b - 1]
+        bandas.append(
+            f'<VRTRasterBand dataType="Byte" band="{b}"><NoDataValue>0</NoDataValue>'
+            f"<ColorInterp>{color}</ColorInterp>{src_xml}</VRTRasterBand>"
+        )
+    gt = ", ".join(repr(float(v)) for v in (x0, gsd, 0, y1, 0, -gsd))
+    destino.write_text(
+        f'<VRTDataset rasterXSize="{ancho}" rasterYSize="{alto}"><SRS>{_xml(utm.to_wkt())}</SRS>'
+        f"<GeoTransform>{gt}</GeoTransform>{''.join(bandas)}</VRTDataset>",
+        encoding="utf-8",
+    )
+    fmin, _ = _fecha_rango([m["fecha"] for m in meta])
+    return Ortofoto(destino, utm.to_string(), float(gsd), fmin, fuente, licencia, meta)
+
+
+def _xml(texto: str) -> str:
+    return quoteattr(texto)[1:-1]

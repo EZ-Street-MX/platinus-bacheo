@@ -84,3 +84,59 @@ def test_mosaico_pesos_decrecen_al_borde(tmp_path):
         o = m.read(1)
     assert o[50, 10] == 0 and o[50, 140] == 1
     assert 0 < o[50, 60] < 0.5 < o[50, 90] < 1
+
+
+def _cuadrantes(tmp_path, crs_extra=False):
+    rutas = []
+    for i, (dx, dy) in enumerate([(0, 0), (50, 0), (0, 40), (50, 40)]):
+        tr = from_origin(X0 + dx, Y0 - dy, 1.0, 1.0)
+        rutas.append(_tif(tmp_path / f"t{i}.tif", transform=tr, w=50, h=40, valor=50 + i))
+    return rutas
+
+
+def test_mosaico_vrt_cuatro_teselas_area_exacta(tmp_path):
+    rutas = _cuadrantes(tmp_path)
+    fechas = {"t0.tif": "2025-03-01", "t3.tif": "2026-01-15"}
+    o = raster.abrir_conjunto(rutas, tmp_path / "m.vrt", fuente="s", licencia="x", fechas=fechas)
+    assert o.fecha == "2025-03-01" and len(o.teselas) == 4 and o.gsd_m == pytest.approx(1.0)
+    with rasterio.open(o.ruta) as src:
+        assert (src.width, src.height) == (100, 80)
+        a = src.read()
+    assert a[0, 0, 0] == 50 and a[0, 0, 99] == 51 and a[0, 79, 0] == 52 and a[0, 79, 99] == 53
+    zona = box(X0 + 10, Y0 - 70, X0 + 90, Y0 - 10)  # cruza las 4 teselas
+    r = raster.recortar(o, zona, tmp_path / "r.tif")
+    with rasterio.open(r) as src:
+        assert (src.read() > 0).all(axis=0).sum() == 80 * 60
+
+
+def test_mosaico_hueco_queda_sin_dato(tmp_path):
+    rutas = _cuadrantes(tmp_path)[:3]  # falta la esquina inferior derecha
+    o = raster.abrir_conjunto(rutas, tmp_path / "m.vrt", fuente="s", licencia="x")
+    with rasterio.open(o.ruta) as src:
+        assert (src.dataset_mask() > 0).sum() == 3 * 50 * 40
+
+
+def test_mosaico_reproyecta_crs_distinto(tmp_path):
+    from rasterio.warp import transform_bounds
+
+    rutas = _cuadrantes(tmp_path)
+    # la cuarta tesela (50-100 x 40-80) re-escrita en WGS84
+    x, y = X0 + 50, Y0 - 40
+    w84 = transform_bounds("EPSG:32612", "EPSG:4326", x, y - 40, x + 50, y)
+    h, w = 40, 50
+    tr = from_origin(w84[0], w84[3], (w84[2] - w84[0]) / w, (w84[3] - w84[1]) / h)
+    rutas[3] = _tif(tmp_path / "t3.tif", crs="EPSG:4326", transform=tr, w=w, h=h, valor=53)
+    o = raster.abrir_conjunto(rutas, tmp_path / "m.vrt", fuente="s", licencia="x")
+    assert o.teselas[3]["reproyectada"] and o.teselas[3]["crs_origen"] == "EPSG:4326"
+    zona = box(X0 + 55, Y0 - 75, X0 + 95, Y0 - 45)  # interior de la tesela reproyectada
+    r = raster.recortar(o, zona, tmp_path / "r.tif")
+    with rasterio.open(r) as src:
+        assert (src.read() > 0).all(axis=0).sum() == 40 * 30
+        assert src.read(1).max() == 53
+
+
+def test_mosaico_gsd_distinto_falla(tmp_path):
+    a = _tif(tmp_path / "a.tif")
+    b = _tif(tmp_path / "b.tif", transform=from_origin(X0 + 100, Y0, 0.5, 0.5))
+    with pytest.raises(ValueError, match="GSD"):
+        raster.abrir_conjunto([a, b], tmp_path / "m.vrt", fuente="s", licencia="x")

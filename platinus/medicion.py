@@ -171,6 +171,7 @@ def medir(
         "fuente_imagen": orto.fuente,
         "licencia_imagen": orto.licencia,
         "fecha_imagen": orto.fecha,
+        **_extra_teselas(orto),
         "gsd_m": orto.gsd_m,
         "modelo": segmentador.nombre,
         "version": segmentador.version,
@@ -178,6 +179,19 @@ def medir(
         "advertencias": advertencias,
         "zona_m2": float(zona.area),
         "metodo": f"segmentación {segmentador.nombre} por píxel; sin validación de campo",
+    }
+
+
+def _extra_teselas(orto) -> dict:
+    """Metadatos por tesela y rango de fechas si la ortofoto es un mosaico."""
+    teselas = getattr(orto, "teselas", None)
+    if not teselas:
+        return {}
+    fechas = sorted(t["fecha"] for t in teselas if t.get("fecha"))
+    return {
+        "teselas_imagen": teselas,
+        "fecha_imagen_min": fechas[0] if fechas else None,
+        "fecha_imagen_max": fechas[-1] if fechas else None,
     }
 
 

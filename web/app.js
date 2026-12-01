@@ -360,15 +360,24 @@ $('subirOrtofoto').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget;
   const boton = form.querySelector('button');
-  const body = new FormData(form);
-  if (!body.get('fecha')) body.delete('fecha');
+  const archivos = [...$('archivoOrtofoto').files];
+  const mosaico = archivos.length > 1 || archivos.some((f) => /\.zip$/i.test(f.name));
+  const body = new FormData();
+  for (const campo of ['fuente', 'licencia', 'fecha']) {
+    const valor = new FormData(form).get(campo);
+    if (valor) body.append(campo, valor);
+  }
+  for (const f of archivos) body.append(mosaico ? 'archivos' : 'archivo', f);
   boton.disabled = true;
-  $('statusOrtofoto').textContent = 'Cargando y validando la ortofoto…';
+  $('statusOrtofoto').textContent = mosaico ? 'Uniendo y validando las teselas…' : 'Cargando y validando la ortofoto…';
   try {
-    const orto = await (await api('/api/ortofotos', body)).json();
+    const orto = await (await api(mosaico ? '/api/ortofotos/mosaico' : '/api/ortofotos', body)).json();
     await listarOrtofotos(orto.id);
     form.reset();
-    $('statusOrtofoto').textContent = 'Ortofoto registrada.';
+    const n = orto.teselas?.length;
+    $('statusOrtofoto').textContent = mosaico
+      ? `Mosaico registrado${n ? ` (${n} teselas)` : ''}${orto.fecha_min ? `; imágenes de ${orto.fecha_min} a ${orto.fecha_max}` : ''}.`
+      : 'Ortofoto registrada.';
   } catch (err) {
     $('statusOrtofoto').textContent = err.message;
   } finally {
