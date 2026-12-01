@@ -193,6 +193,7 @@ async function run(withOverrides) {
     if (!withOverrides) { state.auto = res; state.overrides = {}; }
     else if (!state.auto) state.auto = null;
     state.params = params; state.result = res;
+    actualizarBasesPrograma();
     if (withOverrides) {
       state.history.push({fecha: new Date().toISOString(), correcciones: {...state.overrides}, neta_total_m2: res.totales?.neta_asfalto_m2 ?? null});
     }
@@ -314,6 +315,7 @@ async function medir() {
   setStatus('Midiendo la superficie en la ortofoto…', 'load');
   try {
     state.medicion = await (await api('/api/medir', {nombres, ortofoto_id})).json();
+    actualizarBasesPrograma();
     renderMedicion();
     const correctas = state.medicion.vialidades.filter((v) => !v.error).length;
     setStatus(`Vialidades medidas: ${correctas} de ${state.medicion.vialidades.length}.`, correctas ? 'ok' : 'err');
@@ -366,7 +368,6 @@ function cambiarModo() {
   $('opcionesMedicion').hidden = !imagen;
   $('opcionesEstimacion').hidden = imagen;
   $('ortofotoCard').hidden = !imagen;
-  $('proyecto').hidden = imagen;
   $('ortofoto').disabled = !imagen;
   $('go').textContent = imagen ? 'Medir superficie' : 'Calcular superficie';
   $('capasMedicion').hidden = true;
@@ -382,13 +383,85 @@ function cambiarModo() {
   } else render();
 }
 
+// ---------- Programa de bacheo ----------
+const formularioPrograma = $('programaForm');
+const basePrograma = $('basePrograma');
+const camposPrograma = [...formularioPrograma.querySelectorAll('input')];
+const etiquetasBase = {medicion: 'Medición IA', estimacion: 'Estimación cartográfica'};
+let basesPrograma = {};
+
+function actualizarBasesPrograma(preferida) {
+  const superficies = (resultado, campo) => (resultado?.vialidades || [])
+    .filter((v) => !v.error && v.encontrada !== false && Number.isFinite(v[campo]))
+    .map((v) => ({nombre: v.nombre_osm || v.nombre_consultado, neta_asfalto_m2: v[campo]}));
+  basesPrograma = {
+    medicion: superficies(state.medicion, 'asfalto_m2'),
+    estimacion: superficies(state.result, 'neta_asfalto_m2'),
+  };
+  const disponibles = Object.keys(basesPrograma).filter((base) => basesPrograma[base].length);
+  basePrograma.replaceChildren(...disponibles.map((base) => new Option(etiquetasBase[base], base)));
+  basePrograma.value = disponibles.includes(preferida) ? preferida : (disponibles[0] || '');
+  $('programaCard').hidden = !disponibles.length;
+  limpiarPrograma();
+}
+
+function limpiarPrograma() {
+  $('tablaPrograma').replaceChildren();
+  $('estadoPrograma').textContent = '';
+}
+
+function datosPrograma() {
+  return Object.fromEntries(camposPrograma.filter((campo) => campo.value !== '')
+    .map((campo) => [campo.name, campo.valueAsNumber]));
+}
+
+function solicitudPrograma() {
+  const base = basePrograma.value;
+  return {vialidades: basesPrograma[base], parametros: datosPrograma(), base: etiquetasBase[base]};
+}
+
+formularioPrograma.addEventListener('input', limpiarPrograma);
+basePrograma.addEventListener('change', limpiarPrograma);
+formularioPrograma.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const solicitud = solicitudPrograma();
+  const boton = $('calcularPrograma');
+  boton.disabled = true;
+  $('estadoPrograma').textContent = 'Calculando programa…';
+  try {
+    const res = await (await api('/api/presupuesto', solicitud)).json();
+    if (JSON.stringify(solicitud) !== JSON.stringify(solicitudPrograma())) return;
+    const columnas = [
+      ['superficie_carpeta_m2', 'Carpeta (m²)'], ['bacheo_m2', 'A bachear (m²)'],
+      ['mezcla_m3', 'Mezcla (m³)'], ['toneladas', 'Mezcla (t)'],
+      ['costo_por_tonelada', 'Costo por tonelaje'], ['costo_por_m2', 'Costo por superficie'], ['dias', 'Días'],
+    ];
+    const filas = (v) => `<tr><th scope="row">${esc(v.nombre)}</th>${columnas.map(([clave]) =>
+      `<td>${fmt(v[clave], clave === 'dias' ? 0 : 2)}</td>`).join('')}</tr>`;
+    $('tablaPrograma').innerHTML = `<div class="tablewrap"><table class="programa-tabla">
+      <thead><tr><th scope="col">Vialidad</th>${columnas.map(([, nombre]) =>
+        `<th scope="col">${nombre}</th>`).join('')}</tr></thead>
+      <tbody>${res.vialidades.map(filas).join('')}</tbody>
+      <tfoot>${filas({nombre: 'Total', ...res.totales})}</tfoot></table></div>`;
+    $('estadoPrograma').textContent = `Base: ${res.base}. Los costos son alternativas de cálculo.`;
+  } catch (err) {
+    if (JSON.stringify(solicitud) === JSON.stringify(solicitudPrograma())) $('estadoPrograma').textContent = err.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
 // ---------- Exportación ----------
 async function exportFmt(f) {
   const resultado = state.modo === 'medicion' ? state.medicion && exportarMedicion() : state.result;
   if (!resultado) return;
   setStatus(`Generando ${f.toUpperCase()}…`, 'load');
   try {
-    const r = await api(`/api/export/${f}`, {resultado});
+    const payload = {resultado};
+    if (f === 'xlsx' && basePrograma.value && formularioPrograma.checkValidity()) {
+      payload.presupuesto = solicitudPrograma();
+    }
+    const r = await api(`/api/export/${f}`, payload);
     const blob = await r.blob();
     download(blob, `platinus.${f}`);
     setStatus(`${f.toUpperCase()} descargado.`, 'ok');
@@ -400,19 +473,30 @@ function download(blob, name) {
 }
 
 // ---------- Proyecto ----------
-const projectObj = () => ({version: 1, guardado: new Date().toISOString(), params: state.params, result: state.result, auto: state.auto, overrides: state.overrides, history: state.history});
+const projectObj = () => ({
+  version: 1, guardado: new Date().toISOString(),
+  params: state.params, result: state.result, auto: state.auto,
+  overrides: state.overrides, history: state.history, medicion: state.medicion,
+  presupuesto: {base: basePrograma.value, parametros: datosPrograma()},
+});
 function applyProject(p) {
-  if (!p || typeof p !== 'object' || !p.result || !Array.isArray(p.result.vialidades)) throw new Error('Archivo de proyecto no válido.');
-  state.params = p.params || null; state.result = p.result; state.auto = p.auto || null;
+  if (!Array.isArray(p?.result?.vialidades) && !Array.isArray(p?.medicion?.vialidades)) {
+    throw new Error('Archivo de proyecto no válido.');
+  }
+  state.params = p.params || null; state.result = p.result || null; state.auto = p.auto || null;
+  state.medicion = p.medicion || null;
   state.overrides = p.overrides || {}; state.history = Array.isArray(p.history) ? p.history : [];
   if (state.params) {
     $('q').value = ''; $('lote').value = (state.params.nombres || []).join('\n');
     $('seg').value = String(state.params.seg_m || 100); $('carril').value = state.params.ancho_carril_m || '';
   }
-  render();
+  for (const campo of camposPrograma) campo.value = p.presupuesto?.parametros?.[campo.name] ?? '';
+  actualizarBasesPrograma(p.presupuesto?.base);
+  $('modo').value = state.medicion && (!state.result || p.presupuesto?.base === 'medicion') ? 'medicion' : 'estimacion';
+  cambiarModo();
 }
 $('save').onclick = () => {
-  if (!state.result) return setStatus('No hay resultados que guardar.', 'err');
+  if (!state.result && !state.medicion) return setStatus('No hay resultados que guardar.', 'err');
   try { localStorage.setItem(KEY, JSON.stringify(projectObj())); setStatus('Proyecto guardado en este navegador.', 'ok'); }
   catch (e) { setStatus('No se pudo guardar en el navegador (almacenamiento no disponible o lleno). Use «Exportar JSON».', 'err'); }
 };
@@ -424,7 +508,7 @@ $('load').onclick = () => {
   } catch (e) { setStatus(e.message || 'No se pudo cargar el proyecto.', 'err'); }
 };
 $('expJson').onclick = () => {
-  if (!state.result) return setStatus('No hay resultados que exportar.', 'err');
+  if (!state.result && !state.medicion) return setStatus('No hay resultados que exportar.', 'err');
   download(new Blob([JSON.stringify(projectObj(), null, 1)], {type: 'application/json'}), 'proyecto-platinus.json');
 };
 $('impJson').onclick = () => $('file').click();

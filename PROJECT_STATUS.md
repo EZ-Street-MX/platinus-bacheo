@@ -10,6 +10,7 @@
 - [x] Motor de cálculo con datos OSM reales (Solidaridad: ver HANDOFF)
 - [x] API + interfaz web inicial
 - [ ] Validación con mediciones reales
+- [ ] Revisar PR de interfaz de presupuesto (#21), ver resultados y captura en `HANDOFF.md`.
 - [ ] Integración de módulos de Codex (#2, #3)
 - [ ] Revisión del índice cartográfico local (#7); pruebas de SQLite, PBF sintético e integración con el motor ejecutadas.
 - [ ] Revisión de API, mapa y Excel de medición por imagen (#10)

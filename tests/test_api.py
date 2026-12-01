@@ -193,3 +193,84 @@ def test_excel_medicion(client):
     assert valores["Fuente"].data_type == "s"
     r = client.post("/api/export/xlsx", json={"resultado": medicion})
     assert load_workbook(BytesIO(r.content)).sheetnames == ["Medición IA"]
+
+
+@pytest.fixture
+def solicitud_presupuesto():
+    return {
+        "vialidades": [
+            {"nombre": "Bulevar Prueba", "neta_asfalto_m2": 1000},
+            {"nombre": "Calle Prueba", "neta_asfalto_m2": 500},
+        ],
+        "parametros": {
+            "porcentaje_danado": 20, "espesor_cm": 5, "densidad_t_m3": 2,
+            "precio_por_tonelada": 100, "precio_por_m2": 8,
+            "rendimiento_m2_dia_cuadrilla": 100, "cuadrillas": 2,
+        },
+        "base": "Estimación cartográfica",
+    }
+
+
+def test_presupuesto_calcula_detalle_y_totales(client, solicitud_presupuesto):
+    r = client.post("/api/presupuesto", json=solicitud_presupuesto)
+    assert r.status_code == 200, r.text
+    programa = r.json()
+    assert programa["base"] == "Estimación cartográfica"
+    assert programa["vialidades"][0]["superficie_carpeta_m2"] == 1000
+    assert programa["totales"] == {
+        "superficie_carpeta_m2": 1500, "bacheo_m2": 300, "mezcla_m3": 15,
+        "toneladas": 30, "costo_por_tonelada": 3000, "costo_por_m2": 2400, "dias": 2,
+    }
+
+
+@pytest.mark.parametrize(
+    "campo,valor",
+    [("porcentaje_danado", 101), ("espesor_cm", 0), ("densidad_t_m3", None), ("cuadrillas", True)],
+)
+def test_presupuesto_invalido(client, solicitud_presupuesto, campo, valor):
+    solicitud_presupuesto["parametros"][campo] = valor
+    r = client.post("/api/presupuesto", json=solicitud_presupuesto)
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"][-1] == campo
+
+
+@pytest.fixture
+def estimacion_sintetica():
+    from platinus.pipeline import analyze
+    from tests.sintetico import fetch_falso
+
+    return analyze(["Bulevar Prueba"], fetch=fetch_falso)
+
+
+def test_exporta_excel_con_programa(client, solicitud_presupuesto, estimacion_sintetica):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    r = client.post(
+        "/api/export/xlsx",
+        json={"resultado": estimacion_sintetica, "presupuesto": solicitud_presupuesto},
+    )
+    assert r.status_code == 200, r.text
+    wb = load_workbook(BytesIO(r.content), read_only=True)
+    try:
+        assert {"Resumen", "Programa de bacheo"} <= set(wb.sheetnames)
+        hoja = wb["Programa de bacheo"]
+        assert hoja["B1"].value == "Estimación cartográfica"
+        assert hoja["B2"].value == 20
+        assert list(hoja.values)[-1] == ("Total", 1500, 300, 15, 30, 3000, 2400, 2)
+    finally:
+        wb.close()
+
+
+def test_descarga_kml_valido(client, estimacion_sintetica):
+    from xml.etree import ElementTree
+
+    r = client.post("/api/export/kml", json={"resultado": estimacion_sintetica})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/vnd.google-earth.kml+xml"
+    assert 'filename="platinus.kml"' in r.headers["content-disposition"]
+    kml = "http://www.opengis.net/kml/2.2"
+    raiz = ElementTree.fromstring(r.content)
+    assert raiz.tag == f"{{{kml}}}kml"
+    assert raiz.find(f".//{{{kml}}}Polygon") is not None

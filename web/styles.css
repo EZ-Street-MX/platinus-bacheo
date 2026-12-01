@@ -69,3 +69,13 @@ ul{padding-left:18px;margin:6px 0}
 .muestra-desconocido { background: repeating-linear-gradient(135deg, var(--color-capa) 0 2px, #fff 2px 4px); }
 .medicion-desconocido { fill: url(#rayado-desconocido); fill-opacity: 1; }
 #statusOrtofoto { margin-top: .5rem; }
+
+.programa-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: .75rem 0; }
+.programa-campos label { min-width: 0; }
+.programa-campos input { width: 100%; }
+.programa-tabla { font-variant-numeric: tabular-nums; }
+.programa-tabla thead th:nth-child(3), .programa-tabla td:nth-child(3) { background: #e1edf9; color: #123f69; }
+.programa-tabla tfoot { font-weight: 700; }
+.programa-tabla thead th { white-space: normal; vertical-align: bottom; }
+.programa-tabla tbody th, .programa-tabla tfoot th { position: static; }
+#programaCard .hint { color: var(--mut); font-size: 12px; }
