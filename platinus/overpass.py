@@ -34,7 +34,14 @@ def _escribir_cache(ruta: Path, data: dict) -> None:
     tmp = ruta.with_suffix(f".{uuid4().hex}.tmp")  # único: evita carreras entre hilos/procesos
     try:
         tmp.write_text(json.dumps(data), encoding="utf-8")
-        tmp.replace(ruta)
+        for intento in range(8):  # Windows: replace falla si otro hilo acaba de reemplazar el destino
+            try:
+                tmp.replace(ruta)
+                break
+            except PermissionError:
+                if intento == 7:
+                    raise
+                time.sleep(0.01 * (intento + 1))
     finally:
         tmp.unlink(missing_ok=True)
 
