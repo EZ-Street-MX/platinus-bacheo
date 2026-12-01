@@ -484,19 +484,32 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
         diagnosticos: list[dict] = []
 
         def con_probs():
+            respaldo = None
+            hay_datos = False
             for tesela in raster.teselas(recorte):
                 arr = tesela.array
+                if not arr.any():  # el recorte codifica fuera de imagen/zona como RGB 0
+                    if respaldo is None:
+                        respaldo = tesela
+                    continue
+                hay_datos = True
                 prior = _rasterizar(prior_geom, tesela.transform, arr.shape[:2])
                 probs, diag = _predecir(segmentador, arr, prior)
                 diagnosticos.append(diag)
                 yield tesela, probs
+            if not hay_datos and respaldo is not None:
+                # Mantener el contrato del mosaico para recortes completamente vacíos.
+                probs, _ = _predecir(segmentador, respaldo.array, None)
+                yield respaldo, np.zeros_like(probs)
 
         mosaico = raster.mosaico(con_probs(), recorte, tmp / "probs.tif")
         with rasterio.open(mosaico) as src:
-            probs = src.read()
             transform = src.transform
-        cubierto = probs.sum(0) > 0
-        clases = np.where(cubierto, probs.argmax(0), DESCONOCIDO).astype(np.uint8)
+            clases = np.empty((src.height, src.width), dtype=np.uint8)
+            for _, ventana in src.block_windows(1):
+                probs = src.read(window=ventana)
+                filas, columnas = ventana.toslices()
+                clases[filas, columnas] = np.where(probs.sum(0) > 0, probs.argmax(0), DESCONOCIDO)
         with rasterio.open(recorte) as src:
             datos = src.dataset_mask() > 0
             gsd = float(abs(src.transform.a))
