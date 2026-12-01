@@ -181,3 +181,18 @@ def test_inegi_historica_sin_calzada_visible_en_media_imagen(entorno):
     assert any("posible obra posterior" in a for a in v["advertencias"])
     calib = json.loads((entorno / "calib.json").read_text())
     assert calib["tramos"]["bulevar prueba"]["estimado_m2"] == pytest.approx(7000, rel=0.06)
+
+
+def test_historica_distingue_vacio_de_imagen_sin_calzada(entorno):
+    from shapely.geometry import box
+
+    from platinus import corridor, geo
+
+    corr = corridor.identificar("Bulevar Prueba", fetch=fetch_falso)
+    zona_actual = box(X0, Y0 - 14, X0 + 1000, Y0 + 14)
+    # Izquierda: imagen clasificada sin pavimento. Derecha: no hay dato.
+    tierra = box(X0 - 1, Y0 - 15, X0 + 500, Y0 + 15)
+    r = {"geometrias_clases": {"otro": geo.a_geojson(tierra)}}
+    dudosa = unificada._tramos_sin_evidencia(corr, zona_actual, r)
+    assert dudosa.intersection(box(X0, Y0 - 15, X0 + 500, Y0 + 15)).area > 5000
+    assert dudosa.intersection(box(X0 + 501, Y0 - 15, X0 + 1000, Y0 + 15)).is_empty
