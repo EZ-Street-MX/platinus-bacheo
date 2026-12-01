@@ -6,6 +6,8 @@
 - Integrados PRs de Codex: #18 índice local (#7), #19 medición por ortofoto en API/mapa/Excel (#10), #17 presupuesto (#2), #16 KML (#3).
 - Etapa 3 completa en código: `indice.py` → `corridor.py` → `raster.py` → `segmentacion.py` (clásico 0.1) → `vectorizar.py` → `medicion.py` → API `/api/ortofotos`, `/api/medir` → capas por clase en web → hoja Excel "Medición IA".
 - 85 pruebas pasan (`pytest -q`), ruff limpio.
+- Índice local construido con extracto OSM Sonora (18,277 vías, 5 s): lote de 9 bulevares en 3.8 s (antes >28 min con Overpass).
+- Dockerfile multi-etapa probado (índice dentro de la imagen); guía `docs/PUBLICACION.md`. Presupuesto UI asignado a Codex (#21).
 
 ## Archivos clave
 `platinus/{indice,raster,segmentacion,vectorizar,medicion,budget,kml}.py`, `platinus/api.py`, `web/`, `scripts/build_index.py`,
@@ -18,7 +20,7 @@
 ## Qué falta
 - **Ortofoto real con licencia** (bloqueo principal, #4). Sin ella no hay medición real ni margen de error.
 - Validación (`docs/VALIDACION.md`, protocolo #12); modelo entrenado (E3-G, depende #11 + ortofoto).
-- UI del presupuesto (E4) y botón KML; publicación (Docker → hosting).
+- UI del presupuesto (#21, Codex); publicar en Hugging Face Spaces (requiere cuenta del usuario).
 
 ## Errores / limitaciones
 - Segmentador clásico: confunde asfalto envejecido/concreto; no detecta banqueta/camellón sin vegetación; solo probado en sintético.

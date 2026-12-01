@@ -16,7 +16,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [x] E2-2 Frontend Leaflet: buscador, lote ≤50, mapa satelital/cartográfico, polígono azul, inicio/fin, tabla de segmentos
 - [~] (claude) E2-3 Correcciones manuales de ancho (hecho) / límites y agregar-eliminar superficies (pendiente) + comparación automático vs corregido
 - [~] E2-4 Exportación Excel/CSV/GeoJSON/KML en módulo (hecho); botón KML en UI por verificar
-- [ ] E2-5 Publicación (Docker, hosting gratuito)
+- [~] (claude) E2-5 Publicación: Dockerfile multi-etapa con índice local, probado localmente; falta cuenta del usuario (Hugging Face Spaces, ver `docs/PUBLICACION.md`)
 
 ## Etapa 3 — Medición por visión computacional (PRIORIDAD) — contratos: `docs/CONTRATOS_IA.md`
 - [x] E3-A Base cartográfica local — #7 (codex)
@@ -31,6 +31,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 
 ## Etapa 4 — Bacheo y proyectos
 - [x] E4-1 Calculadora de bacheo y presupuesto — #2 (codex, módulo integrado; falta UI)
+- [~] (codex #21) E4-UI Pantalla de presupuesto y programa de bacheo
 - [ ] E4-2 Guardado de proyectos e historial
 - [ ] E4-3 Reportes
 
