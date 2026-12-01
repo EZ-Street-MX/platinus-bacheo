@@ -17,6 +17,7 @@ En cada punto medir el **ancho de asfalto de la calzada sentido sur→norte (A�
 | 13.0 | 29.149592, -110.996524 | 5 | 15.5 |  |  |
 | 15.1 | 29.170393, -110.998551 | 5 | 15.5 |  |  |
 
+Herramienta: `python3 -m platinus.validacion anchos docs/VALIDACION.md` y `python3 -m platinus.validacion areas medido.geojson referencia.geojson` (IoU, error de área, intervalo bootstrap con n ≥ 5).
 Uso: con ≥ 8 mediciones se calibra el ancho de carril efectivo (`config.py`) y se calcula el error del modelo por punto.
 Opcional de alto valor: área medida a mano de 1–2 tramos completos de ~500 m (polígono en Google Earth) para comparar m².
 
