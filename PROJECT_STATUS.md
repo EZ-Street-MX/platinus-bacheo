@@ -5,4 +5,4 @@ Resultados y evidencias: `docs/VALIDACION.md`, `docs/evaluacion/`, `docs/researc
 
 - #118. La medición unificada marca tramos sin evidencia en ortofoto histórica como inciertos. Validación sintética en docs/VALIDACION.md.
 
-- #119. Script reanudable y prueba local listos; pendiente CSV con diez mediciones usando ortofoto real.
+- #119. Script reanudable y prueba local listos; Solidaridad completada; CSV parcial. Pendientes las otras nueve vialidades.

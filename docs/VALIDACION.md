@@ -110,6 +110,11 @@ La razón m²/m divide la suma medida, inferida y estimada por la longitud
 del corredor. Una alerta marca cobertura <90 % o razón fuera de [6, 60].
 Son criterios de revisión, no errores medidos contra una referencia.
 
-Verificación local del lote: prueba de reanudación, selección y alertas
-con fuente simulada en `tests/test_lote_inegi.py`. La validación de diez filas
-con ortofotos descargadas queda pendiente hasta completar la corrida real.
+Verificación local: pruebas de ráster, medición unificada, reanudación y
+alertas. La primera corrida se detuvo por falta de memoria al procesar un
+recorte de unos 86 millones de píxeles en Solidaridad. El reintento conservó
+las cuatro ortofotos en caché y produjo la primera fila de
+[`inegi_bulevares.csv`](evaluacion/inegi_bulevares.csv). El área medida es la
+clasificada sobre la ortofoto histórica. La cobertura de imagen y el cociente
+m²/m son métricas descriptivas. Quedan pendientes las demás vialidades y la
+comparación con una referencia independiente.

@@ -32,7 +32,7 @@ def guardar_csv(ruta, filas):
     ) as archivo:
         temporal = Path(archivo.name)
         try:
-            escritor = csv.DictWriter(archivo, fieldnames=CAMPOS)
+            escritor = csv.DictWriter(archivo, fieldnames=CAMPOS, lineterminator="\n")
             escritor.writeheader()
             escritor.writerows(filas)
             archivo.close()
