@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from . import anotaciones, config, correcciones, lotes, proyectos
+from . import anotaciones, auth, config, correcciones, lotes, proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -126,6 +126,7 @@ class ExportRequest(AnalyzeRequest):
 
 
 app = FastAPI(title="PLATINUS", version="0.1.0")
+app.middleware("http")(auth.middleware)
 
 
 def _run(req: AnalyzeRequest) -> dict:
@@ -214,7 +215,7 @@ def api_export(fmt: str, req: ExportRequest) -> Response:
     )
 
 
-ORTOFOTOS_DIR = WEB_DIR.parent / "data" / "ortofotos"
+ORTOFOTOS_DIR = config.DATA_DIR / "ortofotos"
 MAX_ORTOFOTO_BYTES = 512 * 1024 * 1024
 TIFF_SIGNATURES = {b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"}
 
@@ -321,7 +322,7 @@ def api_medir(req: MedirRequest) -> dict:
         raise HTTPException(502, "No se pudo completar la medición por imagen") from e
 
 
-PROYECTOS_DB = WEB_DIR.parent / "data" / "proyectos.sqlite"
+PROYECTOS_DB = config.DATA_DIR / "proyectos.sqlite"
 _TextoProyecto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 _VersionProyecto = Annotated[int, Field(ge=1)]
 
@@ -436,7 +437,7 @@ def api_reporte_proyecto(proyecto_id: UUID) -> Response:
     )
 
 
-ANOTACIONES_DB = WEB_DIR.parent / "data" / "anotaciones.sqlite"
+ANOTACIONES_DB = config.DATA_DIR / "anotaciones.sqlite"
 
 
 class DatosAnotacion(BaseModel):

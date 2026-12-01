@@ -49,7 +49,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (codex, 2026-12-01; #42, P1; PR listo) Edición manual de superficies, límites y tramo manual (caso Kino)
 - [~] (codex #43, P1) Ortofotos multi-tesela (VRT/ZIP)
 - [~] (codex #44, P2) Pruebas e2e Playwright en CI
-- [~] (codex #45, P2) Despliegue privado con contraseña y persistencia
+- [x] Despliegue con contraseña y persistencia — #45 (claude)
 - [~] (codex #46, P3) Caché de mediciones y auditoría móvil/accesibilidad
 
 ## Mantenimiento
