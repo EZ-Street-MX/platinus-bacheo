@@ -51,3 +51,18 @@ tramo oriente (posible subestimación local). **Error aún no cuantificado**: fa
   referencia para demostrar error < 5 %**. Se requiere referencia humana cuidadosa (zoom alto) o medición de campo.
 - Defecto del algoritmo detectado: **sombras de árboles** sobre la calzada se clasifican como no-asfalto → huecos
   (subestimación). Corrección en curso (rellenar sombras acotadas por asfalto a ambos lados del transecto).
+
+### Medición contextual v5.1 (docs/CONTEXTO_IA.md) — 2026-12-01
+**Banco sintético** (`scripts/evaluar_contexto.py`, 12 escenas, semilla 67; `docs/evaluacion/contexto.md`):
+| Modelo | Verdad m² | Total m² | TP inferido | FP inferido | FN m² | IoU | Error % |
+|---|---|---|---|---|---|---|---|
+| clásico (sin contexto) | 11,491 | 11,088 | 0 | 0 | 572 | 0.936 | −3.5 |
+| contextual v5.1 | 11,491 | 11,526 | 417 | 0 | 88 | 0.982 | +0.3 |
+Puente −20.3 %→−0.03 %, follaje −23.2 %→−0.04 %, vehículos −10.5 %→−0.03 %; FP 0 en todas (camellón incluido); débil:
+ensanche con estacionamiento (IoU 0.82). Cifras sintéticas: no acreditan precisión en campo.
+
+**Imagen real OAM (Periférico Sur):** v3 12,300 m² → v5.1 total 13,379 m² (directo 13,370, inferido 9), incierto 1,510 m²,
+excluido 8,029 m²; bordes: 34 estaciones fiables, 25 interpoladas, 21 inciertas. Recorte r05 vs referencia aproximada por IA:
+1,825 vs 1,771 m², IoU 0.727 (v3 0.644). Superposición: `docs/evidencias/oam-periferico-v51.jpg`. Las sombras de árboles ya
+quedan como asfalto (el segmentador las clasifica como asfalto oscuro); los huecos no explicados quedan en **incierto (gris)**,
+no se suman. **Error real aún no cuantificado** (falta referencia humana/campo).

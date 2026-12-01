@@ -124,14 +124,17 @@ def main():
     parser.add_argument("--salida", type=Path, default=Path("docs/evaluacion/contexto.md"))
     parser.add_argument("--contextual", help="fábrica explícita módulo:función, si está disponible")
     args = parser.parse_args()
-    variantes = {"clasico": SegmentadorClasico}
+    def base():  # línea base: segmentador clásico sin reconstrucción contextual
+        seg = SegmentadorClasico()
+        seg.contexto = False
+        return seg
+
+    variantes = {"clasico": base}
     if args.contextual:
         modulo, fabrica = args.contextual.split(":", 1)
         variantes["contextual"] = getattr(importlib.import_module(modulo), fabrica)
-    elif camino_contextual := importlib.util.find_spec("platinus.contexto"):
-        contexto = importlib.import_module(camino_contextual.name)
-        if getattr(contexto, "crear_segmentador", None):
-            variantes["contextual"] = contexto.crear_segmentador
+    elif importlib.util.find_spec("platinus.contexto"):
+        variantes["contextual"] = SegmentadorClasico  # el contexto está activo por defecto en medicion
     with TemporaryDirectory() as temporal:
         banco = [
             escenas.generar(n, Path(temporal), semilla=args.semilla, gsd=args.gsd) for n in escenas.CASOS
