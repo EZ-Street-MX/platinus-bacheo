@@ -140,6 +140,7 @@ def generar(proyecto: dict) -> bytes:
                 ("fuente_imagen", "Fuente de imagen"),
                 ("licencia_imagen", "Licencia"),
                 ("fecha_imagen", "Fecha de imagen"),
+                ("fecha_imagen_hasta", "Última fecha de imagen"),
                 ("gsd_m", "GSD (m/píxel)"),
                 ("modelo", "Modelo"),
                 ("version", "Versión"),

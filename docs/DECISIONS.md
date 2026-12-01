@@ -47,3 +47,11 @@ Los trabajos son temporales y la cancelación descarta las tareas pendientes y l
 Se añade un codificador ResNet-18 con pesos ImageNet locales, congelado durante el ajuste del decodificador.
 La evaluación reserva ciudades completas. El clásico sigue como predeterminado hasta validar la medición
 con etiquetas locales y superficies diferenciadas.
+
+## Conjuntos de ortofotos (#43)
+
+El servidor arma un VRT UTM con la resolución más gruesa del conjunto y conserva las teselas originales.
+Puede recibir un ZIP (máximo descomprimido configurable con `PLATINUS_MAX_MOSAICO_BYTES`) o archivos
+múltiples. Un `metadatos.json` opcional en la raíz del ZIP acepta
+`{"cuadrante/a.tif":{"fecha":"2026-12-01","fuente":"Vuelo norte"}}`; si falta una entrada, usa los datos
+del formulario. Los huecos no aportan cobertura y la fecha mínima–máxima se exporta en Excel/PDF.

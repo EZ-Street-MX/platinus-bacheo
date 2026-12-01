@@ -3,6 +3,7 @@
 **Agente:** Claude Code · **Fecha:** 2026-12-01 · **Rama:** `claude/platinus-repo-optimization-j69fsp` → `main`
 
 ## Estado
+- #43 listo para revisión: conjunto GeoTIFF por ZIP o carpeta, mosaico virtual UTM, fuentes y fechas por tesela.
 - App completa en código: búsqueda por nombre (índice OSM local), estimación cartográfica, medición por ortofoto
   (clásico o ONNX), mapa con capas, correcciones, lotes paralelos ≤50, proyectos con historial, presupuesto de bacheo,
   exportación Excel/CSV/GeoJSON/KML/PDF, herramienta de anotación y de validación. 116 pruebas.

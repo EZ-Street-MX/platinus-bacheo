@@ -169,6 +169,7 @@ def medir(
         "fuente_imagen": orto.fuente,
         "licencia_imagen": orto.licencia,
         "fecha_imagen": orto.fecha,
+        "fecha_imagen_hasta": getattr(orto, "fecha_hasta", None),
         "gsd_m": orto.gsd_m,
         "modelo": segmentador.nombre,
         "version": segmentador.version,

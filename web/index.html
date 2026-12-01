@@ -52,8 +52,10 @@
       <h2>Cargar ortofoto</h2>
       <a href="/anotar.html">Anotar polígonos de referencia</a>
       <form id="subirOrtofoto">
-        <label for="archivoOrtofoto">Archivo GeoTIFF (hasta 512 MiB)</label>
-        <input id="archivoOrtofoto" name="archivo" type="file" accept=".tif,.tiff,image/tiff" required>
+        <label for="archivoOrtofoto">GeoTIFF, varios archivos o un ZIP</label>
+        <input id="archivoOrtofoto" name="archivo" type="file" accept=".tif,.tiff,.zip,image/tiff" multiple>
+        <label for="carpetaOrtofoto">O selecciona una carpeta de GeoTIFF</label>
+        <input id="carpetaOrtofoto" type="file" webkitdirectory multiple>
         <label for="fuenteOrtofoto">Fuente</label>
         <input id="fuenteOrtofoto" name="fuente" type="text" maxlength="500" required>
         <label for="licenciaOrtofoto">Licencia de procesamiento</label>

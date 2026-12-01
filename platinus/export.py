@@ -77,7 +77,8 @@ COLUMNAS_MEDICION = [
     ("vegetacion", "Vegetación (m²)"), ("otro", "Otro (m²)"),
     ("cobertura_imagen_pct", "Cobertura de imagen (%)"), ("fuente_imagen", "Fuente"),
     ("licencia_imagen", "Licencia"), ("fecha_imagen", "Fecha"), ("gsd_m", "GSD (m)"),
-    ("modelo", "Modelo"), ("version", "Versión"), ("error", "Error"),
+    ("fecha_imagen_hasta", "Última fecha"), ("modelo", "Modelo"),
+    ("version", "Versión"), ("error", "Error"),
 ]  # fmt: skip
 
 

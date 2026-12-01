@@ -5,13 +5,16 @@ from __future__ import annotations
 import importlib
 import inspect
 import json
+import os
 import re
+import shutil
 import tempfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
+from zipfile import BadZipFile, ZipFile
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -277,6 +280,128 @@ def api_subir_ortofoto(
             registro.replace(datos)
         except OSError:
             ruta.unlink(missing_ok=True)
+            raise
+    return meta
+
+
+MAX_MOSAICO_BYTES = int(os.getenv("PLATINUS_MAX_MOSAICO_BYTES", str(1024**3)))
+MAX_TESELAS_MOSAICO = 256
+
+
+def _copiar_tesela(origen, ruta: Path, disponible: int) -> int:
+    firma = origen.read(4)
+    if firma not in TIFF_SIGNATURES:
+        raise ValueError("Una tesela no es GeoTIFF")
+    if disponible < len(firma):
+        raise HTTPException(413, "El conjunto excede el máximo configurado")
+    with ruta.open("wb") as destino:
+        destino.write(firma)
+        tam = len(firma)
+        while bloque := origen.read(min(1024**2, disponible - tam + 1)):
+            tam += len(bloque)
+            if tam > disponible:
+                raise HTTPException(413, "El conjunto excede el máximo configurado")
+            destino.write(bloque)
+    return tam
+
+
+def _archivos_mosaico(archivos: list[UploadFile], carpeta: Path):
+    mapa = {}
+    total = 0
+    rutas = []
+    nombres = []
+    if len(archivos) == 1 and (archivos[0].filename or "").lower().endswith(".zip"):
+        archivo = archivos[0]
+        if archivo.size is not None and archivo.size > MAX_MOSAICO_BYTES:
+            raise HTTPException(413, "El ZIP excede el máximo configurado")
+        with ZipFile(archivo.file) as zip:
+            entradas = [f for f in zip.infolist() if f.filename.lower().endswith((".tif", ".tiff"))]
+            if not 1 <= len(entradas) <= MAX_TESELAS_MOSAICO:
+                raise ValueError(f"El ZIP debe contener entre 1 y {MAX_TESELAS_MOSAICO} GeoTIFF")
+            if sum(e.file_size for e in entradas) > MAX_MOSAICO_BYTES:
+                raise HTTPException(413, "El conjunto excede el máximo configurado al descomprimir")
+            if "metadatos.json" in zip.namelist():
+                ref = zip.getinfo("metadatos.json")
+                if ref.file_size > 128 * 1024:
+                    raise ValueError("metadatos.json excede 128 KiB")
+                mapa = json.loads(zip.read(ref))
+                if not isinstance(mapa, dict):
+                    raise ValueError("metadatos.json debe mapear nombre de archivo a fuente y fecha")
+            for i, entrada in enumerate(entradas):
+                ruta = carpeta / f"tesela-{i:04}.tif"
+                with zip.open(entrada) as origen:
+                    total += _copiar_tesela(origen, ruta, MAX_MOSAICO_BYTES - total)
+                rutas.append(ruta)
+                nombres.append(entrada.filename)
+    else:
+        if not 1 <= len(archivos) <= MAX_TESELAS_MOSAICO:
+            raise ValueError(f"Se requieren de 1 a {MAX_TESELAS_MOSAICO} GeoTIFF")
+        for i, archivo in enumerate(archivos):
+            ruta = carpeta / f"tesela-{i:04}.tif"
+            total += _copiar_tesela(archivo.file, ruta, MAX_MOSAICO_BYTES - total)
+            rutas.append(ruta)
+            nombres.append(archivo.filename or ruta.name)
+    return rutas, nombres, mapa
+
+
+@app.post("/api/ortofotos/conjunto", status_code=201)
+def api_subir_mosaico(
+    archivos: Annotated[list[UploadFile], File()],
+    fuente: Annotated[str, Form(max_length=500)],
+    licencia: Annotated[str, Form(max_length=500)],
+    fecha: Annotated[date | None, Form()] = None,
+) -> dict:
+    from rasterio.errors import RasterioError
+
+    from .raster import construir_vrt
+
+    fuente, licencia = fuente.strip(), licencia.strip()
+    if not fuente or not licencia:
+        raise HTTPException(422, "Se requieren fuente y licencia del conjunto")
+    identificador = str(uuid4())
+    ORTOFOTOS_DIR.mkdir(parents=True, exist_ok=True)
+    nombre_dir = identificador + "-teselas"
+    destino = ORTOFOTOS_DIR / nombre_dir
+    ruta = ORTOFOTOS_DIR / f"{identificador}.tif"
+    with tempfile.TemporaryDirectory(dir=ORTOFOTOS_DIR) as temp:
+        raiz = Path(temp)
+        carpeta = raiz / nombre_dir
+        carpeta.mkdir()
+        try:
+            rutas, nombres, mapa = _archivos_mosaico(archivos, carpeta)
+            metadatos = []
+            for nombre in nombres:
+                dato = mapa.get(nombre, {})
+                if not isinstance(dato, dict):
+                    raise ValueError("Metadatos de tesela inválidos")
+                fecha_tesela = dato.get("fecha", fecha.isoformat() if fecha else None)
+                if fecha_tesela is not None:
+                    fecha_tesela = date.fromisoformat(fecha_tesela).isoformat()
+                fuente_tesela = dato.get("fuente", fuente)
+                if not isinstance(fuente_tesela, str) or not 1 <= len(fuente_tesela.strip()) <= 500:
+                    raise ValueError("Fuente de tesela inválida")
+                metadatos.append({"archivo": nombre[:500], "fecha": fecha_tesela, "fuente": fuente_tesela})
+            fechas = [m["fecha"] for m in metadatos if m["fecha"]]
+            vrt = raiz / ruta.name
+            datos = construir_vrt(
+                rutas, vrt, carpeta_relativa=nombre_dir, fecha_hasta=max(fechas, default=None),
+            )
+        except (ValueError, TypeError, OSError, BadZipFile, RuntimeError, RasterioError) as e:
+            raise HTTPException(422, f"Conjunto GeoTIFF inválido: {str(e)[:240]}") from e
+        datos["teselas"] = [a | b for a, b in zip(metadatos, datos["teselas"], strict=True)]
+        meta = {
+            "id": identificador, "fuente": fuente, "licencia": licencia,
+            "fecha": min(fechas, default=None), "fecha_hasta": max(fechas, default=None), **datos,
+        }
+        registro = raiz / ruta.with_suffix(".json").name
+        registro.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        carpeta.replace(destino)
+        try:
+            vrt.replace(ruta)
+            registro.replace(ruta.with_suffix(".json"))
+        except OSError:
+            ruta.unlink(missing_ok=True)
+            shutil.rmtree(destino)
             raise
     return meta
 

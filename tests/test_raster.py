@@ -84,3 +84,40 @@ def test_mosaico_pesos_decrecen_al_borde(tmp_path):
         o = m.read(1)
     assert o[50, 10] == 0 and o[50, 140] == 1
     assert 0 < o[50, 60] < 0.5 < o[50, 90] < 1
+
+
+def test_mosaico_vrt_cuatro_teselas_sin_copiar_pixeles(tmp_path):
+    carpeta = tmp_path / "tes"
+    carpeta.mkdir()
+    fuentes = [
+        _tif(carpeta / f"{i}.tif", w=16, h=16, valor=80 + i,
+             transform=from_origin(X0 + x, Y0 - y, 1, 1))
+        for i, (x, y) in enumerate(((0, 0), (16, 0), (0, 16), (16, 16)))
+    ]
+    destino = tmp_path / "mosaico.vrt"
+    raster.construir_vrt(fuentes, destino, carpeta_relativa=carpeta.name)
+    with rasterio.open(destino) as src:
+        assert src.driver == "VRT"
+        a = src.read(1)
+        assert a.shape == (32, 32)
+        assert np.unique(a, return_counts=True)[1].tolist() == [256] * 4
+        assert src.dataset_mask().sum() == 32 * 32 * 255
+
+
+def test_mosaico_vrt_reproyecta_y_deja_huecos(tmp_path):
+    from platinus import geo
+
+    carpeta = tmp_path / "tes"
+    carpeta.mkdir()
+    local = _tif(carpeta / "utm.tif", w=16, h=16)
+    lon, lat = geo.punto_a_wgs84(X0 + 30, Y0)
+    otro = _tif(carpeta / "wgs.tif", "EPSG:4326", from_origin(lon, lat, .000009, .000009),
+                w=16, h=16, valor=200)
+    destino = tmp_path / "mosaico.vrt"
+    meta = raster.construir_vrt([local, otro], destino, carpeta_relativa=carpeta.name)
+    assert meta["teselas"][1]["crs_original"] == "EPSG:4326"
+    with rasterio.open(destino) as src:
+        a = src.read(1)
+        assert src.crs.to_epsg() == 32612
+        assert set(np.unique(a)) == {0, 120, 200}
+        assert (a == 120).sum() == 256

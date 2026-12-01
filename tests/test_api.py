@@ -274,3 +274,29 @@ def test_descarga_kml_valido(client, estimacion_sintetica):
     raiz = ElementTree.fromstring(r.content)
     assert raiz.tag == f"{{{kml}}}kml"
     assert raiz.find(f".//{{{kml}}}Polygon") is not None
+
+
+def test_subir_zip_con_metadatos_por_tesela(client, ortofoto):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    import rasterio
+
+    buf = BytesIO()
+    with ZipFile(buf, "w") as archivo:
+        archivo.writestr("zona/a.tif", ortofoto)
+        archivo.writestr("zona/b.tif", ortofoto)
+        archivo.writestr("metadatos.json", '{"zona/b.tif":{"fecha":"2026-12-03","fuente":"Zona B"}}')
+    r = client.post(
+        "/api/ortofotos/conjunto", files={"archivos": ("mosaico.zip", buf.getvalue())},
+        data={"fuente": "Vuelo", "licencia": "CC0", "fecha": "2026-12-01"},
+    )
+    assert r.status_code == 201, r.text
+    meta = r.json()
+    assert (meta["fecha"], meta["fecha_hasta"]) == ("2026-12-01", "2026-12-03")
+    assert meta["teselas"][1]["fuente"] == "Zona B"
+    with rasterio.open(api.ORTOFOTOS_DIR / f"{meta['id']}.tif") as src:
+        assert src.driver == "VRT"
+        assert (src.read() == 60).all()
+    minima = client.get(f"/api/ortofotos/{meta['id']}/extension")
+    assert minima.status_code == 200

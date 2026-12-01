@@ -343,16 +343,29 @@ async function listarOrtofotos(seleccion = $('ortofoto').value) {
   selector.value = ortofotos.some((orto) => orto.id === seleccion) ? seleccion : '';
 }
 
+$('archivoOrtofoto').onchange = () => { $('carpetaOrtofoto').value = ''; };
+$('carpetaOrtofoto').onchange = () => { $('archivoOrtofoto').value = ''; };
 $('subirOrtofoto').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget;
   const boton = form.querySelector('button');
   const body = new FormData(form);
   if (!body.get('fecha')) body.delete('fecha');
+  const carpeta = [...$('carpetaOrtofoto').files].filter(f => /\.tiff?$/i.test(f.name));
+  const archivos = carpeta.length ? carpeta : [...$('archivoOrtofoto').files];
+  if (!archivos.length) {
+    $('statusOrtofoto').textContent = 'Elige uno o más GeoTIFF o un archivo ZIP.';
+    return;
+  }
+  const conjunto = archivos.length > 1 || carpeta.length || /\.zip$/i.test(archivos[0].name);
+  if (conjunto) {
+    body.delete('archivo');
+    for (const f of archivos) body.append('archivos', f, f.webkitRelativePath || f.name);
+  }
   boton.disabled = true;
   $('statusOrtofoto').textContent = 'Cargando y validando la ortofoto…';
   try {
-    const orto = await (await api('/api/ortofotos', body)).json();
+    const orto = await (await api(conjunto ? '/api/ortofotos/conjunto' : '/api/ortofotos', body)).json();
     await listarOrtofotos(orto.id);
     form.reset();
     $('statusOrtofoto').textContent = 'Ortofoto registrada.';
@@ -403,7 +416,7 @@ function renderMedicion() {
   const imagen = resultado.ortofoto;
   $('results').innerHTML = `<section class="card"><h2>Imagen de referencia</h2><dl>
     <dt>Fuente</dt><dd>${esc(imagen.fuente)}</dd><dt>Licencia</dt><dd>${esc(imagen.licencia)}</dd>
-    <dt>Fecha</dt><dd>${esc(imagen.fecha || 'Sin fecha')}</dd>${row('GSD', imagen.gsd_m, 'm/píxel', false, 3)}
+    <dt>Fecha</dt><dd>${esc([imagen.fecha, imagen.fecha_hasta !== imagen.fecha ? imagen.fecha_hasta : null].filter(Boolean).join(' – ') || 'Sin fecha')}</dd>${row('GSD', imagen.gsd_m, 'm/píxel', false, 3)}
     </dl></section>` + resultado.vialidades.map((v) => {
     const encabezado = `<section class="card"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>`;
     if (v.error) return encabezado + `<p class="warn">${esc(v.error)}</p></section>`;

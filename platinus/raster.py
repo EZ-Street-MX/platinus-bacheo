@@ -5,13 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import numpy as np
 import rasterio
 from rasterio import features
 from rasterio.enums import Resampling
+from rasterio.shutil import copy as copiar_raster
 from rasterio.transform import Affine, from_origin
-from rasterio.warp import calculate_default_transform, reproject
+from rasterio.vrt import WarpedVRT
+from rasterio.warp import calculate_default_transform, reproject, transform_bounds
 from rasterio.windows import Window
 from shapely.geometry.base import BaseGeometry
 
@@ -26,6 +29,7 @@ class Ortofoto:
     fecha: str | None
     fuente: str
     licencia: str
+    fecha_hasta: str | None = None
 
 
 @dataclass
@@ -51,7 +55,91 @@ def abrir(ruta: Path, *, fuente: str, licencia: str, fecha: str | None = None) -
         else:
             tr, _, _ = calculate_default_transform(src.crs, destino, src.width, src.height, *src.bounds)
             gsd = float(abs(tr.a))
-        return Ortofoto(ruta, src.crs.to_string(), gsd, fecha, fuente, licencia)
+        return Ortofoto(
+            ruta, src.crs.to_string(), gsd, fecha, fuente, licencia, src.tags().get("PLATINUS_FECHA_HASTA")
+        )
+
+
+def construir_vrt(teselas: list[Path], destino: Path, *, carpeta_relativa: str, fecha_hasta=None) -> dict:
+    """Mosaico virtual alineado en UTM, sin leer la imagen completa en memoria."""
+    if not teselas:
+        raise ValueError("El conjunto no tiene teselas")
+    crs = rasterio.crs.CRS.from_string(config.CRS_CALCULO)
+    entradas = []
+    for ruta in teselas:
+        info = abrir(ruta, fuente="", licencia="")
+        if not np.isfinite(info.gsd_m) or info.gsd_m <= 0:
+            raise ValueError("Una tesela tiene GSD inválido")
+        with rasterio.open(ruta) as src:
+            if src.driver != "GTiff":
+                raise ValueError("Todas las teselas de entrada deben ser GeoTIFF")
+            bounds = transform_bounds(src.crs, crs, *src.bounds)
+            if not np.isfinite(bounds).all():
+                raise ValueError("Una tesela tiene una extensión inválida")
+            entradas.append((ruta, bounds, info.gsd_m, info.crs))
+    paso = max(e[2] for e in entradas)
+    cuadros = [
+        (int(np.floor(o / paso)), int(np.floor(s / paso)), int(np.ceil(e / paso)), int(np.ceil(n / paso)))
+        for _, (o, s, e, n), _, _ in entradas
+    ]
+    oeste = min(b[0] for b in cuadros)
+    norte = max(b[3] for b in cuadros)
+    ancho = max(b[2] for b in cuadros) - oeste
+    alto = norte - min(b[1] for b in cuadros)
+    vrt = ET.Element("VRTDataset", rasterXSize=str(ancho), rasterYSize=str(alto))
+    ET.SubElement(vrt, "SRS").text = crs.to_wkt()
+    ET.SubElement(vrt, "GeoTransform").text = f"{oeste * paso},{paso},0,{norte * paso},0,{-paso}"
+    if fecha_hasta:
+        meta = ET.SubElement(vrt, "Metadata")
+        ET.SubElement(meta, "MDI", key="PLATINUS_FECHA_HASTA").text = fecha_hasta
+    bandas = []
+    for i, color in enumerate(("Red", "Green", "Blue"), 1):
+        banda = ET.SubElement(vrt, "VRTRasterBand", dataType="Byte", band=str(i))
+        ET.SubElement(banda, "ColorInterp").text = color
+        ET.SubElement(banda, "NoDataValue").text = "0"
+        bandas.append(banda)
+    for (ruta, _, _, _), (o, s, e, n) in zip(entradas, cuadros, strict=True):
+        w, h = e - o, n - s
+        archivo_vrt = ruta.with_suffix(".vrt")
+        with (
+            rasterio.open(ruta) as src,
+            WarpedVRT(
+                src,
+                crs=crs,
+                transform=from_origin(o * paso, n * paso, paso, paso),
+                width=w,
+                height=h,
+                nodata=0,
+                dtype="uint8",
+                resampling=Resampling.bilinear,
+            ) as ventana,
+        ):
+            copiar_raster(ventana, archivo_vrt, driver="VRT")
+        # La tesela y su VRT viajan juntas al directorio definitivo.
+        arbol = ET.parse(archivo_vrt)
+        origen = arbol.find(".//SourceDataset")
+        if origen is None:
+            raise ValueError("No fue posible guardar la referencia a una tesela")
+        origen.text = ruta.name
+        origen.set("relativeToVRT", "1")
+        arbol.write(archivo_vrt, encoding="utf-8")
+        for i, banda in enumerate(bandas, 1):
+            ref = ET.SubElement(banda, "ComplexSource")
+            ET.SubElement(ref, "SourceFilename", relativeToVRT="1").text = (
+                carpeta_relativa + "/" + archivo_vrt.name
+            )
+            ET.SubElement(ref, "SourceBand").text = str(i)
+            ET.SubElement(ref, "SrcRect", xOff="0", yOff="0", xSize=str(w), ySize=str(h))
+            ET.SubElement(
+                ref, "DstRect", xOff=str(o - oeste), yOff=str(norte - n), xSize=str(w), ySize=str(h)
+            )
+            ET.SubElement(ref, "NODATA").text = "0"
+    ET.ElementTree(vrt).write(destino, encoding="utf-8")
+    return {
+        "gsd_m": paso,
+        "crs": config.CRS_CALCULO,
+        "teselas": [{"gsd_original_m": gsd, "crs_original": origen} for _, _, gsd, origen in entradas],
+    }
 
 
 def recortar(orto: Ortofoto, zona_utm: BaseGeometry, destino: Path) -> Path:
