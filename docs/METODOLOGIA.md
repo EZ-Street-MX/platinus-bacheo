@@ -45,3 +45,9 @@ Cortar cada calzada cada N m (100 ó 500) → tabla: km inicial, sentido, carril
 ## 6. Validación
 Sin mediciones de referencia no se reporta precisión. Plan: medir manualmente (ortofoto/campo) secciones de Solidaridad y
 comparar; registrar en `docs/VALIDACION.md`. Meta < 5 % solo si se demuestra.
+
+## 7. Independencia de la medición por imagen respecto del ancho supuesto
+- Los anchos nominales (NOM/OSM) solo definen la zona de análisis (+`MARGEN_ZONA_M`) y el prior de conectividad. Experimento sintético (`tests/test_precision_zona.py`, GSD 0,5 m): calzada real de 4, 7, 14 y 20 m con nominal 7 m se mide dentro de 1 % de lo pintado; el prior (solo exige >=5 px de solape con el eje) no sesga.
+- Riesgo real: asfalto a más de ~25 m del borde nominal (plazas, glorietas, ensanches) se recortaba en silencio (plaza de 60x86 m: se perdían ~3700 m² de ~19 000 en el caso sintético).
+- Corrección: si asfalto con extensión > `ANCHO_CRUCE_MAX_M` (20 m) toca el borde de la zona (fuera de los extremos del corredor; las calles transversales no cuentan), la zona crece localmente `MARGEN_ZONA_M` allí, hasta `MAX_EXPANSIONES_ZONA` (3) veces. Si aun así toca, bandera `asfalto_toca_borde_zona` y advertencia. El resultado reporta `ampliaciones_zona`.
+- Límites: solo es verdad sintética; las constantes son heurísticas sin calibrar con ortofoto real. Asfalto ancho pegado a los extremos del corredor no se amplía (se ignora ese contacto) y las calles transversales siguen cortadas a ~25 m del borde.

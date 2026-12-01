@@ -100,6 +100,8 @@ SEG_MEDIANA_PX = 5  # ventana (impar) de mediana previa contra ruido/JPEG (1 = s
 SEG_MIN_SOLAPE_PRIOR_PX = 5  # mín. píxeles de componente en el prior; heurística, calibrar con validación
 
 MARGEN_ZONA_M = 25.0  # margen alrededor de las calzadas para recortar; heurística, calibrar con validación
+ANCHO_CRUCE_MAX_M = 20.0  # contacto con el borde de zona más ancho que esto = ensanche, no calle transversal; heurística
+MAX_EXPANSIONES_ZONA = 3  # ampliaciones locales máximas de la zona de análisis
 PRIOR_FACTOR_ANCHO = 1.3  # prior = ancho estimado * factor + holgura; heurística, calibrar con validación
 PRIOR_HOLGURA_M = 3.0  # holgura total (m) del prior; heurística, calibrar con validación
 
