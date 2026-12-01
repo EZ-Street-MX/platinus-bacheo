@@ -13,6 +13,7 @@
 - [ ] Integración de módulos de Codex (#2, #3)
 - [ ] Revisión del índice cartográfico local (#7); pruebas de SQLite, PBF sintético e integración con el motor ejecutadas.
 - [ ] Revisión de API, mapa y Excel de medición por imagen (#10)
+- [ ] Presupuesto de bacheo (#2) implementado en `codex/budget`; pendiente de revisión.
 
 ## Pendiente (alto nivel)
 - Fase 1: búsqueda de vialidad por nombre (OSM/INEGI) y geometría del eje.

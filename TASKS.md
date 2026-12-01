@@ -33,7 +33,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [ ] E3-2 Pipeline de teselas + segmentación (asfalto/concreto/camellón) y validación
 
 ## Etapa 4 — Bacheo y proyectos
-- [~] (codex) E4-1 Calculadora de bacheo y presupuesto — #2
+- [x] E4-1 Calculadora de bacheo y presupuesto — #2 (implementada; pendiente de integración)
 - [ ] E4-2 Guardado de proyectos e historial
 - [ ] E4-3 Reportes
 

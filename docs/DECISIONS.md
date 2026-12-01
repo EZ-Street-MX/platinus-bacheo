@@ -18,3 +18,5 @@
 La API recibe GeoTIFF y metadatos mediante multipart y genera un identificador independiente del nombre
 del archivo. Solo publica ortofotos que el módulo de ráster valida. El Excel de comparación conserva
 hojas separadas para la medición por imagen y la estimación cartográfica.
+## Presupuesto de bacheo (#2)
+El plazo total se redondea una vez sobre el área total. Las cuadrillas pueden continuar en otra vialidad el mismo día. Las tarifas por tonelada y por metro cuadrado dan dos costos alternativos.
