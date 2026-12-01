@@ -136,6 +136,21 @@ def _grupos(imgs: list[dict]) -> list[list[dict]]:
     return grupos
 
 
+def _dif_robusta(a, b):
+    """a − b solo con partes poligonales; si GEOS falla por robustez, reintenta con precisión de 1 cm."""
+    def poli(g):
+        g = shapely.make_valid(g)
+        ps = [p for p in shapely.get_parts(g) if p.geom_type == "Polygon" and not p.is_empty]
+        return unary_union(ps) if ps else shapely.Polygon()
+
+    a, b = poli(a), poli(b)
+    try:
+        r = a.difference(b)
+    except shapely.errors.GEOSException:
+        r = a.buffer(0.01).buffer(-0.01).difference(b.buffer(0.01))
+    return poli(r)
+
+
 def _edad_anos(fecha: str | None) -> int | None:
     try:
         return date.today().year - int(str(fecha)[:4])
@@ -292,7 +307,7 @@ def medir_vialidad(
     inferido = unary_union(inferidos or [shapely.Polygon()]).difference(directo)
     incierto = unary_union(inciertos or [shapely.Polygon()]).difference(directo).difference(inferido)
     excluido = unary_union(excluidos or [shapely.Polygon()])
-    duda_historica = unary_union(sin_evidencia).difference(directo).difference(excluido)
+    duda_historica = _dif_robusta(_dif_robusta(unary_union(sin_evidencia), directo), excluido)
     inferido = inferido.difference(duda_historica)
     incierto = unary_union([incierto, duda_historica])
     en_huella = todo_est.intersection(huella) if not huella.is_empty else shapely.Polygon()
