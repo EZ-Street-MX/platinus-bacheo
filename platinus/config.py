@@ -96,7 +96,7 @@ SEG_K_SEPARACION = 4.0  # 2 grupos si dist. centros > K*sigma intragrupo; heurí
 SEG_SEPARACION_MIN_V = 0.10  # ...y dist. absoluta mínima en V; heurística, calibrar con validación
 SEG_FRACCION_MIN_GRUPO = 0.03  # ambos grupos > 3 % de píxeles; heurística, calibrar con validación
 SEG_MODA_PX = 3  # ventana (impar) del filtro de moda; heurística, calibrar con validación
-SEG_MEDIANA_PX = 5  # ventana (impar) de mediana previa contra ruido/JPEG (1 = sin filtro); heurística, calibrar con validación
+SEG_MEDIANA_PX = 5  # ventana impar, mediana previa anti ruido/JPEG (1 = off)
 SEG_MIN_SOLAPE_PRIOR_PX = 5  # mín. píxeles de componente en el prior; heurística, calibrar con validación
 
 MARGEN_ZONA_M = 25.0  # margen alrededor de las calzadas para recortar; heurística, calibrar con validación
