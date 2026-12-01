@@ -14,7 +14,7 @@ import numpy as np
 from shapely import from_wkb, to_wkb
 from shapely.ops import unary_union
 
-from . import area, cache_medicion, calzada, config, corridor, geo
+from . import area, cache_medicion, config, contexto, corridor, geo
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -25,6 +25,7 @@ from .segmentacion import (
     VEGETACION,
     Segmentador,
     SegmentadorClasico,
+    componentes_conectados,
 )
 
 
@@ -69,6 +70,10 @@ def envolvente_calzada(corredor: corridor.Corredor):
     return unary_union([eje.buffer(c) for _, eje, c in cotas_calzada(corredor) if eje is not None])
 
 
+ESTADOS_BORDE = ("fiable", "interpolado", "incierto")
+SOMBRA_CLASE = 100  # clave interna en por_clase: parches oscuros de baja saturación (no es una clase)
+
+
 def _rasterizar(geom, transform, shape) -> np.ndarray:
     from rasterio import features
 
@@ -109,7 +114,7 @@ def medir(
         r = _medir(nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True)
         return r | {"_poligonos_utm": {str(k): to_wkb(v, hex=True) for k, v in r["_poligonos_utm"].items()}}
 
-    r = cache_medicion.ejecutar("medicion-v3", clave, calcular)
+    r = cache_medicion.ejecutar("medicion-v5", clave, calcular)
     r = dict(r)
     poligonos = r.pop("_poligonos_utm")
     if incluir_utm:
@@ -152,11 +157,27 @@ def _medir(
         zona = unary_union([zona, *(c.buffer(config.MARGEN_ZONA_M) for c in anchos)])
         expansiones += 1
 
-    asf_calzada, contiguo, resumen_ancho = calzada.medir_calzada(
-        por_clase.get(ASFALTO), cotas_calzada(corredor), gsd
-    )
-    if asf_calzada is not None:
-        por_clase[ASFALTO] = asf_calzada
+    sombra = por_clase.pop(SOMBRA_CLASE, None)
+
+    def _u(*claves):
+        gs = [por_clase[k] for k in claves if k in por_clase]
+        return unary_union(gs) if gs else None
+
+    ctx = contexto.reconstruir(
+        por_clase.get(ASFALTO), cotas_calzada(corredor), gsd,
+        {
+            "sombra": sombra, "follaje": _u(VEGETACION), "nopavimento": _u(CONCRETO, BANQUETA, CAMELLON),
+            "otro": _u(OTRO), "dominio": unary_union(list(por_clase.values())).buffer(0.1),
+        },
+    )  # fmt: skip
+    inferido = unary_union([ctx["inferido_sombra"], ctx["inferido_vehiculo"], ctx["inferido_follaje"]])
+    if por_clase.get(ASFALTO) is not None:
+        por_clase[ASFALTO] = unary_union([ctx["directo"], inferido])
+    contiguo = ctx["excluido"]
+    directo_m2 = float(ctx["directo"].area)
+    inf_m2 = {k: float(ctx[f"inferido_{k}"].area) for k in ("sombra", "vehiculo", "follaje")}
+    inferido_m2 = sum(inf_m2.values())
+    resumen_ancho = ctx["anchos"]
 
     def a(k: int) -> float:
         return float(por_clase[k].area) if k in por_clase else 0.0
@@ -169,6 +190,18 @@ def _medir(
     }
     geometrias = {etiqueta: geo.a_geojson(por_clase.get(k)) for k, etiqueta in etiquetas.items()}
     geometrias["pavimento_contiguo"] = geo.a_geojson(contiguo)
+    geometrias |= {
+        "directo": geo.a_geojson(ctx["directo"]), "inferido": geo.a_geojson(inferido),
+        "excluido": geo.a_geojson(ctx["excluido"]), "incierto": geo.a_geojson(ctx["incierto"]),
+    }  # fmt: skip
+    bordes = {
+        "type": "FeatureCollection",
+        "features": [
+            {"type": "Feature", "geometry": geo.a_geojson(ln),
+             "properties": {"via_id": vid, "lado": lado, "estado": ESTADOS_BORDE[est]}}
+            for vid, lado, est, ln in ctx["bordes"]
+        ],
+    }  # fmt: skip
     contiguo_m2 = float(contiguo.area) if contiguo is not None else 0.0
     banderas = sorted({b for d in diagnosticos for b in d.get("banderas", [])})
     advertencias = list(corredor.advertencias)
@@ -191,9 +224,21 @@ def _medir(
         "asfalto_m2": clasificada[ASFALTO],
         "concreto_m2": clasificada[CONCRETO],
         # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.
-        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values()) - contiguo_m2),
+        "desconocido_m2": max(0.0, area_datos - sum(clasificada.values()) - contiguo_m2 + inferido_m2),
         # Asfalto fuera del ancho medido de calzada (picos cortos, contiguo ajeno); NO suma a asfalto_m2.
         "pavimento_contiguo_m2": contiguo_m2,
+        # asfalto_m2 = asfalto_total_m2 = directo + inferido (inferido: sombra/vehículo/follaje, no visto).
+        "asfalto_directo_m2": directo_m2,
+        "asfalto_inferido_m2": inferido_m2,
+        "asfalto_inferido_desglose_m2": {
+            "por_sombra": inf_m2["sombra"], "por_vehiculo": inf_m2["vehiculo"],
+            "por_follaje": inf_m2["follaje"],
+            "por_multitemporal": 0.0,
+        },
+        "asfalto_total_m2": directo_m2 + inferido_m2,
+        "incierto_m2": float(ctx["incierto"].area),
+        "excluido_m2": float(ctx["excluido"].area),
+        "bordes_calzada": bordes,
         "ancho_calzada_m": resumen_ancho,  # medido en imagen por transectos, no es el ancho de OSM
         "fuera_de_imagen_m2": max(0.0, zona_px * px_m2 - area_datos),
         "excluidas_m2": {
@@ -300,6 +345,7 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
         with rasterio.open(recorte) as src:
             datos = src.dataset_mask() > 0
             gsd = float(abs(src.transform.a))
+            rgb = src.read([1, 2, 3]).astype(np.float32) / 255.0
         if datos.shape != clases.shape:
             raise ValueError("el mosaico y el recorte difieren de tamaño")
 
@@ -318,7 +364,24 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
         if k != sin_imagen
     }
 
+    por_clase[SOMBRA_CLASE] = _parches_sombra(rgb, clases, transform, zona)
     return zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd
+
+
+def _parches_sombra(rgb, clases, transform, zona):
+    """Polígonos de sombra (contexto.detectar_sombra) dentro de la zona; None si no hay."""
+    from rasterio import features
+    from shapely.geometry import shape
+
+    mask = contexto.detectar_sombra(rgb, clases, clases == ASFALTO)
+    if not mask.any():
+        return None
+    etiquetas, n = componentes_conectados(mask)
+    tam = np.bincount(etiquetas.ravel(), minlength=n + 1)
+    mask &= (tam >= config.SOMBRA_MIN_PX)[etiquetas] & (etiquetas > 0)
+    formas = features.shapes(mask.astype(np.uint8), mask=mask, transform=transform)
+    polis = [shape(g) for g, v in formas if v == 1]
+    return geo.solo_poligonos(unary_union(polis).intersection(zona)) if polis else None
 
 
 def _extra_teselas(orto) -> dict:
