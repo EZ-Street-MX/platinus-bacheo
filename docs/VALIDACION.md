@@ -42,3 +42,12 @@ Opcional de alto valor: área medida a mano de 1–2 tramos completos de ~500 m 
 | **v3** | **ancho medido en imagen** (transectos c/2 m, mediana móvil 80 m) | **12,300** | 9,093 | `-v3.jpg` |
 Ancho de calzada medido (mediana por vía OSM): 14.0–21.1 m. v3 visualmente coherente; muescas por vehículos/sombras en el
 tramo oriente (posible subestimación local). **Error aún no cuantificado**: falta referencia manual independiente.
+
+### Prueba de referencia digitalizada por IA (recorte r05, 70 × 70 m) — 2026-12-01
+- Herramienta: `scripts/referencia_visual.py` (recortes con cuadrícula de 10 m → vértices en píxeles → GeoJSON).
+- Resultado en r05: referencia 1,771 m², algoritmo v3 1,647 m² (−7.0 %), **IoU 0.644**. Comparación: `docs/evidencias/ref-visual-r05.png`
+  (verde ambos, azul solo algoritmo, naranja solo referencia).
+- Conclusión: la digitalización visual por IA tiene ±1–2 m de error en bordes (≈ ±10–15 % del área): **no sirve como
+  referencia para demostrar error < 5 %**. Se requiere referencia humana cuidadosa (zoom alto) o medición de campo.
+- Defecto del algoritmo detectado: **sombras de árboles** sobre la calzada se clasifican como no-asfalto → huecos
+  (subestimación). Corrección en curso (rellenar sombras acotadas por asfalto a ambos lados del transecto).
