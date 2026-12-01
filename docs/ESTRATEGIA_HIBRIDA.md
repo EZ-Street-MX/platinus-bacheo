@@ -67,3 +67,30 @@ camellón, curvas/cruces, tiempo y nº de puntos manuales. Los puntos de control
 | Lectura de `width`/`area:highway` OSM como fuente 3 en índice y motor; `docs/MAPEO_OSM.md` | Codex |
 | Investigación: términos Google Earth, permisos de trazado OSM, Overture, Microsoft roads, INEGI LiDAR, Mapillary/OpenSfM | ChatGPT |
 | Descarga y prueba de LiDAR INEGI / Overture / EarthView para Hermosillo | Claude local |
+
+## 7. Revisión 2026-12-01: condición de AUTOMATIZACIÓN COMPLETA (decisión del usuario)
+El usuario solo escribe el nombre del bulevar. **Quedan fuera del núcleo**: video, dron, campo, anchos o puntos manuales,
+trazado/corrección de polígonos, descargas manuales, solicitudes a dependencias y servicios de pago. El modo híbrido
+(puntos de control) se conserva como **opcional**, no como camino principal.
+
+### Núcleo automático propuesto (en evaluación con PoC)
+Estimador multifuente por tramo, sin intervención: geometría OSM (eje, sentidos, cruces) + ancho estimado por
+(a) desmezcla espectral Sentinel-2 10 m (PoC en curso), (b) derecho de vía entre huellas de edificios abiertas (PoC en curso),
+(c) carriles/clase OSM, (d) modelo de ancho calibrado con los tramos donde hay imagen de alta resolución abierta (OAM) y,
+cuando aparezcan, otras imágenes abiertas → **ancho con intervalo de incertidumbre** por tramo. Donde exista imagen
+abierta de alta resolución, el modo automático por IA (v5.1) sustituye la estimación.
+
+### Evaluación de la propuesta Google Earth (IA sobre sus imágenes → polígonos → medir)
+- **Técnicamente**: viable; PLATINUS ya hace segmentación → polígonos → m² sobre cualquier imagen georreferenciada.
+- **Legalmente**: los términos de Google Earth/Maps prohíben la extracción automatizada (scraping/descarga de teselas) y la
+  creación de datos derivados (trazado) de su contenido; el uso personal no comercial **no** exime de esas cláusulas
+  (verificación de cláusulas exactas: issue #94). **Descartado como fuente de imágenes para procesamiento automático.**
+- **Sí permitido**: Google Earth como **visor** de los KML/KMZ que PLATINUS ya exporta (revisión visual humana opcional).
+- **Alternativa distinta del mismo ecosistema**: *Google Earth Engine* (plataforma de análisis, gratuita para uso no
+  comercial/investigación con registro) permite procesar Sentinel-2/Landsat legalmente a escala ciudad; no aporta imágenes
+  submétricas de Hermosillo. Se evalúa solo si el procesamiento local de Sentinel-2 resulta insuficiente.
+
+### Expectativa honesta
+Con fuentes 100 % automáticas, gratuitas y legales, hoy **no existe** imagen submétrica abierta de toda Hermosillo. La
+precisión del núcleo automático dependerá de los PoC (Sentinel-2 ≈ métrica). Se reportará el error medido; no se afirmará
+< 5 % sin validación independiente.
