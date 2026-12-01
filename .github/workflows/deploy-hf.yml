@@ -87,10 +87,16 @@ jobs:
                       print("sin estado:", sp.id, type(e).__name__); continue
                   print("Space:", sp.id, etapa)
                   if etapa in ("RUNNING", "BUILDING", "RUNNING_BUILDING", "APP_STARTING", "RUNNING_APP_STARTING"):
-                      api.pause_space(sp.id)
-                      print("  pausado para liberar cupo:", sp.id)
-              api.restart_space(sid)
-              print("reiniciado")
+                      try:
+                          api.pause_space(sp.id)
+                          print("  pausado para liberar cupo:", sp.id)
+                      except Exception as e:  # noqa: BLE001
+                          print(f"::warning::No se pudo pausar {sp.id} ({type(e).__name__}); pausarlo en su Settings.")
+              try:
+                  api.restart_space(sid)
+                  print("reiniciado")
+              except Exception as e:  # noqa: BLE001
+                  raise SystemExit(f"::error::No se pudo reiniciar: {e}. Pausa o borra otros Spaces encendidos.")
           PY
       - name: Esperar construcción y verificar la app
         env:
