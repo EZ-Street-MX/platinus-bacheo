@@ -18,6 +18,9 @@
 - Fase 3: imágenes aéreas + segmentación de superficie (asfalto vs concreto).
 - Fase 4: interfaz (mapa + tabla + exportación) y validación de campo.
 
+## Exportación KML (#3)
+- Módulo `platinus/kml.py` y dos pruebas aprobadas; pendiente de revisión e integración por Claude.
+
 ## Riesgos
 - Atributos OSM (`width`, `surface`, `lanes`) incompletos en Hermosillo → requieren validación.
 - Disponibilidad/licencia de ortofotos submétricas recientes.
