@@ -56,3 +56,4 @@ models/
 # Fixtures pequeños de prueba sí se versionan
 !tests/fixtures/**
 /tests/e2e/test-results/
+.claude/worktrees/
