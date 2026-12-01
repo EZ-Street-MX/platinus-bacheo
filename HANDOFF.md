@@ -9,6 +9,7 @@
 - API FastAPI `platinus/api.py` + web Leaflet `web/` (mapa, lote ≤50, edición de anchos, comparación, proyectos en navegador).
 - Enrutamiento de modelos (`.claude/agents/`), registro de consumo (`metrics/usage.csv`), CI (`.github/workflows/ci.yml`), Dockerfile.
 - Issues: #2, #3 (Codex), #4, #5 (ChatGPT; #5 integrado parcialmente en `config.py`).
+- #3: `platinus.kml.to_kml` exporta análisis a KML 2.2. Pruebas específicas: 2 pasaron; Ruff limpio.
 
 ## Resultados reales (OSM, 2026-12-01; anchos = supuesto NOM-004, sin validar)
 | Vialidad (nombre OSM) | Corredor m | Neta asfalto m² | No confirmado m² | Concreto m² |
