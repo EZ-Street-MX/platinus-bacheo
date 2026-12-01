@@ -44,10 +44,9 @@ def _fila_resumen(v: dict) -> list:
     return [*base, v["rango_neta_m2"][0], v["rango_neta_m2"][1], v["excluidas_m2"]["total"]]
 
 
-def a_xlsx(resultado: dict, ruta: str | Path) -> None:
-    wb = Workbook()
+def _hoja_estimacion(wb: Workbook, resultado: dict, titulo: str) -> None:
     ws = wb.active
-    ws.title = "Resumen"
+    ws.title = titulo
     ws.append([t for _, t in COLUMNAS_RESUMEN] + ["Neta mín (m²)", "Neta máx (m²)", "Excluidas (m²)"])
     for v in _vialidades(resultado):
         ws.append(_fila_resumen(v))
@@ -68,6 +67,44 @@ def a_xlsx(resultado: dict, ruta: str | Path) -> None:
     seg.append(COLUMNAS_SEGMENTO)
     for fila in filas_segmentos(resultado):
         seg.append(fila)
+
+
+COLUMNAS_MEDICION = [
+    ("nombre_consultado", "Consultado"), ("nombre_osm", "Nombre OSM"),
+    ("asfalto_m2", "Asfalto medido (m²)"), ("concreto_m2", "Concreto medido (m²)"),
+    ("desconocido_m2", "Desconocido (m²)"), ("fuera_de_imagen_m2", "Fuera de imagen (m²)"),
+    ("banqueta", "Banqueta (m²)"), ("camellon", "Camellón (m²)"),
+    ("vegetacion", "Vegetación (m²)"), ("otro", "Otro (m²)"),
+    ("cobertura_imagen_pct", "Cobertura de imagen (%)"), ("fuente_imagen", "Fuente"),
+    ("licencia_imagen", "Licencia"), ("fecha_imagen", "Fecha"), ("gsd_m", "GSD (m)"),
+    ("modelo", "Modelo"), ("version", "Versión"), ("error", "Error"),
+]  # fmt: skip
+
+
+def _hoja_medicion(wb: Workbook, medicion: dict) -> None:
+    ws = wb.create_sheet("Medición IA")
+    ws.append([titulo for _, titulo in COLUMNAS_MEDICION])
+    for celda in ws[1]:
+        celda.font = Font(bold=True)
+    for v in medicion["vialidades"]:
+        datos = v | v.get("excluidas_m2", {})
+        ws.append([datos.get(campo) for campo, _ in COLUMNAS_MEDICION])
+        for celda in ws[ws.max_row]:
+            if isinstance(celda.value, str):
+                celda.data_type = "s"
+    ws.freeze_panes = "C2"
+
+
+def a_xlsx(resultado: dict, ruta: str | Path) -> None:
+    wb = Workbook()
+    if resultado.get("tipo") == "medicion_imagen":
+        _hoja_medicion(wb, resultado)
+        wb.remove(wb.active)
+    elif "medicion_ia" in resultado:
+        _hoja_estimacion(wb, resultado["estimacion_cartografica"], "Estimación cartográfica")
+        _hoja_medicion(wb, resultado["medicion_ia"])
+    else:
+        _hoja_estimacion(wb, resultado, "Resumen")
     wb.save(ruta)
 
 

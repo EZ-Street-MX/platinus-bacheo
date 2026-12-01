@@ -4,7 +4,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 const fmt = (n, d = 1) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('es-MX', {minimumFractionDigits: d, maximumFractionDigits: d});
 const KEY = 'platinus:proyecto';
 
-const state = {params: null, result: null, auto: null, overrides: {}, history: []};
+const state = {params: null, result: null, auto: null, overrides: {}, history: [], medicion: null, modo: "estimacion"};
 let segLayers = {}, selId = null;
 
 // ---------- Mapa ----------
@@ -15,6 +15,75 @@ carto.addTo(map);
 L.control.layers({'Cartográfico': carto, 'Satelital': sat}, null, {position: 'topright'}).addTo(map);
 L.control.scale({imperial: false}).addTo(map);
 const gNeta = L.layerGroup().addTo(map), gSeg = L.layerGroup().addTo(map), gMk = L.layerGroup().addTo(map);
+
+const clasesMedicion = {
+  asfalto: ['Asfalto', '#1454a3'],
+  concreto: ['Concreto', '#6b7280'],
+  camellon: ['Camellón', '#247c41'],
+  vegetacion: ['Vegetación', '#548c31'],
+  banqueta: ['Banqueta / peatonal', '#bd8602'],
+  desconocido: ['Desconocido', '#633e79'],
+  otro: ['Otro', '#a75b3b'],
+};
+const gruposMedicion = Object.fromEntries(
+  Object.keys(clasesMedicion).map((clase) => [clase, L.layerGroup()])
+);
+const paneMedicion = map.createPane('medicion');
+paneMedicion.style.zIndex = '425';
+const rendererMedicion = L.svg({pane: 'medicion'});
+map.addLayer(rendererMedicion);
+const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+defs.innerHTML = '<pattern id="rayado-desconocido" width="8" height="8" patternUnits="userSpaceOnUse" ' +
+  'patternTransform="rotate(45)"><rect width="4" height="8" fill="#633e79" fill-opacity=".55"/></pattern>';
+paneMedicion.querySelector('svg').append(defs);
+
+function instalarLeyenda() {
+  for (const [clase, [etiqueta, color]] of Object.entries(clasesMedicion)) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = true;
+    input.id = `capa-${clase}`;
+    input.addEventListener('change', () => alternarCapa(clase));
+    const muestra = document.createElement('span');
+    muestra.className = `muestra-capa muestra-${clase}`;
+    muestra.style.setProperty('--color-capa', color);
+    muestra.setAttribute('aria-hidden', 'true');
+    label.append(input, muestra, etiqueta);
+    $('leyendaMedicion').append(label);
+  }
+}
+
+function alternarCapa(clase) {
+  const grupo = gruposMedicion[clase];
+  if (state.modo === 'medicion' && $(`capa-${clase}`).checked) grupo.addTo(map);
+  else grupo.remove();
+}
+
+function drawMedicion(resultado) {
+  clearEstimacion();
+  const bounds = L.featureGroup();
+  Object.values(gruposMedicion).forEach((grupo) => grupo.clearLayers());
+  for (const v of resultado.vialidades) {
+    for (const [clase, [, color]] of Object.entries(clasesMedicion)) {
+      const geom = v.geometrias_clases?.[clase] ?? (clase === 'asfalto' ? v.geometria_asfalto : null);
+      if (!geom) continue;
+      const capa = L.geoJSON(geom, {renderer: rendererMedicion, style: {
+        color, fillColor: color, fillOpacity: .42, weight: 1.5, className: `medicion-${clase}`,
+      }});
+      capa.bindTooltip(`${esc(clasesMedicion[clase][0])} · ${esc(v.nombre_osm || v.nombre_consultado)}`);
+      capa.addTo(gruposMedicion[clase]);
+      bounds.addLayer(capa);
+    }
+  }
+  for (const clase of Object.keys(clasesMedicion)) {
+    const interruptor = $(`capa-${clase}`);
+    interruptor.disabled = gruposMedicion[clase].getLayers().length === 0;
+    alternarCapa(clase);
+  }
+  const area = bounds.getBounds();
+  if (area.isValid()) map.fitBounds(area, {padding: [30, 30], maxZoom: 18});
+}
 
 function matClass(m) {
   const t = String(m || '').toLowerCase();
@@ -44,8 +113,12 @@ function ptLatLng(p) {
   return lat != null && lon != null ? [lat, lon] : null;
 }
 
-function draw(res) {
+function clearEstimacion() {
   gNeta.clearLayers(); gSeg.clearLayers(); gMk.clearLayers(); segLayers = {}; selId = null;
+}
+
+function draw(res) {
+  clearEstimacion();
   const bounds = L.featureGroup();
   (res.vialidades || []).forEach((v) => {
     if (v.geometria) {
@@ -89,9 +162,11 @@ function names() {
 }
 
 async function api(path, body) {
+  const opciones = body instanceof FormData ? {method: 'POST', body} : body === undefined ? {} :
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
   let r;
   try {
-    r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    r = await fetch(path, opciones);
   } catch (e) { throw new Error('No hay conexión con el servidor.'); }
   if (!r.ok) {
     let d = '';
@@ -111,6 +186,7 @@ async function run(withOverrides) {
   if (!carril) delete body.ancho_carril_m;
   if (withOverrides && Object.keys(state.overrides).length) body.overrides = state.overrides;
   $('go').disabled = true;
+  $('modo').disabled = true;
   setStatus(withOverrides ? 'Recalculando con anchos corregidos…' : 'Consultando OpenStreetMap y calculando… puede tardar unos segundos.', 'load');
   try {
     const res = await (await api('/api/analyze', body)).json();
@@ -124,14 +200,14 @@ async function run(withOverrides) {
     const n = (res.vialidades || []).length;
     setStatus(n ? `Listo: ${n} vialidad${n > 1 ? 'es' : ''} analizada${n > 1 ? 's' : ''}.` : 'Sin resultados.', n ? 'ok' : 'err');
   } catch (e) { setStatus(e.message, 'err'); }
-  finally { $('go').disabled = false; }
+  finally { $('go').disabled = false; $('modo').disabled = false; }
 }
 
 function autoOf(v) { return (state.auto?.vialidades || []).find((a) => a.nombre_consultado === v.nombre_consultado); }
 
 function render() {
   const res = state.result;
-  if (!res) return;
+  if (state.modo !== 'estimacion' || !res) return;
   draw(res);
   $('exportCard').hidden = false;
   $('histBox').hidden = !state.history.length;
@@ -145,7 +221,7 @@ function render() {
   document.querySelectorAll('input[data-seg]').forEach((i) => i.addEventListener('input', onEdit));
   document.querySelectorAll('button[data-recalc]').forEach((b) => b.addEventListener('click', () => run(true)));
 }
-const row = (k, v, u, big) => v == null ? '' : `<dt>${esc(k)}</dt><dd${big ? ' class="big"' : ''}>${fmt(v)} ${u}</dd>`;
+const row = (k, v, u, big, decimales = 1) => v == null ? '' : `<dt>${esc(k)}</dt><dd${big ? ' class="big"' : ''}>${fmt(v, decimales)} ${u}</dd>`;
 
 function vialHtml(v, i) {
   const alt = (v.alternativas || []).map((a) => esc(typeof a === 'string' ? a : (a.nombre || a.name || JSON.stringify(a))));
@@ -196,12 +272,123 @@ function onEdit(e) {
   else { delete state.overrides[id]; i.classList.remove('mod'); }
 }
 
+// ---------- Medición por imagen ----------
+async function listarOrtofotos(seleccion = $('ortofoto').value) {
+  const ortofotos = await (await api('/api/ortofotos')).json();
+  const selector = $('ortofoto');
+  selector.replaceChildren(new Option('Seleccione una ortofoto', ''));
+  for (const orto of ortofotos) {
+    const etiqueta = [orto.fuente, orto.fecha, `GSD ${fmt(orto.gsd_m, 3)} m`].filter(Boolean).join(' · ');
+    selector.add(new Option(etiqueta, orto.id));
+  }
+  selector.value = ortofotos.some((orto) => orto.id === seleccion) ? seleccion : '';
+}
+
+$('subirOrtofoto').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const boton = form.querySelector('button');
+  const body = new FormData(form);
+  if (!body.get('fecha')) body.delete('fecha');
+  boton.disabled = true;
+  $('statusOrtofoto').textContent = 'Cargando y validando la ortofoto…';
+  try {
+    const orto = await (await api('/api/ortofotos', body)).json();
+    await listarOrtofotos(orto.id);
+    form.reset();
+    $('statusOrtofoto').textContent = 'Ortofoto registrada.';
+  } catch (err) {
+    $('statusOrtofoto').textContent = err.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+async function medir() {
+  const nombres = names();
+  const ortofoto_id = $('ortofoto').value;
+  if (!nombres.length || nombres.length > 50) return setStatus('Escriba entre 1 y 50 vialidades.', 'err');
+  if (!ortofoto_id) return setStatus('Seleccione o cargue una ortofoto.', 'err');
+  $('go').disabled = true;
+  $('modo').disabled = true;
+  setStatus('Midiendo la superficie en la ortofoto…', 'load');
+  try {
+    state.medicion = await (await api('/api/medir', {nombres, ortofoto_id})).json();
+    renderMedicion();
+    const correctas = state.medicion.vialidades.filter((v) => !v.error).length;
+    setStatus(`Vialidades medidas: ${correctas} de ${state.medicion.vialidades.length}.`, correctas ? 'ok' : 'err');
+  } catch (err) {
+    setStatus(err.message, 'err');
+  } finally {
+    $('go').disabled = false;
+    $('modo').disabled = false;
+  }
+}
+
+function renderMedicion() {
+  const resultado = state.medicion;
+  if (!resultado) return;
+  drawMedicion(resultado);
+  $('capasMedicion').hidden = false;
+  $('exportCard').hidden = false;
+  const imagen = resultado.ortofoto;
+  $('results').innerHTML = `<section class="card"><h2>Imagen de referencia</h2><dl>
+    <dt>Fuente</dt><dd>${esc(imagen.fuente)}</dd><dt>Licencia</dt><dd>${esc(imagen.licencia)}</dd>
+    <dt>Fecha</dt><dd>${esc(imagen.fecha || 'Sin fecha')}</dd>${row('GSD', imagen.gsd_m, 'm/píxel', false, 3)}
+    </dl></section>` + resultado.vialidades.map((v) => {
+    const encabezado = `<section class="card"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>`;
+    if (v.error) return encabezado + `<p class="warn">${esc(v.error)}</p></section>`;
+    const excluidas = v.excluidas_m2 || {};
+    return encabezado + `<dl>
+      ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${row('Concreto medido', v.concreto_m2, 'm²')}
+      ${row('Desconocido', v.desconocido_m2, 'm²')}${row('Fuera de imagen', v.fuera_de_imagen_m2, 'm²')}
+      ${row('Banqueta', excluidas.banqueta, 'm²')}${row('Camellón', excluidas.camellon, 'm²')}
+      ${row('Vegetación', excluidas.vegetacion, 'm²')}${row('Otro', excluidas.otro, 'm²')}
+      ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
+      <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd></dl>
+      ${(v.advertencias || []).map((aviso) => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
+  }).join('');
+}
+
+function exportarMedicion() {
+  const resultado = state.medicion;
+  const estimados = new Set(state.params?.nombres || []);
+  const coincide = resultado.vialidades.length === estimados.size &&
+    resultado.vialidades.every((v) => estimados.has(v.nombre_consultado));
+  return coincide && state.result
+    ? {estimacion_cartografica: state.result, medicion_ia: resultado}
+    : resultado;
+}
+
+function cambiarModo() {
+  state.modo = $('modo').value;
+  const imagen = state.modo === 'medicion';
+  $('opcionesMedicion').hidden = !imagen;
+  $('opcionesEstimacion').hidden = imagen;
+  $('ortofotoCard').hidden = !imagen;
+  $('proyecto').hidden = imagen;
+  $('ortofoto').disabled = !imagen;
+  $('go').textContent = imagen ? 'Medir superficie' : 'Calcular superficie';
+  $('capasMedicion').hidden = true;
+  $('exportCard').hidden = true;
+  $('results').replaceChildren();
+  document.querySelectorAll('button[data-fmt]:not([data-fmt="xlsx"])').forEach((b) => { b.hidden = imagen; });
+  clearEstimacion();
+  for (const clase of Object.keys(clasesMedicion)) alternarCapa(clase);
+  setStatus('');
+  if (imagen) {
+    renderMedicion();
+    listarOrtofotos().catch((e) => { $('statusOrtofoto').textContent = e.message; });
+  } else render();
+}
+
 // ---------- Exportación ----------
 async function exportFmt(f) {
-  if (!state.result) return;
+  const resultado = state.modo === 'medicion' ? state.medicion && exportarMedicion() : state.result;
+  if (!resultado) return;
   setStatus(`Generando ${f.toUpperCase()}…`, 'load');
   try {
-    const r = await api(`/api/export/${f}`, {resultado: state.result});
+    const r = await api(`/api/export/${f}`, {resultado});
     const blob = await r.blob();
     download(blob, `platinus.${f}`);
     setStatus(`${f.toUpperCase()} descargado.`, 'ok');
@@ -249,7 +436,13 @@ $('file').onchange = async (e) => {
 };
 
 // ---------- Eventos ----------
-$('form').addEventListener('submit', (e) => { e.preventDefault(); run(false); });
+instalarLeyenda();
+$('modo').addEventListener('change', cambiarModo);
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (state.modo === 'medicion') medir();
+  else run(false);
+});
 document.querySelectorAll('button[data-fmt]').forEach((b) => b.addEventListener('click', () => exportFmt(b.dataset.fmt)));
 const panel = $('panel');
 $('togglePanel').onclick = () => panel.classList.toggle('min');

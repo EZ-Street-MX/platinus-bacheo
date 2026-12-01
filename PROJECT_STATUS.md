@@ -11,6 +11,7 @@
 - [x] API + interfaz web inicial
 - [ ] Validación con mediciones reales
 - [ ] Integración de módulos de Codex (#2, #3)
+- [ ] Revisión de API, mapa y Excel de medición por imagen (#10)
 
 ## Pendiente (alto nivel)
 - Fase 1: búsqueda de vialidad por nombre (OSM/INEGI) y geometría del eje.

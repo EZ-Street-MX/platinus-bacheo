@@ -86,3 +86,110 @@ def test_export_errores(client, monkeypatch):
 def test_static_index():
     r = TestClient(api.app).get("/")
     assert r.status_code == 200 and "PLATINUS" in r.text
+
+
+@pytest.fixture
+def ortofoto(tmp_path, monkeypatch):
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.setattr(api, "ORTOFOTOS_DIR", tmp_path / "ortofotos")
+    ruta = tmp_path / "sintetica.tif"
+    with rasterio.open(
+        ruta, "w", driver="GTiff", width=16, height=16, count=3, dtype="uint8",
+        crs="EPSG:32612", transform=from_origin(500000, 3218000, 0.25, 0.25),
+    ) as tif:
+        tif.write(np.full((3, 16, 16), 60, dtype="uint8"))
+    return ruta.read_bytes()
+
+
+def subir(client, contenido):
+    return client.post(
+        "/api/ortofotos",
+        files={"archivo": ("../imagen.tif", contenido, "image/tiff")},
+        data={"fuente": "Sintética", "licencia": "CC0", "fecha": "2026-12-01"},
+    )
+
+
+def test_ortofoto_and_medicion(client, ortofoto, monkeypatch):
+    from platinus import medicion
+    from platinus.corridor import ViaNoEncontrada
+
+    assert client.get("/api/ortofotos").json() == []
+    r = subir(client, ortofoto)
+    assert r.status_code == 201, r.text
+    meta = r.json()
+    assert meta["gsd_m"] == 0.25 and meta["fecha"] == "2026-12-01"
+    assert client.get("/api/ortofotos").json() == [meta]
+    assert (api.ORTOFOTOS_DIR / f"{meta['id']}.tif").exists()
+
+    def medir(nombre, orto, modelo):
+        assert orto.fuente == "Sintética" and orto.licencia == "CC0" and modelo.nombre == "clasico"
+        if nombre == "Sin resultado":
+            raise ViaNoEncontrada("Vialidad no encontrada")
+        return {"nombre_osm": nombre, "asfalto_m2": 12.0, "desconocido_m2": 5.0}
+
+    monkeypatch.setattr(medicion, "medir", medir)
+    r = client.post("/api/medir", json={"nombres": [" X ", "Sin resultado"], "ortofoto_id": meta["id"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["tipo"] == "medicion_imagen"
+    assert r.json()["vialidades"] == [
+        {"nombre_consultado": "X", "nombre_osm": "X", "asfalto_m2": 12.0, "desconocido_m2": 5.0},
+        {"nombre_consultado": "Sin resultado", "error": "Vialidad no encontrada"},
+    ]
+
+
+def test_ortofoto_invalid(client, ortofoto, monkeypatch):
+    assert subir(client, b"not a tiff").status_code == 422
+    assert subir(client, b"II*\0bad tiff").status_code == 422
+    monkeypatch.setattr(api, "MAX_ORTOFOTO_BYTES", 100)
+    assert subir(client, ortofoto).status_code == 413
+    assert client.get("/api/ortofotos").json() == []
+
+
+def test_medicion_errores(client, ortofoto, monkeypatch):
+    body = {"nombres": ["X"], "ortofoto_id": "dbee1901-a654-4718-a2cc-5db983582d88"}
+    assert client.post("/api/medir", json=body).status_code == 404
+    assert client.post("/api/medir", json={**body, "ortofoto_id": "../x"}).status_code == 422
+    monkeypatch.setattr(api, "_find", lambda m, n: None)
+    assert client.post("/api/medir", json=body).status_code == 501
+    assert subir(client, ortofoto).status_code == 501
+
+
+def test_excel_medicion(client):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    estimacion = {
+        "vialidades": [],
+        "supuestos": {},
+        "totales": dict.fromkeys(
+            ("longitud_corredor_m", "superficie_bruta_m2", "compartida_m2", "concreto_m2",
+             "neta_asfalto_m2", "no_confirmado_m2", "excluidas_m2"), 0,
+        ) | {"rango_neta_m2": [0, 0]},
+    }
+    medicion = {
+        "tipo": "medicion_imagen",
+        "vialidades": [{
+            "nombre_osm": "X", "asfalto_m2": 12, "desconocido_m2": 3,
+            "excluidas_m2": {"banqueta": 2}, "fuente_imagen": "=A1", "licencia_imagen": "CC0",
+            "modelo": "clasico", "version": "0.1",
+        }],
+    }
+    r = client.post(
+        "/api/export/xlsx",
+        json={"resultado": {"estimacion_cartografica": estimacion, "medicion_ia": medicion}},
+    )
+    assert r.status_code == 200, r.text
+    wb = load_workbook(BytesIO(r.content))
+    assert wb.sheetnames == ["Estimación cartográfica", "Segmentos", "Medición IA"]
+    hoja = wb["Medición IA"]
+    valores = {encabezado.value: valor for encabezado, valor in zip(hoja[1], hoja[2], strict=True)}
+    assert valores["Asfalto medido (m²)"].value == 12
+    assert valores["Desconocido (m²)"].value == 3
+    assert valores["Banqueta (m²)"].value == 2
+    assert valores["Fuente"].data_type == "s"
+    r = client.post("/api/export/xlsx", json={"resultado": medicion})
+    assert load_workbook(BytesIO(r.content)).sheetnames == ["Medición IA"]
