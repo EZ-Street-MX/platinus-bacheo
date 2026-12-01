@@ -4,16 +4,16 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 
 ## Etapa 1 — Motor (OSM + ancho por segmento)
 - [x] E1-0 Arquitectura y metodología (`docs/DECISIONS.md` #7–10, `docs/METODOLOGIA.md`)
-- [~] (claude, 2026-12-01) E1-1 Motor `platinus/`: identificación, trayectoria, sentidos, cruces, anchos, superficie, segmentación, CLI, pruebas
+- [x] E1-1 Motor `platinus/`: identificación, trayectoria, sentidos, cruces, anchos, superficie, segmentación, CLI, pruebas
 - [~] (codex) E1-2 Exportación KML — #3
 - [~] (chatgpt) E1-3 Anchos normativos con citas — #5
 - [ ] E1-4 Validación inicial Solidaridad: medición manual de secciones de referencia → `docs/VALIDACION.md`
 
 ## Etapa 2 — Aplicación web
-- [ ] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
-- [ ] E2-2 Frontend Leaflet: buscador, lote ≤50, mapa satelital/cartográfico, polígono azul, inicio/fin, tabla de segmentos
-- [ ] E2-3 Correcciones manuales de ancho/límites + comparación automático vs corregido
-- [ ] E2-4 Exportación Excel/CSV/GeoJSON/KML desde la UI
+- [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
+- [x] E2-2 Frontend Leaflet: buscador, lote ≤50, mapa satelital/cartográfico, polígono azul, inicio/fin, tabla de segmentos
+- [~] (claude) E2-3 Correcciones manuales de ancho (hecho) / límites y agregar-eliminar superficies (pendiente) + comparación automático vs corregido
+- [~] E2-4 Exportación Excel/CSV/GeoJSON (hecho), KML (#3)
 - [ ] E2-5 Publicación (Docker, hosting gratuito)
 
 ## Etapa 3 — Imágenes y segmentación

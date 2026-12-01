@@ -1,13 +1,16 @@
 # PROJECT_STATUS
 
-**Fase:** 0 — Entorno de trabajo · **Actualizado:** 2026-12-01
+**Fase:** 1–2 — Motor y aplicación web inicial · **Actualizado:** 2026-12-01
 
 ## Hecho
 - [x] Entorno optimizado: reglas (CLAUDE/AGENTS), skills, hooks, caché, protocolo multi-IA.
 - [x] Herramientas: RTK (OSS), Context7 (CLI+caché), skills de Superpowers y Anthropic seleccionadas.
 
 ## En curso
-- (nada)
+- [x] Motor de cálculo con datos OSM reales (Solidaridad: ver HANDOFF)
+- [x] API + interfaz web inicial
+- [ ] Validación con mediciones reales
+- [ ] Integración de módulos de Codex (#2, #3)
 
 ## Pendiente (alto nivel)
 - Fase 1: búsqueda de vialidad por nombre (OSM/INEGI) y geometría del eje.

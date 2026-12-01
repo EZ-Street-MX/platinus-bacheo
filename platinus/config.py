@@ -7,8 +7,10 @@ CRS_CALCULO = "EPSG:32612"  # UTM 12N
 CRS_GEO = "EPSG:4326"
 
 # Ancho de carril: SUPUESTO configurable (no es una medición). Rango = sensibilidad, no intervalo estadístico.
-# NOM-004-SEDATU-2023 (DOF 12/04/2024), tablas 4–7, 52, 58: carriles 2.70–3.00 m (vías principales/bulevares),
-# hasta 3.30–3.50 m en carril exclusivo de transporte. Fuente: issue #5 (ChatGPT), pendiente de calibración de campo.
+# NOM-004-SEDATU-2023 (DOF 12/04/2024), tablas 4–7, 52, 58: carriles 2.70–3.00 m
+# (vías principales/bulevares),
+# hasta 3.30–3.50 m en carril exclusivo de transporte.
+# Fuente: issue #5 (ChatGPT), pendiente de calibración de campo.
 ANCHO_CARRIL_M = 3.10
 RANGO_ANCHO_CARRIL_M = (2.70, 3.50)
 
@@ -47,6 +49,9 @@ ESPEJOS_OVERPASS = [
 ]
 USER_AGENT = "platinus-bacheo/0.1"
 TIMEOUT_S = 180
+LIMITE_TOTAL_S = 420  # tope total por consulta (todos los espejos/reintentos)
+TIMEOUT_EXCLUSIONES_S = 60
+LIMITE_EXCLUSIONES_S = 120
 INTENTOS_POR_ESPEJO = 3
 BACKOFF_S = 1.0
 CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "overpass"

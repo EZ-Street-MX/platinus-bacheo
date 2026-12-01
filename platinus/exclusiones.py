@@ -11,20 +11,21 @@ from . import config, geo, overpass
 TIPOS = ("area:highway", "landuse=grass", "leisure=park", "isleta")
 
 
-def consulta(bbox_wgs: tuple[float, float, float, float]) -> str:
-    """bbox_wgs = (sur, oeste, norte, este)."""
-    b = ",".join(f"{v:.6f}" for v in bbox_wgs)
-    return (
-        "[out:json][timeout:120];("
-        f'way["area:highway"]({b});'
-        f'way["landuse"="grass"]({b});'
-        f'way["leisure"="park"]({b});'
-        f'way["area"="yes"]["highway"~"^(pedestrian|footway)$"]({b});'
-        f'relation["type"="multipolygon"]["area:highway"]({b});'
-        f'relation["type"="multipolygon"]["landuse"="grass"]({b});'
-        f'relation["type"="multipolygon"]["leisure"="park"]({b});'
-        ");out body geom;"
-    )
+def consulta(poligonos_wgs: list[list[tuple[float, float]]]) -> str:
+    """Filtro `poly` (lat lon ...) por polígono del corredor ampliado; más ligero que el bbox completo."""
+    partes = []
+    for anillo in poligonos_wgs:
+        f = 'poly:"' + " ".join(f"{lat:.6f} {lon:.6f}" for lon, lat in anillo) + '"'
+        partes += [
+            f'way["area:highway"]({f});',
+            f'way["landuse"="grass"]({f});',
+            f'way["leisure"="park"]({f});',
+            f'way["area"="yes"]["highway"~"^(pedestrian|footway)$"]({f});',
+            f'relation["type"="multipolygon"]["area:highway"]({f});',
+            f'relation["type"="multipolygon"]["landuse"="grass"]({f});',
+            f'relation["type"="multipolygon"]["leisure"="park"]({f});',
+        ]
+    return "[out:json][timeout:90];(" + "".join(partes) + ");out body geom;"
 
 
 def tipo_de(tags: dict) -> str:
@@ -79,13 +80,15 @@ def parsear(data: dict) -> dict[str, BaseGeometry]:
 
 
 def obtener(
-    bbox_utm: tuple[float, float, float, float], fetch: Callable[[str], dict] = overpass.fetch
+    corredor_utm: BaseGeometry, fetch: Callable[..., dict] = overpass.fetch
 ) -> dict[str, BaseGeometry]:
-    """bbox_utm = (xmin, ymin, xmax, ymax); se amplía MARGEN_EXCLUSIONES_M."""
-    m = config.MARGEN_EXCLUSIONES_M
-    xmin, ymin, xmax, ymax = bbox_utm
-    (oeste, sur), (este, norte) = (
-        geo.punto_a_wgs84(xmin - m, ymin - m),
-        geo.punto_a_wgs84(xmax + m, ymax + m),
-    )
-    return parsear(fetch(consulta((sur, oeste, norte, este))))
+    """Exclusiones OSM dentro del corredor ampliado MARGEN_EXCLUSIONES_M (simplificado a 10 m)."""
+    zona = corredor_utm.buffer(config.MARGEN_EXCLUSIONES_M).simplify(10)
+    anillos = []
+    for poli in getattr(zona, "geoms", [zona]):
+        anillos.append([geo.punto_a_wgs84(x, y) for x, y in poli.exterior.coords])
+    q = consulta(anillos)
+    if fetch is overpass.fetch:
+        lim = {"timeout_s": config.TIMEOUT_EXCLUSIONES_S, "limite_total_s": config.LIMITE_EXCLUSIONES_S}
+        return parsear(fetch(q, **lim))
+    return parsear(fetch(q))

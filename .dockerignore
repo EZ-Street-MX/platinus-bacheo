@@ -1,0 +1,7 @@
+.git
+.cache
+.claude
+tests
+metrics
+docs
+*.md

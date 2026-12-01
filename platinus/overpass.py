@@ -44,16 +44,27 @@ def _respuesta_valida(resp: httpx.Response) -> dict:
     return data
 
 
-def fetch(query: str, *, usar_cache: bool = True, espejos: list[str] | None = None) -> dict:
-    """Ejecuta `query` (Overpass QL, salida JSON). Agrega `_platinus` {espejo, obtenido_utc}."""
+def fetch(
+    query: str,
+    *,
+    usar_cache: bool = True,
+    espejos: list[str] | None = None,
+    timeout_s: float | None = None,
+    limite_total_s: float | None = None,
+) -> dict:
+    """Ejecuta `query` (Overpass QL, salida JSON). Agrega `_platinus` {espejo, obtenido_utc}.
+    `limite_total_s` corta los reintentos al agotarse (evita esperas de decenas de minutos)."""
     ruta = _ruta_cache(query)
     if usar_cache and (cacheado := _leer_cache(ruta)) is not None:
         return cacheado
     errores: list[str] = []
     headers = {"User-Agent": config.USER_AGENT}
-    with httpx.Client(timeout=config.TIMEOUT_S, headers=headers) as cliente:
+    fin = time.monotonic() + (limite_total_s or config.LIMITE_TOTAL_S)
+    with httpx.Client(timeout=timeout_s or config.TIMEOUT_S, headers=headers) as cliente:
         for espejo in config.ESPEJOS_OVERPASS if espejos is None else espejos:
             for intento in range(config.INTENTOS_POR_ESPEJO):
+                if time.monotonic() > fin:
+                    raise OverpassError("tiempo límite agotado: " + " | ".join(errores[-4:]))
                 try:
                     data = _respuesta_valida(cliente.post(espejo, data={"data": query}))
                 except (httpx.HTTPError, ValueError) as exc:

@@ -62,7 +62,7 @@ def _exclusiones(
         avisos.append(AVISO_SIN_EXCLUSIONES)
         return None
     try:
-        return exclusiones.obtener(bruto.bounds, fetch)
+        return exclusiones.obtener(bruto, fetch)
     except overpass.OverpassError as exc:
         avisos.append(f"{AVISO_SIN_EXCLUSIONES}: {exc}")
         return None
