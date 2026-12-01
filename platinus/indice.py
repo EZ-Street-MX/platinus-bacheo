@@ -9,7 +9,11 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import config, names, overpass
+from pyproj import Transformer
+from shapely.geometry import LineString, box, shape
+from shapely.ops import transform as reproyectar
+
+from . import config, exclusiones, names, overpass
 
 _CLASES = sorted(config.CLASES_INCLUIDAS | {"service", "road", "track"})
 _FILTRO = "|".join(_CLASES)
@@ -29,6 +33,8 @@ CREATE TABLE nombres (
     normalizado TEXT NOT NULL, way_id INTEGER NOT NULL, PRIMARY KEY (normalizado, way_id)
 ) WITHOUT ROWID;
 CREATE TABLE metadatos (json TEXT NOT NULL);
+CREATE TABLE exclusiones (id INTEGER PRIMARY KEY, tipo TEXT NOT NULL, wkb BLOB NOT NULL);
+CREATE VIRTUAL TABLE exclusiones_rtree USING rtree(id, minx, maxx, miny, maxy);
 """
 
 
@@ -42,18 +48,30 @@ def _teselas(bbox):
 
 
 def _descargar(bbox):
-    vias = {}
+    vias, poligonos = {}, {}
     fechas = []
     for tesela in _teselas(bbox):
         caja = ",".join(map(str, tesela))
-        consulta = f'[out:json][timeout:90];way["highway"~"^({_FILTRO})$"]({caja});out body geom;'
+        consulta = (
+            "[out:json][timeout:90];("
+            f'way["highway"~"^({_FILTRO})$"]({caja});'
+            f'nwr["area:highway"]({caja});'
+            f'nwr["landuse"="grass"]({caja});'
+            f'nwr["leisure"="park"]({caja});'
+            f'way["area"="yes"]["highway"~"^(pedestrian|footway)$"]({caja});'
+            ");out body geom;"
+        )
         data = overpass.fetch(consulta)
         if fecha := data.get("osm3s", {}).get("timestamp_osm_base"):
             fechas.append(fecha)
         for via in data["elements"]:
-            if via["type"] == "way" and via.get("geometry"):
+            tags = via.get("tags", {})
+            if via["type"] == "way" and via.get("geometry") and tags.get("highway") in _CLASES:
                 vias[via["id"]] = via
-    return vias, min(fechas, default=None), "OpenStreetMap vía Overpass"
+            if exclusiones.es_exclusion(tags) and (g := exclusiones.poligono_osm(via)) is not None:
+                if not g.is_empty:
+                    poligonos[(via["type"], via["id"])] = exclusiones.tipo_de(tags), g
+    return vias, poligonos, min(fechas, default=None), "OpenStreetMap vía Overpass"
 
 
 def _leer_pbf(ruta, bbox):
@@ -62,15 +80,28 @@ def _leer_pbf(ruta, bbox):
     except ImportError as exc:
         raise RuntimeError("Para leer un PBF local, instala osmium en el entorno del constructor") from exc
 
-    from shapely.geometry import LineString, box
-
     sur, oeste, norte, este = bbox
     zona = box(oeste, sur, este, norte)
-    vias = {}
+    vias, poligonos = {}, {}
+    transformar = Transformer.from_crs(config.CRS_GEO, config.CRS_CALCULO, always_xy=True).transform
+    fabrica = osmium.geom.GeoJSONFactory()
     lector = osmium.FileProcessor(ruta).with_locations("sparse_file_array")
-    lector.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
-    lector.with_filter(osmium.filter.KeyFilter("highway"))
+    claves = ("highway", "area:highway", "landuse", "leisure")
+    lector.with_areas(osmium.filter.KeyFilter(*claves))
+    lector.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY | osmium.osm.AREA))
+    lector.with_filter(osmium.filter.KeyFilter(*claves))
     for via in lector:
+        if via.is_area():
+            if exclusiones.es_exclusion(via.tags):
+                try:
+                    g = shape(json.loads(fabrica.create_multipolygon(via)))
+                except (RuntimeError, osmium.InvalidLocationError):
+                    continue
+                if g.intersects(zona):
+                    g = reproyectar(transformar, g).buffer(0)
+                    if not g.is_empty:
+                        poligonos[via.id] = exclusiones.tipo_de(via.tags), g
+            continue
         if via.tags.get("highway") not in _CLASES:
             continue
         if len(via.nodes) < 2 or not all(n.location.valid() for n in via.nodes):
@@ -88,7 +119,7 @@ def _leer_pbf(ruta, bbox):
             }
     with osmium.io.Reader(ruta) as lector:
         fecha = lector.header().get("osmosis_replication_timestamp") or None
-    return vias, fecha, f"OpenStreetMap PBF local ({Path(ruta).name})"
+    return vias, poligonos, fecha, f"OpenStreetMap PBF local ({Path(ruta).name})"
 
 
 def construir(bbox: tuple[float, float, float, float], destino: Path) -> dict:
@@ -97,7 +128,7 @@ def construir(bbox: tuple[float, float, float, float], destino: Path) -> dict:
     if not (-90 <= sur < norte <= 90 and -180 <= oeste < este <= 180):
         raise ValueError("bbox inválido: usa (sur, oeste, norte, este)")
     pbf = os.getenv("PLATINUS_OSM_PBF")
-    vias, fecha, fuente = _leer_pbf(pbf, bbox) if pbf else _descargar(bbox)
+    vias, poligonos, fecha, fuente = _leer_pbf(pbf, bbox) if pbf else _descargar(bbox)
     nodos_nom = {n for v in vias.values() if v["tags"].get("name") for n in v["nodes"]}
     metadatos = {
         "fecha_snapshot": fecha,
@@ -135,6 +166,13 @@ def construir(bbox: tuple[float, float, float, float], destino: Path) -> dict:
                     variantes = {names.normalize(n) for n in [nombre, *(alterno or "").split(";")]}
                     db.executemany("INSERT INTO nombres VALUES (?, ?)", ((n, way_id) for n in variantes if n))
             metadatos["n_vias"] = db.execute("SELECT count(*) FROM ways").fetchone()[0]
+            for i, (tipo, g) in enumerate(poligonos.values(), start=1):
+                xmin, ymin, xmax, ymax = g.bounds
+                db.execute("INSERT INTO exclusiones VALUES (?, ?, ?)", (i, tipo, g.wkb))
+                db.execute(
+                    "INSERT INTO exclusiones_rtree VALUES (?, ?, ?, ?, ?)", (i, xmin, xmax, ymin, ymax)
+                )
+            metadatos["n_exclusiones"] = len(poligonos)
             db.execute("INSERT INTO metadatos VALUES (?)", (json.dumps(metadatos),))
         ruta.replace(destino)
     finally:

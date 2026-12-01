@@ -31,3 +31,8 @@ en PDF directamente en Python. pypdf se usa solo en pruebas para verificar el co
 
 El modelo exporta logits con forma dinámica NCHW. El manifiesto ONNX identifica el esquema de etiquetas.
 OpenEarthMap aporta clases de cobertura y vialidad, con separación experimental de pavimentos por el método clásico.
+
+## Exclusiones OSM locales (#29)
+
+El constructor guarda polígonos UTM como WKB y usa un R-tree para filtrar por extensión. Los índices previos
+siguen resolviendo nombres y se reconstruyen para activar exclusiones en modo local.

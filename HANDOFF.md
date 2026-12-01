@@ -3,6 +3,7 @@
 **Agente:** Codex · **Fecha:** 2026-12-01 · **Rama:** `codex/proyectos`
 
 ## Qué se realizó
+- #29 listo para revisión: el índice guarda 698 exclusiones OSM; reconstrucción Sonora 6,49 s, nueve vialidades en 4,04 s sin red. Ver el PR para áreas por vialidad.
 - #27 listo para revisión. Inferencia ONNX en CPU, entrenamiento y evaluación reproducibles; piloto Aachen con IoU vialidad 0. Ver docs/MODELO.md. 31 pruebas específicas.
 - Integrados PRs de Codex: #18 índice local (#7), #19 medición por ortofoto en API/mapa/Excel (#10), #17 presupuesto (#2), #16 KML (#3).
 - Etapa 3 completa en código: `indice.py` → `corridor.py` → `raster.py` → `segmentacion.py` (clásico 0.1) → `vectorizar.py` → `medicion.py` → API `/api/ortofotos`, `/api/medir` → capas por clase en web → hoja Excel "Medición IA".
