@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "platinus"
+version = "0.1.0"
+description = "PLATINUS: motor de cálculo de m² de carpeta asfáltica por vialidad (Hermosillo, Sonora)"
+requires-python = ">=3.11"
+dependencies = [
+    "shapely>=2.0",
+    "pyproj>=3.6",
+    "httpx>=0.27",
+    "rapidfuzz>=3.0",
+    "openpyxl>=3.1",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[tool.setuptools]
+packages = ["platinus"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

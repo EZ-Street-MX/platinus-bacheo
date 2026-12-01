@@ -9,3 +9,5 @@
 - Docs de librerías: skill `context7-docs` (CLI con caché, sin servidor MCP).
 - Antes de afirmar que algo funciona: skill `verification-before-completion`.
 - Al cerrar: actualizar `HANDOFF.md`, `PROJECT_STATUS.md`, `TASKS.md` y hacer commit + push a la rama asignada.
+- Modelo: proyecto configurado con Sonnet por defecto (`.claude/settings.json`); subagentes en `.claude/agents/` (Haiku/Sonnet/Opus).
+  Si la sesión corre en Opus y la tarea es rutinaria, delegar a `desarrollador`/`explorador` o sugerir al usuario `/model sonnet`.

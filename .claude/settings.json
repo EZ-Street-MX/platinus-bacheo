@@ -5,7 +5,8 @@
     "RTK_SUPPRESS_HOOK_WARNING": "1",
     "NODE_USE_ENV_PROXY": "1",
     "NODE_NO_WARNINGS": "1",
-    "PYTHONDONTWRITEBYTECODE": "1"
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "haiku"
   },
   "permissions": {
     "allow": [
@@ -25,7 +26,9 @@
       "Bash(pytest:*)",
       "Bash(python -m pytest:*)",
       "Bash(ruff check:*)",
-      "Bash(ruff format:*)"
+      "Bash(ruff format:*)",
+      "Bash(python3 -m platinus:*)",
+      "Bash(gh api repos/EZ-Street-MX/platinus-bacheo/issues:*)"
     ],
     "deny": [
       "Read(./.env)",
@@ -57,6 +60,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/usage_log.py\"",
+            "timeout": 20
+          }
+        ]
+      }
     ]
-  }
+  },
+  "model": "sonnet"
 }

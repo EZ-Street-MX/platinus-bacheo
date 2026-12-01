@@ -1,0 +1,42 @@
+"""Utilidades geométricas: reproyección WGS84 <-> UTM y GeoJSON."""
+
+import json
+
+import numpy as np
+import shapely
+from pyproj import Transformer
+from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry.base import BaseGeometry
+
+from . import config
+
+_IDA = Transformer.from_crs(config.CRS_GEO, config.CRS_CALCULO, always_xy=True)
+_VUELTA = Transformer.from_crs(config.CRS_CALCULO, config.CRS_GEO, always_xy=True)
+
+
+def a_utm(lons: list[float], lats: list[float]) -> list[tuple[float, float]]:
+    xs, ys = _IDA.transform(lons, lats)
+    return list(zip(xs, ys, strict=True))
+
+
+def punto_a_wgs84(x: float, y: float) -> tuple[float, float]:
+    """(lon, lat)."""
+    return _VUELTA.transform(x, y)
+
+
+def a_geojson(geom: BaseGeometry | None) -> dict | None:
+    """Geometría UTM -> GeoJSON WGS84 (6 decimales); None si está vacía."""
+    if geom is None or geom.is_empty:
+        return None
+    wgs = shapely.set_precision(
+        shapely.transform(geom, lambda c: np.column_stack(_VUELTA.transform(c[:, 0], c[:, 1]))), 1e-6
+    )
+    return json.loads(shapely.to_geojson(wgs))
+
+
+def solo_poligonos(geom: BaseGeometry) -> BaseGeometry:
+    """Descarta líneas/puntos residuales de operaciones booleanas."""
+    partes = [p for p in shapely.get_parts(geom) if isinstance(p, Polygon) and not p.is_empty]
+    if not partes:
+        return Polygon()
+    return partes[0] if len(partes) == 1 else MultiPolygon(partes)

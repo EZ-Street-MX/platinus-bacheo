@@ -1,0 +1,257 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (n, d = 1) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('es-MX', {minimumFractionDigits: d, maximumFractionDigits: d});
+const KEY = 'platinus:proyecto';
+
+const state = {params: null, result: null, auto: null, overrides: {}, history: []};
+let segLayers = {}, selId = null;
+
+// ---------- Mapa ----------
+const map = L.map('map', {zoomControl: true}).setView([29.0892, -110.9613], 12);
+const carto = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; Colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Imágenes &copy; Esri, Maxar, Earthstar Geographics y la comunidad de usuarios de GIS'});
+carto.addTo(map);
+L.control.layers({'Cartográfico': carto, 'Satelital': sat}, null, {position: 'topright'}).addTo(map);
+L.control.scale({imperial: false}).addTo(map);
+const gNeta = L.layerGroup().addTo(map), gSeg = L.layerGroup().addTo(map), gMk = L.layerGroup().addTo(map);
+
+function matClass(m) {
+  const t = String(m || '').toLowerCase();
+  if (t.includes('concret')) return 'concreto';
+  if (t.includes('asfalt')) return 'asfalto';
+  return 'no_confirmado';
+}
+const segStyle = (m, sel) => {
+  const c = matClass(m);
+  const base = {weight: sel ? 3 : 1, color: sel ? '#f59e0b' : '#073a7c', opacity: 1};
+  if (c === 'asfalto') return {...base, fillColor: '#0a4da2', fillOpacity: sel ? .55 : .3};
+  if (c === 'concreto') return {...base, color: sel ? '#f59e0b' : '#7a5c00', fillColor: '#d4a017', fillOpacity: .3, dashArray: '2 3'};
+  return {...base, color: sel ? '#f59e0b' : '#555', fillColor: '#8a8f98', fillOpacity: .45, dashArray: '5 4'};
+};
+function marker(pt, color, label) {
+  const ll = ptLatLng(pt);
+  if (!ll) return;
+  const m = L.marker(ll, {icon: L.divIcon({className: 'mk', html: `<span style="background:${color}"></span>`, iconSize: [16, 16]})});
+  m.bindTooltip(label, {permanent: false, direction: 'top'}).addTo(gMk);
+}
+function ptLatLng(p) {
+  if (!p) return null;
+  if (Array.isArray(p)) return p.length >= 2 ? [p[1], p[0]] : null;           // [lon, lat]
+  if (p.type === 'Point') return [p.coordinates[1], p.coordinates[0]];
+  if (p.geometry) return ptLatLng(p.geometry);
+  const lat = p.lat ?? p.latitude, lon = p.lon ?? p.lng ?? p.longitude;
+  return lat != null && lon != null ? [lat, lon] : null;
+}
+
+function draw(res) {
+  gNeta.clearLayers(); gSeg.clearLayers(); gMk.clearLayers(); segLayers = {}; selId = null;
+  const bounds = L.featureGroup();
+  (res.vialidades || []).forEach((v) => {
+    if (v.geometria) {
+      const l = L.geoJSON(v.geometria, {style: {color: '#0a4da2', weight: 1, fillColor: '#0a4da2', fillOpacity: .22}, interactive: false});
+      l.addTo(gNeta); bounds.addLayer(l);
+    }
+    if (v.geometria_no_confirmado) {
+      const l = L.geoJSON(v.geometria_no_confirmado, {style: {color: '#555', weight: 1, dashArray: '5 4', fillColor: '#8a8f98', fillOpacity: .5}, interactive: false});
+      l.addTo(gNeta); bounds.addLayer(l);
+    }
+    (v.segmentos || []).forEach((s) => {
+      if (!s.geometry) return;
+      const l = L.geoJSON(s.geometry, {style: () => segStyle(s.material, false)});
+      l.bindTooltip(`${esc(s.id)} · ${fmt(s.area_m2)} m² · ${fmt(s.ancho_m, 2)} m`, {sticky: true});
+      l.on('click', () => selectSeg(s.id, true));
+      l.addTo(gSeg); segLayers[s.id] = {layer: l, mat: s.material};
+    });
+    marker(v.inicio, '#1a9a4a', `Inicio: ${v.cruce_inicial || 'sin cruce identificado'}`);
+    marker(v.fin, '#d92d20', `Fin: ${v.cruce_final || 'sin cruce identificado'}`);
+  });
+  [gNeta, gMk].forEach((g) => g.eachLayer((l) => bounds.addLayer(l)));
+  try { const b = bounds.getBounds(); if (b.isValid()) map.fitBounds(b, {padding: [30, 30]}); } catch (e) { /* sin geometría */ }
+}
+
+function selectSeg(id, scroll) {
+  if (selId && segLayers[selId]) segLayers[selId].layer.setStyle(segStyle(segLayers[selId].mat, false));
+  document.querySelectorAll('tr.sel').forEach((r) => r.classList.remove('sel'));
+  selId = id;
+  const o = segLayers[id];
+  if (o) { o.layer.setStyle(segStyle(o.mat, true)); o.layer.bringToFront(); try { map.fitBounds(o.layer.getBounds(), {maxZoom: 17, padding: [60, 60]}); } catch (e) { /* vacío */ } }
+  const row = document.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
+  if (row) { row.classList.add('sel'); if (scroll) row.scrollIntoView({block: 'nearest'}); }
+}
+
+// ---------- Estado / UI ----------
+function setStatus(msg, cls = '') { const s = $('status'); s.className = cls; s.innerHTML = cls === 'load' ? `<span class="spin"></span>${esc(msg)}` : esc(msg); }
+
+function names() {
+  const l = [$('q').value, ...$('lote').value.split('\n')].map((x) => x.trim()).filter(Boolean);
+  return [...new Set(l)];
+}
+
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  } catch (e) { throw new Error('No hay conexión con el servidor.'); }
+  if (!r.ok) {
+    let d = '';
+    try { const j = await r.json(); d = Array.isArray(j.detail) ? j.detail.map((x) => (x.loc || []).slice(1).join('.') + ': ' + x.msg).join('; ') : j.detail; } catch (e) { /* no JSON */ }
+    throw new Error(d || `Error ${r.status} del servidor.`);
+  }
+  return r;
+}
+
+async function run(withOverrides) {
+  const nombres = names();
+  if (!nombres.length) { setStatus('Escriba al menos una vialidad.', 'err'); return; }
+  if (nombres.length > 50) { setStatus('El lote admite máximo 50 vialidades.', 'err'); return; }
+  const carril = $('carril').value ? parseFloat($('carril').value) : null;
+  const params = {nombres, seg_m: parseInt($('seg').value, 10), ancho_carril_m: carril};
+  const body = {...params};
+  if (!carril) delete body.ancho_carril_m;
+  if (withOverrides && Object.keys(state.overrides).length) body.overrides = state.overrides;
+  $('go').disabled = true;
+  setStatus(withOverrides ? 'Recalculando con anchos corregidos…' : 'Consultando OpenStreetMap y calculando… puede tardar unos segundos.', 'load');
+  try {
+    const res = await (await api('/api/analyze', body)).json();
+    if (!withOverrides) { state.auto = res; state.overrides = {}; }
+    else if (!state.auto) state.auto = null;
+    state.params = params; state.result = res;
+    if (withOverrides) {
+      state.history.push({fecha: new Date().toISOString(), correcciones: {...state.overrides}, neta_total_m2: res.totales?.neta_asfalto_m2 ?? null});
+    }
+    render();
+    const n = (res.vialidades || []).length;
+    setStatus(n ? `Listo: ${n} vialidad${n > 1 ? 'es' : ''} analizada${n > 1 ? 's' : ''}.` : 'Sin resultados.', n ? 'ok' : 'err');
+  } catch (e) { setStatus(e.message, 'err'); }
+  finally { $('go').disabled = false; }
+}
+
+function autoOf(v) { return (state.auto?.vialidades || []).find((a) => a.nombre_consultado === v.nombre_consultado); }
+
+function render() {
+  const res = state.result;
+  if (!res) return;
+  draw(res);
+  $('exportCard').hidden = false;
+  $('histBox').hidden = !state.history.length;
+  $('hist').innerHTML = state.history.map((h) => `<li>${esc(new Date(h.fecha).toLocaleString('es-MX'))}: ${Object.keys(h.correcciones).length} ancho(s) corregido(s)${h.neta_total_m2 != null ? ` → neta ${fmt(h.neta_total_m2)} m²` : ''}</li>`).join('');
+  const t = res.totales || {};
+  const tot = (res.vialidades || []).length > 1 || Object.keys(t).length ? `<section class="card tot"><h2>Totales del lote</h2><dl>
+    ${row('Superficie bruta', t.superficie_bruta_m2, 'm²')}${row('Excluidas', t.excluidas_m2, 'm²')}
+    ${row('Neta asfalto', t.neta_asfalto_m2, 'm²', true)}${row('No confirmado', t.no_confirmado_m2, 'm²')}${row('Concreto hidráulico', t.concreto_m2, 'm²')}</dl></section>` : '';
+  $('results').innerHTML = tot + (res.vialidades || []).map(vialHtml).join('');
+  document.querySelectorAll('tbody tr').forEach((tr) => tr.addEventListener('click', (e) => { if (e.target.tagName !== 'INPUT') selectSeg(tr.dataset.id, false); }));
+  document.querySelectorAll('input[data-seg]').forEach((i) => i.addEventListener('input', onEdit));
+  document.querySelectorAll('button[data-recalc]').forEach((b) => b.addEventListener('click', () => run(true)));
+}
+const row = (k, v, u, big) => v == null ? '' : `<dt>${esc(k)}</dt><dd${big ? ' class="big"' : ''}>${fmt(v)} ${u}</dd>`;
+
+function vialHtml(v, i) {
+  const alt = (v.alternativas || []).map((a) => esc(typeof a === 'string' ? a : (a.nombre || a.name || JSON.stringify(a))));
+  const rg = v.rango_neta_m2;
+  const rango = Array.isArray(rg) ? `${fmt(rg[0])} – ${fmt(rg[1])} m²` : (rg && typeof rg === 'object' ? `${fmt(rg.min ?? rg.minimo)} – ${fmt(rg.max ?? rg.maximo)} m²` : null);
+  const confs = v.confianza_pct_longitud
+    ? Object.entries(v.confianza_pct_longitud).map(([k, x]) => `${k} ${fmt(x, 0)} %`)
+    : [...new Set((v.segmentos || []).map((s) => s.confianza).filter(Boolean))];
+  const fuentes = v.fuentes ? (Array.isArray(v.fuentes) ? v.fuentes : Object.values(v.fuentes)).map((f) => esc(typeof f === 'string' ? f : JSON.stringify(f))) : [];
+  const a = autoOf(v);
+  let cmp = '';
+  if (a && Object.keys(state.overrides).length === 0 && state.history.length) cmp = cmpHtml(a, v);
+  else if (a && a !== v && v.neta_asfalto_m2 != null) cmp = cmpHtml(a, v);
+  return `<section class="card" data-v="${i}"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>
+  <div class="small">Consultado: ${esc(v.nombre_consultado)}${alt.length ? `<br>Alternativas: ${alt.join(', ')}` : ''}</div>
+  <dl>
+    <dt>Cruce inicial</dt><dd>${esc(v.cruce_inicial || 'sin cruce identificado')}</dd>
+    <dt>Cruce final</dt><dd>${esc(v.cruce_final || 'sin cruce identificado')}</dd>
+    ${row('Longitud corredor', v.longitud_corredor_m, 'm')}
+    ${v.longitud_por_sentido_m != null ? `<dt>Longitud por sentido</dt><dd>${esc(typeof v.longitud_por_sentido_m === 'object' ? Object.entries(v.longitud_por_sentido_m).map(([k, x]) => `${k}: ${fmt(x)} m`).join(' · ') : fmt(v.longitud_por_sentido_m) + ' m')}</dd>` : ''}
+    ${row('Superficie bruta', v.superficie_bruta_m2, 'm²')}${row('Excluidas', v.excluidas_m2, 'm²')}
+    ${row('Neta asfalto', v.neta_asfalto_m2, 'm²', true)}${row('No confirmado', v.no_confirmado_m2, 'm²')}${row('Concreto', v.concreto_m2, 'm²')}
+    ${rango ? `<dt>Rango neta (sensibilidad)</dt><dd>${rango}</dd>` : ''}
+    ${confs.length ? `<dt>Confianza (% longitud)</dt><dd>${confs.map((c) => `<span class="conf">${esc(c)}</span>`).join(' ')}</dd>` : ''}
+  </dl>
+  ${(v.advertencias || []).map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
+  ${fuentes.length ? `<details><summary>Fuentes</summary><ul>${fuentes.map((f) => `<li>${f}</li>`).join('')}</ul></details>` : ''}
+  <div class="tablewrap"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
+  ${(v.segmentos || []).map((s) => segRow(s)).join('')}</tbody></table></div>
+  <button data-recalc style="margin-top:8px">Recalcular con anchos corregidos</button>
+  <div class="cmp" id="cmp-${i}" ${cmp ? '' : 'hidden'}>${cmp}</div></section>`;
+}
+function segRow(s) {
+  const ov = state.overrides[s.id];
+  return `<tr data-id="${esc(s.id)}"><td>${esc(s.id)}</td><td>${esc(s.sentido)}</td><td>${fmt(s.km_ini, 2)}–${fmt(s.km_fin, 2)}</td><td>${esc(s.carriles ?? '')}</td>
+  <td><input type="number" step="0.1" min="1" max="100" data-seg="${esc(s.id)}" data-orig="${s.ancho_m}" value="${ov ?? s.ancho_m}" class="${ov != null ? 'mod' : ''}" aria-label="Ancho del segmento ${esc(s.id)}"></td>
+  <td class="l">${esc(s.fuente_ancho)}</td><td class="l">${esc(s.material)}</td><td>${fmt(s.area_m2)}</td></tr>`;
+}
+function cmpHtml(a, v) {
+  const x = a.neta_asfalto_m2, y = v.neta_asfalto_m2;
+  if (x == null || y == null) return '';
+  const d = y - x, p = x ? d / x * 100 : 0, c = d >= 0 ? 'pos' : 'neg';
+  return `<b>Automático vs corregido</b><br>Automático: ${fmt(x)} m² · Corregido: ${fmt(y)} m² · <span class="${c}">Δ ${d >= 0 ? '+' : ''}${fmt(d)} m² (${d >= 0 ? '+' : ''}${fmt(p, 2)} %)</span>`;
+}
+function onEdit(e) {
+  const i = e.target, id = i.dataset.seg, orig = parseFloat(i.dataset.orig), val = parseFloat(i.value);
+  if (isFinite(val) && val > 0 && val <= 100 && Math.abs(val - orig) > 1e-9) { state.overrides[id] = val; i.classList.add('mod'); }
+  else { delete state.overrides[id]; i.classList.remove('mod'); }
+}
+
+// ---------- Exportación ----------
+async function exportFmt(f) {
+  if (!state.result) return;
+  setStatus(`Generando ${f.toUpperCase()}…`, 'load');
+  try {
+    const r = await api(`/api/export/${f}`, {resultado: state.result});
+    const blob = await r.blob();
+    download(blob, `platinus.${f}`);
+    setStatus(`${f.toUpperCase()} descargado.`, 'ok');
+  } catch (e) { setStatus(e.message, 'err'); }
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- Proyecto ----------
+const projectObj = () => ({version: 1, guardado: new Date().toISOString(), params: state.params, result: state.result, auto: state.auto, overrides: state.overrides, history: state.history});
+function applyProject(p) {
+  if (!p || typeof p !== 'object' || !p.result || !Array.isArray(p.result.vialidades)) throw new Error('Archivo de proyecto no válido.');
+  state.params = p.params || null; state.result = p.result; state.auto = p.auto || null;
+  state.overrides = p.overrides || {}; state.history = Array.isArray(p.history) ? p.history : [];
+  if (state.params) {
+    $('q').value = ''; $('lote').value = (state.params.nombres || []).join('\n');
+    $('seg').value = String(state.params.seg_m || 100); $('carril').value = state.params.ancho_carril_m || '';
+  }
+  render();
+}
+$('save').onclick = () => {
+  if (!state.result) return setStatus('No hay resultados que guardar.', 'err');
+  try { localStorage.setItem(KEY, JSON.stringify(projectObj())); setStatus('Proyecto guardado en este navegador.', 'ok'); }
+  catch (e) { setStatus('No se pudo guardar en el navegador (almacenamiento no disponible o lleno). Use «Exportar JSON».', 'err'); }
+};
+$('load').onclick = () => {
+  try {
+    const t = localStorage.getItem(KEY);
+    if (!t) return setStatus('No hay proyecto guardado en este navegador.', 'err');
+    applyProject(JSON.parse(t)); setStatus('Proyecto cargado.', 'ok');
+  } catch (e) { setStatus(e.message || 'No se pudo cargar el proyecto.', 'err'); }
+};
+$('expJson').onclick = () => {
+  if (!state.result) return setStatus('No hay resultados que exportar.', 'err');
+  download(new Blob([JSON.stringify(projectObj(), null, 1)], {type: 'application/json'}), 'proyecto-platinus.json');
+};
+$('impJson').onclick = () => $('file').click();
+$('file').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { applyProject(JSON.parse(await f.text())); setStatus('Proyecto importado.', 'ok'); }
+  catch (err) { setStatus(err.message.startsWith('Archivo') ? err.message : 'El archivo no es un JSON válido.', 'err'); }
+};
+
+// ---------- Eventos ----------
+$('form').addEventListener('submit', (e) => { e.preventDefault(); run(false); });
+document.querySelectorAll('button[data-fmt]').forEach((b) => b.addEventListener('click', () => exportFmt(b.dataset.fmt)));
+const panel = $('panel');
+$('togglePanel').onclick = () => panel.classList.toggle('min');
+$('handle').onclick = () => panel.classList.toggle('min');
+window.addEventListener('resize', () => map.invalidateSize());

@@ -1,23 +1,31 @@
 # TASKS — por prioridad
 
-Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho
+Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = issue de GitHub
 
-## P0 — Fundamentos
-- [ ] P0-1 Confirmar stack (Python 3.11+, GeoPandas/Shapely 2/pyproj; UI web ligera) → `docs/DECISIONS.md`
-- [ ] P0-2 Esqueleto: `pyproject.toml`, `src/platinus/`, `tests/`, `ruff`, `pytest`
-- [ ] P0-3 Módulo geometría: área sin doble conteo, buffer de ancho variable, pruebas analíticas
-- [ ] P0-4 Fuente OSM: búsqueda por nombre (normalización + fuzzy) vía Overpass con caché y fixtures
+## Etapa 1 — Motor (OSM + ancho por segmento)
+- [x] E1-0 Arquitectura y metodología (`docs/DECISIONS.md` #7–10, `docs/METODOLOGIA.md`)
+- [x] E1-1 Motor `platinus/`: identificación, trayectoria, sentidos, cruces, anchos, superficie, segmentación, CLI, pruebas
+- [~] (codex) E1-2 Exportación KML — #3
+- [~] (chatgpt) E1-3 Anchos normativos con citas — #5
+- [ ] E1-4 Validación inicial Solidaridad: medición manual de secciones de referencia → `docs/VALIDACION.md`
 
-## P1 — Cálculo
-- [ ] P1-1 Inferir carriles/anchos (OSM + reglas) con banderas de incertidumbre
-- [ ] P1-2 Polígono de rodamiento: tramos, curvas, intersecciones, exclusión de camellones
-- [ ] P1-3 Cruce con INEGI (entorno urbano: recubrimiento, banqueta, camellón)
-- [ ] P1-4 Reporte por vialidad (CSV/JSON) con fuente y fecha por cifra
+- [ ] E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
 
-## P2 — Imágenes e IA
-- [ ] P2-1 Evaluar fuentes de ortofotos (GSD, fecha, licencia)
-- [ ] P2-2 Pipeline de teselas + segmentación asfalto/concreto; dataset de validación manual
+## Etapa 2 — Aplicación web
+- [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
+- [x] E2-2 Frontend Leaflet: buscador, lote ≤50, mapa satelital/cartográfico, polígono azul, inicio/fin, tabla de segmentos
+- [~] (claude) E2-3 Correcciones manuales de ancho (hecho) / límites y agregar-eliminar superficies (pendiente) + comparación automático vs corregido
+- [~] E2-4 Exportación Excel/CSV/GeoJSON (hecho), KML (#3)
+- [ ] E2-5 Publicación (Docker, hosting gratuito)
 
-## P3 — Interfaz y validación
-- [ ] P3-1 UI: búsqueda + mapa + tabla + exportación
-- [ ] P3-2 Validación con mediciones de campo de vialidades de referencia
+## Etapa 3 — Imágenes y segmentación
+- [~] (chatgpt) E3-1 Fuentes de ortofotos y licencias — #4
+- [ ] E3-2 Pipeline de teselas + segmentación (asfalto/concreto/camellón) y validación
+
+## Etapa 4 — Bacheo y proyectos
+- [~] (codex) E4-1 Calculadora de bacheo y presupuesto — #2
+- [ ] E4-2 Guardado de proyectos e historial
+- [ ] E4-3 Reportes
+
+## Mantenimiento
+- [ ] P-OPT Revisión mensual de herramientas de optimización (próxima: 2027-01)

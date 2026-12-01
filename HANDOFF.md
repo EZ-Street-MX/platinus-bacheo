@@ -3,24 +3,26 @@
 **Agente:** Claude Code · **Fecha:** 2026-12-01 · **Rama:** `claude/platinus-repo-optimization-j69fsp`
 
 ## Qué se realizó
-- Configuración del entorno de trabajo optimizado (sin código de la aplicación).
-- RTK OSS v0.49.0 instalado vía `scripts/setup-tools.sh` + hook PreToolUse (`.claude/hooks/rtk-rewrite.sh`).
-- Context7 vía CLI con caché (`scripts/docs.sh`); caché HTTP genérica (`scripts/cached_fetch.sh`).
-- 12 skills propias + 5 copiadas (Superpowers ×3, Anthropic ×2) en `.claude/skills/`.
-- Entorno cloud `platinus-bacheo` con red a Context7, Overpass, Nominatim, INEGI y setup script.
+- Etapa 1 (motor) y base de Etapa 2 (API + web) funcionando con datos reales de OSM.
+- Motor `platinus/`: identificación por nombre, sentidos, cruces inicio/fin, ancho por segmento (OSM `lanes` × carril NOM-004),
+  superficie sin doble conteo, materiales, exclusiones OSM, segmentación 100/500 m, export CSV/XLSX/GeoJSON, CLI.
+- API FastAPI `platinus/api.py` + web Leaflet `web/` (mapa, lote ≤50, edición de anchos, comparación, proyectos en navegador).
+- Enrutamiento de modelos (`.claude/agents/`), registro de consumo (`metrics/usage.csv`), CI (`.github/workflows/ci.yml`), Dockerfile.
+- Issues: #2, #3 (Codex), #4, #5 (ChatGPT; #5 integrado parcialmente en `config.py`).
 
-## Archivos modificados
-`AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, `PROJECT_STATUS.md`, `TASKS.md`, `README.md`, `.gitignore`,
-`.claude/settings.json`, `.claude/hooks/`, `.claude/skills/`, `scripts/`, `docs/DECISIONS.md`.
+## Cómo ejecutar
+`pip install -e ".[dev]"` · `python3 -m platinus "Bulevar Solidaridad"` · `uvicorn platinus.api:app` → http://localhost:8000
 
-## Qué falta desarrollar
-Toda la aplicación (ver `TASKS.md`, empezar por P0).
+## Qué falta
+- Validación con mediciones reales (docs/VALIDACION.md) — sin ella no hay precisión demostrada.
+- KML (#3), presupuesto (#2) → integrar PRs de Codex tras revisión.
+- Publicación (hosting), ortofotos + segmentación (Etapa 3), historial en servidor.
 
-## Errores conocidos
-- Ninguno bloqueante. Context7 sin API key tiene límite de tasa.
-- Si una sesión nueva no tiene `rtk`, el hook SessionStart lo compila en segundo plano (~5 min).
-- Setup script del entorno cloud guardado; se comprobará al crear el próximo contenedor (verificar `rtk --version`).
+## Errores / limitaciones conocidos
+- Ancho = supuesto (100 % confianza "baja" en Solidaridad: OSM sin `width`). Rango de sensibilidad ±~13 %.
+- Espejos Overpass lentos desde la nube; consultas con caché en `.cache/overpass/` y límites de tiempo.
+- `surface=paved`/ausente → "material no confirmado" (no se suma al neto).
 
 ## Siguiente IA debe
-1. Confirmar stack (P0-1 en `TASKS.md`) y registrarlo en `docs/DECISIONS.md`.
-2. Crear esqueleto `src/platinus/` + `pyproject.toml` + `tests/` con primera prueba geométrica analítica.
+1. Revisar PRs de Codex (#2, #3) con el agente `revisor` e integrar.
+2. Diseñar protocolo de validación con mediciones de ortofoto (Etapa 3) y calibrar ancho por clase de vía.

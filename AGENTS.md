@@ -28,3 +28,22 @@ Estado: entorno configurado, aplicación **sin iniciar** (ver `PROJECT_STATUS.md
 - Unidades en nombres (`area_m2`, `ancho_m`). Cada cifra con fuente y fecha.
 - Datos y modelos fuera de git (`data/`, `models/`, `.cache/`). Secretos solo en variables de entorno.
 - Conocimiento especializado: `.claude/skills/*/SKILL.md` (Codex/ChatGPT pueden leerlos directamente cuando el tema aplique).
+
+## Selección de modelos y razonamiento (regla permanente)
+| Nivel | Claude | OpenAI | Usar para |
+|---|---|---|---|
+| Económico | Haiku (`explorador`) | modelo mini / ChatGPT rápido | búsqueda de archivos, extracción, resúmenes, clasificación, docs básica, revisiones simples |
+| Principal | **Sonnet** (sesión por defecto, `desarrollador`, `revisor`) | Codex | desarrollo, UI, APIs, algoritmos geográficos estándar, pruebas, bugs habituales |
+| Experto | Opus (`arquitecto`) | modelo de razonamiento alto | arquitectura compleja, matemáticas/geodesia difíciles, segmentación avanzada, bugs no resueltos tras 3 intentos, auditorías críticas |
+- Tras resolver algo con el nivel experto: documentar en `docs/DECISIONS.md`/`docs/METODOLOGIA.md` y volver al nivel principal.
+- Razonamiento mínimo suficiente; sin razonamiento extendido en tareas simples.
+- Un solo agente por problema (salvo validación independiente explícita). Subagentes reciben solo rutas y tarea, no todo el contexto.
+- Reintentos: máx. 3 por fallo, luego escalar o reportar. Scripts deterministas antes que IA.
+- Compactar contexto al cerrar una fase, conservando decisiones en los archivos de memoria.
+- Consumo: `metrics/usage.csv` (hook Stop de Claude). Revisión de nuevas herramientas de optimización: 1 vez al mes (`TASKS.md` P-OPT).
+
+## Reparto entre IAs
+- **Claude Code**: dirección técnica, motor de cálculo, integración, revisión final y merge.
+- **Codex**: módulos independientes con contrato definido (issues con etiqueta `agente:codex`), PRs a `main` que Claude revisa.
+- **ChatGPT**: investigación y documentación (issues `agente:chatgpt`), entregables en `docs/research/`.
+- Asignación y estado: issues de GitHub + `TASKS.md`. Nunca dos agentes en el mismo issue.
