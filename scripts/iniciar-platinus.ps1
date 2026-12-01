@@ -37,7 +37,12 @@ if ($antes -ne $despues -or -not (docker images -q platinus:local)) {
 $datos = Join-Path $raiz 'datos-usuario\datos'
 New-Item -ItemType Directory -Force $datos | Out-Null
 docker rm -f $nombre *> $null
-docker ps -q --filter "publish=7860" | ForEach-Object { docker stop $_ | Out-Null }   # libera el puerto si queda una versión vieja
+# Libera el puerto 7860 solo si lo ocupa un contenedor de PLATINUS (imagen platinus*); si es otro, avisa y no lo toca.
+foreach ($c in (docker ps --filter "publish=7860" --format "{{.ID}}|{{.Image}}|{{.Names}}")) {
+    $id, $img, $n = $c -split '\|'
+    if ($img -like 'platinus*') { docker stop $id | Out-Null }
+    else { Fallo "El puerto 7860 lo usa el contenedor ajeno '$n' ($img). No lo detengo; ciérralo tú." }
+}
 docker run -d --name $nombre --restart unless-stopped -p 127.0.0.1:7860:7860 `
     -v "${datos}:/data" -e PLATINUS_DATA_DIR=/data platinus:local | Out-Null
 if ($LASTEXITCODE -ne 0) { Fallo 'No se pudo iniciar el contenedor.' }

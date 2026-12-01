@@ -21,6 +21,8 @@ Docker: `docs/PUBLICACION.md`.
 ## Entorno local Windows (2026-12-01, claude, rama `claude/entorno-local-docker`)
 - `Iniciar PLATINUS.bat` → pull + build + `docker run` (contenedor `platinus-app`, datos en `datos-usuario/datos` → `/data`).
 - `scripts/probar.ps1` = pytest en Docker (`Dockerfile.test`; 131 OK). `scripts/sync-platinus.ps1 antes|publicar`.
+- Hook Stop: usa `python3` solo si es real (en Windows es el stub de la Store, daba exit 9009); sin Python no registra uso.
+- `publicar` rechaza .sqlite/.tif/.onnx/.env/data; el lanzador no detiene contenedores ajenos en :7860.
 - Dockerfile: añadido `libexpat1` (rasterio fallaba en la imagen slim). Mapa 403 ya resuelto en main (CARTO + Referrer-Policy).
 
 ## Bloqueo principal
@@ -31,3 +33,4 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 1. Con ortofoto: subir → anotar 5–10 tramos de referencia (`/anotar.html`) → `/api/medir` clásico y ONNX →
    `python3 -m platinus.validacion areas` → elegir segmentador por error medido → ajustar ONNX con etiquetas locales.
 2. Publicar en Hugging Face Spaces cuando el usuario tenga cuenta.
+

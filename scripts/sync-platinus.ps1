@@ -28,5 +28,9 @@ Write-Host 'Ejecutando pruebas...'
 & "$PSScriptRoot\probar.ps1" 2>&1 | Select-Object -Last 8
 if ($LASTEXITCODE -ne 0) { Write-Host 'Pruebas fallidas: NO se publica.' -ForegroundColor Red; exit 1 }
 git add -A
+Write-Host "`nArchivos que se publicarán:"
+git status --short
+$ajenos = git diff --cached --name-only | Where-Object { $_ -match '(^|/)(datos-usuario|data|\.env|secrets)(/|$)|\.(sqlite|tif|tiff|pem|key|onnx)$' }
+if ($ajenos) { git reset -q; Write-Host "Se detectaron archivos de datos/secretos, NO se publica:`n$ajenos" -ForegroundColor Red; exit 1 }
 git commit -m "[claude] $mensaje"
 git push -u origin $rama
