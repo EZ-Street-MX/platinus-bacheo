@@ -9,7 +9,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (chatgpt) E1-3 Anchos normativos con citas — #5
 - [ ] E1-4 Validación inicial Solidaridad: medición manual de secciones de referencia → `docs/VALIDACION.md`
 
-- [~] (codex #7) E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
+- [~] (codex, 2026-12-01; PR listo para revisión) E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
 
 ## Etapa 2 — Aplicación web
 - [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
@@ -19,7 +19,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [ ] E2-5 Publicación (Docker, hosting gratuito)
 
 ## Etapa 3 — Medición por visión computacional (PRIORIDAD) — contratos: `docs/CONTRATOS_IA.md`
-- [~] (codex) E3-A Base cartográfica local — #7
+- [~] (codex, 2026-12-01; PR listo para revisión) E3-A Base cartográfica local — #7
 - [x] E3-B E/S de ortofotos y teselado — #8 (claude)
 - [x] E3-C Máscaras → polígonos, dedupe — #9 (claude)
 - [~] (codex) E3-D Web/API/Excel de medición IA — #10

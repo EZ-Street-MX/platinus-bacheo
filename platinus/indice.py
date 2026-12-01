@@ -1,0 +1,180 @@
+"""Índice local de vialidades OSM para trabajar sin Overpass por búsqueda."""
+
+import json
+import os
+import re
+import sqlite3
+import tempfile
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+
+from . import config, names, overpass
+
+_CLASES = sorted(config.CLASES_INCLUIDAS | {"service", "road", "track"})
+_FILTRO = "|".join(_CLASES)
+_ATRIBUCION = "© OpenStreetMap contributors"
+_LICENCIA = "ODbL 1.0 — https://www.openstreetmap.org/copyright"
+
+_ESQUEMA = """
+CREATE TABLE ways (
+    id INTEGER PRIMARY KEY, name TEXT, alt_name TEXT, tags_json TEXT NOT NULL,
+    nodes_json TEXT NOT NULL, geom_json TEXT NOT NULL
+);
+CREATE TABLE node_ways (
+    node_id INTEGER NOT NULL, way_id INTEGER NOT NULL, PRIMARY KEY (node_id, way_id)
+) WITHOUT ROWID;
+CREATE INDEX node_ways_way_id ON node_ways (way_id);
+CREATE TABLE nombres (
+    normalizado TEXT NOT NULL, way_id INTEGER NOT NULL, PRIMARY KEY (normalizado, way_id)
+) WITHOUT ROWID;
+CREATE TABLE metadatos (json TEXT NOT NULL);
+"""
+
+
+def _teselas(bbox):
+    sur, oeste, norte, este = bbox
+    latitudes = [sur + (norte - sur) * i / 4 for i in range(4)] + [norte]
+    longitudes = [oeste + (este - oeste) * i / 4 for i in range(4)] + [este]
+    for fila in range(4):
+        for columna in range(4):
+            yield latitudes[fila], longitudes[columna], latitudes[fila + 1], longitudes[columna + 1]
+
+
+def _descargar(bbox):
+    vias = {}
+    fechas = []
+    for tesela in _teselas(bbox):
+        caja = ",".join(map(str, tesela))
+        consulta = f'[out:json][timeout:90];way["highway"~"^({_FILTRO})$"]({caja});out body geom;'
+        data = overpass.fetch(consulta)
+        if fecha := data.get("osm3s", {}).get("timestamp_osm_base"):
+            fechas.append(fecha)
+        for via in data["elements"]:
+            if via["type"] == "way" and via.get("geometry"):
+                vias[via["id"]] = via
+    return vias, min(fechas, default=None), "OpenStreetMap vía Overpass"
+
+
+def _leer_pbf(ruta, bbox):
+    try:
+        import osmium
+    except ImportError as exc:
+        raise RuntimeError("Para leer un PBF local, instala osmium en el entorno del constructor") from exc
+
+    from shapely.geometry import LineString, box
+
+    sur, oeste, norte, este = bbox
+    zona = box(oeste, sur, este, norte)
+    vias = {}
+    lector = osmium.FileProcessor(ruta).with_locations("sparse_file_array")
+    lector.with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
+    lector.with_filter(osmium.filter.KeyFilter("highway"))
+    for via in lector:
+        if via.tags.get("highway") not in _CLASES:
+            continue
+        if len(via.nodes) < 2 or not all(n.location.valid() for n in via.nodes):
+            continue
+        puntos = [(n.lon, n.lat) for n in via.nodes]
+        xs, ys = zip(*puntos, strict=True)
+        if max(xs) < oeste or min(xs) > este or max(ys) < sur or min(ys) > norte:
+            continue
+        if LineString(puntos).intersects(zona):
+            vias[via.id] = {
+                "id": via.id,
+                "tags": dict(via.tags),
+                "nodes": [n.ref for n in via.nodes],
+                "geometry": [{"lon": lon, "lat": lat} for lon, lat in puntos],
+            }
+    with osmium.io.Reader(ruta) as lector:
+        fecha = lector.header().get("osmosis_replication_timestamp") or None
+    return vias, fecha, f"OpenStreetMap PBF local ({Path(ruta).name})"
+
+
+def construir(bbox: tuple[float, float, float, float], destino: Path) -> dict:
+    """Actualiza el índice desde un PBF local (PLATINUS_OSM_PBF) u Overpass por teselas."""
+    sur, oeste, norte, este = bbox
+    if not (-90 <= sur < norte <= 90 and -180 <= oeste < este <= 180):
+        raise ValueError("bbox inválido: usa (sur, oeste, norte, este)")
+    pbf = os.getenv("PLATINUS_OSM_PBF")
+    vias, fecha, fuente = _leer_pbf(pbf, bbox) if pbf else _descargar(bbox)
+    nodos_nom = {n for v in vias.values() if v["tags"].get("name") for n in v["nodes"]}
+    metadatos = {
+        "fecha_snapshot": fecha,
+        "obtenido_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "fuente": fuente,
+        "atribucion": _ATRIBUCION,
+        "licencia": _LICENCIA,
+        "bbox": list(bbox),
+    }
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=destino.parent, suffix=".tmp", delete=False) as temporal:
+        ruta = Path(temporal.name)
+    try:
+        with closing(sqlite3.connect(ruta)) as db, db:
+            db.executescript(_ESQUEMA)
+            for via in vias.values():
+                tags, nodos = via["tags"], via["nodes"]
+                nombre, alterno = tags.get("name"), tags.get("alt_name")
+                if not nombre and nodos_nom.isdisjoint(nodos):
+                    continue
+                way_id = via["id"]
+                db.execute(
+                    "INSERT INTO ways VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        way_id,
+                        nombre,
+                        alterno,
+                        json.dumps(tags),
+                        json.dumps(nodos),
+                        json.dumps(via["geometry"]),
+                    ),
+                )
+                db.executemany("INSERT INTO node_ways VALUES (?, ?)", ((n, way_id) for n in set(nodos)))
+                if nombre:
+                    variantes = {names.normalize(n) for n in [nombre, *(alterno or "").split(";")]}
+                    db.executemany("INSERT INTO nombres VALUES (?, ?)", ((n, way_id) for n in variantes if n))
+            metadatos["n_vias"] = db.execute("SELECT count(*) FROM ways").fetchone()[0]
+            db.execute("INSERT INTO metadatos VALUES (?)", (json.dumps(metadatos),))
+        ruta.replace(destino)
+    finally:
+        ruta.unlink(missing_ok=True)
+    return metadatos
+
+
+def _elementos(filas, *, geometria):
+    for way_id, tags, nodos, geom in filas:
+        via = {"type": "way", "id": way_id, "tags": json.loads(tags), "nodes": json.loads(nodos)}
+        if geometria:
+            via["geometry"] = json.loads(geom)
+        yield via
+
+
+def buscar(nombre: str, *, ruta: Path | None = None) -> dict:
+    """Equivalente local de la respuesta Overpass del corredor."""
+    ruta = config.RUTA_INDICE if ruta is None else ruta
+    token = names.token_distintivo(nombre)
+    patron = re.compile(names.regex_tolerante(token)) if token else None
+    with closing(sqlite3.connect(ruta.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.create_function("coincide", 1, lambda n: bool(patron and patron.search(n)), deterministic=True)
+        db.execute("CREATE TEMP TABLE objetivos (id INTEGER PRIMARY KEY)")
+        db.execute("INSERT OR IGNORE INTO objetivos SELECT way_id FROM nombres WHERE coincide(normalizado)")
+        objetivos = db.execute("""
+            SELECT id, tags_json, nodes_json, geom_json
+            FROM objetivos JOIN ways USING (id) ORDER BY id
+        """)
+        elements = list(_elementos(objetivos, geometria=True))
+        cruces = db.execute("""
+            SELECT id, tags_json, nodes_json, NULL FROM ways
+            WHERE name IS NOT NULL AND id IN (
+                SELECT vecina.way_id
+                FROM objetivos
+                JOIN node_ways propia ON propia.way_id = objetivos.id
+                JOIN node_ways vecina ON vecina.node_id = propia.node_id
+                EXCEPT SELECT id FROM objetivos
+            )
+            ORDER BY id
+        """)
+        elements.extend(_elementos(cruces, geometria=False))
+        meta = json.loads(db.execute("SELECT json FROM metadatos").fetchone()[0])
+    return {"elements": elements, "osm3s": {"timestamp_osm_base": meta["fecha_snapshot"]}, "_platinus": meta}

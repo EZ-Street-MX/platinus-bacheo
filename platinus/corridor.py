@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 
-from . import config, geo, names, overpass
+from . import config, geo, indice, names, overpass
 
 SENT_AB = "A→B"
 SENT_BA = "B→A"
@@ -340,7 +340,10 @@ def identificar(
     token = names.token_distintivo(nombre)
     if not token:
         raise ViaNoEncontrada(f"nombre sin token distintivo: {nombre!r}")
-    data = fetch(consulta(names.regex_tolerante(token), ciudad))
+    if fetch is overpass.fetch and ciudad == config.CIUDAD and config.RUTA_INDICE.is_file():
+        data = indice.buscar(nombre)
+    else:
+        data = fetch(consulta(names.regex_tolerante(token), ciudad))
     objetivos, otras = parsear(data)
     cands = candidatos(objetivos, nombre)
     if not cands:

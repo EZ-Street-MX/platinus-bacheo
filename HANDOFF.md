@@ -1,14 +1,10 @@
 # HANDOFF — última sesión
 
-**Agente:** Claude Code · **Fecha:** 2026-12-01 · **Rama:** `claude/platinus-repo-optimization-j69fsp`
+**Agente:** Codex · **Fecha:** 2026-12-01 · **Rama:** `codex/indice-local`
 
 ## Qué se realizó
-- Etapa 1 (motor) y base de Etapa 2 (API + web) funcionando con datos reales de OSM.
-- Motor `platinus/`: identificación por nombre, sentidos, cruces inicio/fin, ancho por segmento (OSM `lanes` × carril NOM-004),
-  superficie sin doble conteo, materiales, exclusiones OSM, segmentación 100/500 m, export CSV/XLSX/GeoJSON, CLI.
-- API FastAPI `platinus/api.py` + web Leaflet `web/` (mapa, lote ≤50, edición de anchos, comparación, proyectos en navegador).
-- Enrutamiento de modelos (`.claude/agents/`), registro de consumo (`metrics/usage.csv`), CI (`.github/workflows/ci.yml`), Dockerfile.
-- Issues: #2, #3 (Codex), #4, #5 (ChatGPT; #5 integrado parcialmente en `config.py`).
+- Motor y web inicial con OSM. Implementados raster y vectorización en #8/#9.
+- #7 implementado. El motor usa SQLite cuando hay índice local y Overpass cuando falta. 27 pruebas específicas y Ruff limpios.
 
 ## Resultados reales (OSM, 2026-12-01; anchos = supuesto NOM-004, sin validar)
 | Vialidad (nombre OSM) | Corredor m | Neta asfalto m² | No confirmado m² | Concreto m² |
@@ -25,25 +21,11 @@
 "No confirmado" = OSM sin `surface=asphalt`; requiere ortofoto o confirmación de la empresa.
 
 ## Cómo ejecutar
-`pip install -e ".[dev]"` · `python3 -m platinus "Bulevar Solidaridad"` · `uvicorn platinus.api:app` → http://localhost:8000
+- `pip install -e ".[dev]"` · `python -m platinus "Bulevar Solidaridad"` · `uvicorn platinus.api:app`.
+- Actualizar el índice con `python -m scripts.build_index` (Overpass en 16 teselas, con caché).
+- Con un PBF de Geofabrik disponible, instalar `osmium>=4` en el entorno del constructor y ejecutar `python -m scripts.build_index --pbf <ruta>`. Repetir semanalmente con el extracto actualizado. El índice queda en `data/indice_hermosillo.sqlite`.
 
-## Qué falta
-- Validación con mediciones reales (docs/VALIDACION.md) — sin ella no hay precisión demostrada.
-- KML (#3), presupuesto (#2) → integrar PRs de Codex tras revisión.
-- Publicación (hosting), ortofotos + segmentación (Etapa 3), historial en servidor.
-
-## Errores / limitaciones conocidos
-- Ancho = supuesto (100 % confianza "baja" en Solidaridad: OSM sin `width`). Rango de sensibilidad ±~13 %.
-- Espejos Overpass lentos desde la nube; consultas con caché en `.cache/overpass/` y límites de tiempo.
-- `surface=paved`/ausente → "material no confirmado" (no se suma al neto).
-
-## Etapa 3 (visión computacional) — estado
-- Contratos: `docs/CONTRATOS_IA.md`. Hecho (Claude): `segmentacion.py` (clásico, sin pesos), `medicion.py`.
-- Asignado a Codex: #7 índice local, #8 raster, #9 vectorizar, #10 web/Excel IA (activables con `@codex` cuando exista su entorno).
-- ChatGPT: #4 fuentes/solicitud IMPLAN, #11 modelos con licencia, #12 revisión y protocolo de validación.
-- Sin ortofoto con licencia no hay medición real: solo pruebas sintéticas.
-
-## Siguiente IA debe
-0. Si el usuario llenó `docs/VALIDACION.md`: calibrar ancho de carril y reportar error por punto.
-1. Revisar PRs de Codex (#2, #3) con el agente `revisor` e integrar.
-2. Diseñar protocolo de validación con mediciones de ortofoto (Etapa 3) y calibrar ancho por clase de vía.
+## Pendientes y limitaciones
+- Claude revisa e integra #7, #10, #2 y #3.
+- Anchos de OSM/NOM-004 sin validar. Calibrar con `docs/VALIDACION.md`; para medir áreas reales falta ortofoto con licencia (#4).
+- Contratos en `docs/CONTRATOS_IA.md`. Modelos con licencia (#11), protocolo de validación (#12), despliegue e historial en servidor pendientes.

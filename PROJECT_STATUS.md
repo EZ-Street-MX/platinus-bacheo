@@ -11,6 +11,7 @@
 - [x] API + interfaz web inicial
 - [ ] Validación con mediciones reales
 - [ ] Integración de módulos de Codex (#2, #3)
+- [ ] Revisión del índice cartográfico local (#7); pruebas de SQLite, PBF sintético e integración con el motor ejecutadas.
 
 ## Pendiente (alto nivel)
 - Fase 1: búsqueda de vialidad por nombre (OSM/INEGI) y geometría del eje.
