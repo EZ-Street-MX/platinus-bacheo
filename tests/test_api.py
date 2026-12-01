@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -274,3 +276,103 @@ def test_descarga_kml_valido(client, estimacion_sintetica):
     raiz = ElementTree.fromstring(r.content)
     assert raiz.tag == f"{{{kml}}}kml"
     assert raiz.find(f".//{{{kml}}}Polygon") is not None
+
+
+def _tesela_bytes(tmp_path, nombre, crs="EPSG:32612", dx=0, dy=0, valor=60):
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+    from rasterio.warp import transform_bounds
+
+    x, y = 500000 + dx, 3218000 - dy
+    if crs == "EPSG:32612":
+        tr = from_origin(x, y, 1.0, 1.0)
+    else:
+        b = transform_bounds("EPSG:32612", crs, x, y - 20, x + 20, y)
+        tr = from_origin(b[0], b[3], (b[2] - b[0]) / 20, (b[3] - b[1]) / 20)
+    ruta = tmp_path / nombre
+    with rasterio.open(
+        ruta, "w", driver="GTiff", width=20, height=20, count=3, dtype="uint8", crs=crs, transform=tr
+    ) as tif:
+        tif.write(np.full((3, 20, 20), valor, dtype="uint8"))
+    return ruta.read_bytes()
+
+
+def _mosaico(client, archivos, **extra):
+    return client.post(
+        "/api/ortofotos/mosaico",
+        files=[("archivos", (n, c, "application/octet-stream")) for n, c in archivos],
+        data={"fuente": "IMPLAN", "licencia": "CC0", **extra},
+    )
+
+
+def test_mosaico_zip_cuatro_teselas_y_crs_distinto(client, ortofoto, tmp_path, monkeypatch):
+    import io
+    import json
+    import zipfile
+
+    import rasterio
+
+    cuad = [(0, 0), (20, 0), (0, 20), (20, 20)]
+    datos = [
+        (f"t{i}.tif", _tesela_bytes(tmp_path, f"t{i}.tif", dx=dx, dy=dy, valor=50 + i,
+                                    crs="EPSG:4326" if i == 3 else "EPSG:32612"))
+        for i, (dx, dy) in enumerate(cuad)
+    ]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, c in datos:
+            z.writestr(f"sub/../{n}", c)
+    fechas = json.dumps({"t0.tif": "2025-02-01", "t2.tif": "2026-06-30"})
+    r = _mosaico(client, [("lote.zip", buf.getvalue())], fechas=fechas)
+    assert r.status_code == 201, r.text
+    meta = r.json()
+    assert len(meta["teselas"]) == 4 and meta["gsd_m"] == 1.0
+    assert (meta["fecha_min"], meta["fecha_max"]) == ("2025-02-01", "2026-06-30")
+    assert [t["reproyectada"] for t in meta["teselas"]].count(True) == 1
+    assert client.get("/api/ortofotos").json() == [meta]
+    with rasterio.open(api.ORTOFOTOS_DIR / f"{meta['id']}.tif") as src:
+        assert 40 <= src.width <= 42 and 40 <= src.height <= 42
+        assert (src.dataset_mask() > 0).sum() >= 40 * 40 - 80  # borde de la tesela reproyectada
+
+
+def test_mosaico_varios_archivos_y_errores(client, ortofoto, tmp_path, monkeypatch):
+    a = ("a.tif", _tesela_bytes(tmp_path, "a.tif"))
+    b = ("b.tif", _tesela_bytes(tmp_path, "b.tif", dx=20))
+    assert _mosaico(client, [a, b]).status_code == 201
+    assert _mosaico(client, [a, a]).status_code == 422  # nombre repetido
+    assert _mosaico(client, [("x.tif", b"no tiff")]).status_code == 422
+    assert _mosaico(client, [("x.txt", b"hola")]).status_code == 422
+    assert _mosaico(client, [("x.zip", b"no zip")]).status_code == 422
+    assert _mosaico(client, [a, b], fechas="[1]").status_code == 422
+    monkeypatch.setattr(api, "MAX_TESELAS", 1)
+    assert _mosaico(client, [a, b]).status_code == 413
+    monkeypatch.setattr(api, "MAX_TESELAS", 200)
+    monkeypatch.setattr(api, "MAX_MOSAICO_BYTES", 100)
+    assert _mosaico(client, [a]).status_code == 413
+    assert len(client.get("/api/ortofotos").json()) == 1  # los fallidos no dejan registro
+
+
+def test_medir_mosaico_expone_metadatos_por_tesela(client, ortofoto, tmp_path, monkeypatch):
+    from platinus import medicion
+
+    a = ("a.tif", _tesela_bytes(tmp_path, "a.tif"))
+    b = ("b.tif", _tesela_bytes(tmp_path, "b.tif", dx=20))
+    mid = _mosaico(client, [a, b], fecha="2026-01-01").json()["id"]
+
+    def medir(nombre, orto, modelo):
+        assert len(orto.teselas) == 2 and orto.gsd_m == 1.0
+        return {"nombre_osm": nombre, "asfalto_m2": 1.0}
+
+    monkeypatch.setattr(medicion, "medir", medir)
+    r = client.post("/api/medir", json={"nombres": ["X"], "ortofoto_id": mid})
+    assert r.status_code == 200, r.text
+    assert r.json()["ortofoto"]["fecha_min"] == "2026-01-01"
+
+
+def test_ui_carga_multiple_apunta_al_endpoint_de_mosaico():
+    """La UI debe ofrecer carga múltiple/ZIP y usar el campo `archivos` del endpoint de mosaico."""
+    web = Path(__file__).resolve().parent.parent / "web"
+    html, js = (web / "index.html").read_text(encoding="utf-8"), (web / "app.js").read_text(encoding="utf-8")
+    assert 'id="archivoOrtofoto"' in html and "multiple" in html and ".zip" in html
+    assert "/api/ortofotos/mosaico" in js and "'archivos'" in js
