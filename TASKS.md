@@ -38,6 +38,8 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [~] E3-H ValidaciÃ³n: herramienta `platinus/validacion.py` lista; faltan datos de referencia (ortofoto + mediciones)
 - **BLOQUEO:** ortofoto de alta resoluciÃ³n con licencia (ver #4); sin ella el motor se prueba con rÃ¡sters sintÃ©ticos.
 
+- [~] (chatgpt, 2026-12-01; #70) Revisión de oclusiones, PR para revisión.
+
 ## Etapa 4 â€” Bacheo y proyectos
 - [x] E4-1 Calculadora de bacheo y presupuesto â€” #2 (codex)
 - [x] E4-UI Pantalla de presupuesto y programa de bacheo â€” #21 (codex, integrado)
