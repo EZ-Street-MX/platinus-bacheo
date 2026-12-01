@@ -196,8 +196,10 @@ def analyze(
     for nombre in nombres:
         try:
             corr = corridor.identificar(nombre, fetch=fetch)
-        except corridor.ViaNoEncontrada as exc:
-            vialidades.append({"encontrada": False, "nombre_consultado": nombre, "advertencias": [str(exc)]})
+        except (corridor.ViaNoEncontrada, overpass.OverpassError) as exc:
+            # una vialidad fallida no detiene el lote; se reporta y puede reintentarse
+            falla = {"encontrada": False, "nombre_consultado": nombre, "advertencias": [str(exc)[:300]]}
+            vialidades.append(falla)
             continue
         vialidades.append(
             _analizar_vialidad(corr, seg_m, carril, overrides, consultar_exclusiones, ocupado, fetch)

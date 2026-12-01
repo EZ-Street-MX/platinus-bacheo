@@ -61,7 +61,7 @@ def fetch(
     headers = {"User-Agent": config.USER_AGENT}
     fin = time.monotonic() + (limite_total_s or config.LIMITE_TOTAL_S)
     with httpx.Client(timeout=timeout_s or config.TIMEOUT_S, headers=headers) as cliente:
-        for espejo in config.ESPEJOS_OVERPASS if espejos is None else espejos:
+        for espejo in (config.ESPEJOS_OVERPASS if espejos is None else espejos) * config.RONDAS_ESPEJOS:
             for intento in range(config.INTENTOS_POR_ESPEJO):
                 if time.monotonic() > fin:
                     raise OverpassError("tiempo límite agotado: " + " | ".join(errores[-4:]))

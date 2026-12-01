@@ -108,10 +108,10 @@ class Corredor:
 
 
 def consulta(regex: str, ciudad: str = config.CIUDAD) -> str:
+    bbox = ",".join(f"{v:.3f}" for v in config.BBOX_CIUDAD)  # mancha urbana de Hermosillo
     return (
         "[out:json][timeout:180];"
-        f'area["name"="{ciudad}"]["boundary"="administrative"]->.a;'
-        f'way["highway"]["name"~"{regex}",i](area.a)->.t;'
+        f'way["highway"]["name"~"{regex}",i]({bbox})->.t;'
         ".t out body geom;"
         "node(w.t)->.n;"
         'way(bn.n)["highway"]["name"]->.x;'

@@ -3,6 +3,9 @@
 from pathlib import Path
 
 CIUDAD = "Hermosillo"
+# bbox (sur, oeste, norte, este) de la mancha urbana: bbox Nominatim de la ciudad ampliado ~2 km.
+# Evita consultar el municipio completo (incluye Bahía de Kino) -> consultas mucho más ligeras.
+BBOX_CIUDAD = (28.915, -111.150, 29.275, -110.790)
 CRS_CALCULO = "EPSG:32612"  # UTM 12N
 CRS_GEO = "EPSG:4326"
 
@@ -48,11 +51,12 @@ ESPEJOS_OVERPASS = [
     "https://overpass-api.de/api/interpreter",
 ]
 USER_AGENT = "platinus-bacheo/0.1"
-TIMEOUT_S = 180
+TIMEOUT_S = 100
 LIMITE_TOTAL_S = 420  # tope total por consulta (todos los espejos/reintentos)
 TIMEOUT_EXCLUSIONES_S = 60
 LIMITE_EXCLUSIONES_S = 120
-INTENTOS_POR_ESPEJO = 3
+INTENTOS_POR_ESPEJO = 1  # rotar espejos rápido; RONDAS_ESPEJOS vueltas completas
+RONDAS_ESPEJOS = 2
 BACKOFF_S = 1.0
 CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache" / "overpass"
 CACHE_TTL_S = 7 * 24 * 3600
