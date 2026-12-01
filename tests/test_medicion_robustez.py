@@ -61,8 +61,8 @@ def test_error_con_ruido_moderado(tmp_path):
     assert r["asfalto_m2"] + r["concreto_m2"] <= verdad * 1.05  # el ruido no debe inflar el pavimento
 
 
-@pytest.mark.xfail(strict=True, reason="Limitación conocida: el segmentador clásico pierde ~54 % del asfalto con sigma=12")
-def test_error_con_ruido_fuerte(tmp_path):
+def test_error_con_ruido_fuerte_mediana(tmp_path):
+    """σ=12 sin filtro perdía ~54 % del asfalto; la mediana previa (SEG_MEDIANA_PX) lo deja en ~1 %."""
     ruta, verdad = _geotiff(tmp_path / "o.tif", 0.5, ruido=12.0)
     assert _medir(ruta)["asfalto_m2"] == pytest.approx(verdad, rel=0.05)
 
@@ -82,3 +82,12 @@ def test_malla_no_alineada_no_difumina_bordes(tmp_path, gsd, desfase):
     """Regresión: el recorte remuestreaba a una malla absoluta y los píxeles de borde se perdían (−4 % a 0.3 m)."""
     ruta, verdad = _geotiff(tmp_path / "o.tif", gsd, desfase=desfase)
     assert _medir(ruta)["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
+
+
+def test_mediana_desactivada_reproduce_la_fragilidad(tmp_path, monkeypatch):
+    """Documenta por qué existe el filtro: sin él, σ=12 destruye la clasificación."""
+    from platinus import config
+
+    monkeypatch.setattr(config, "SEG_MEDIANA_PX", 1)
+    ruta, verdad = _geotiff(tmp_path / "o.tif", 0.5, ruido=12.0)
+    assert _medir(ruta)["asfalto_m2"] < 0.6 * verdad
