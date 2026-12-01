@@ -123,3 +123,15 @@ def test_api_acepta_ortofoto_ids():
     assert MedirRequest(nombres=["X"], ortofoto_id=a).adicionales() == []
     with pytest.raises(ValueError):
         MedirRequest(nombres=["X"])
+
+
+def test_desplazamiento_comparable_al_ancho_deja_lo_recuperado_incierto(fechas, monkeypatch):
+    d, ref, otra = fechas
+    o_ref = _orto(ref.imagen, "2024-01-01")
+    base = _medir(ref, o_ref)
+    desplazada = _trasladar(otra.imagen, d / "otra_dx2.tif", 0.4, -0.3)
+    monkeypatch.setattr("platinus.config.CTX_COREG_FRAC_ANCHO", 0.02)  # 0,5 m >= 2 % del ancho (~12 m)
+    res = _medir(ref, o_ref, [_orto(desplazada, "2024-06-01")])
+    assert res["recuperado_multitemporal_m2"] == 0
+    assert res["asfalto_directo_m2"] == pytest.approx(base["asfalto_directo_m2"], rel=0.001)
+    assert any("marcada incierta" in a for a in res["advertencias"])

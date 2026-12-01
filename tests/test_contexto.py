@@ -112,3 +112,62 @@ def test_detector_sombra_no_marca_pintura_ni_color():
     clases = np.full((h, w), ASFALTO, np.uint8)
     clases[:, 40:80] = OTRO
     assert not contexto.detectar_sombra(rgb, clases, clases == ASFALTO).any()
+
+
+def _con_sombra(topologia=None, nopav=None, x0=150.0, largo=20.0, ejes_extra=()):
+    eje, road = _recta()
+    sombra = box(X0 + x0, Y0 - 9, X0 + x0 + largo, Y0 + 9)
+    ev_nopav = nopav
+    visible = road.difference(sombra)
+    fondo = box(X0 - 50, Y0 - 150, X0 + L + 50, Y0 + 150).difference(road)
+    ev = {"sombra": sombra, "otro": fondo, "nopavimento": ev_nopav, "topologia": topologia}
+    return contexto.reconstruir(visible, [(1, eje, 20.0), *ejes_extra], GSD, ev), sombra
+
+
+def test_nodo_de_interseccion_en_el_hueco_corta_la_interpolacion():
+    r, _ = _con_sombra(topologia=[Point(X0 + 160, Y0)])
+    assert r["inferido_sombra"].area == 0
+    assert r["incierto"].area > 0.8 * 20 * 12
+
+
+def test_nodo_de_interseccion_lejos_del_hueco_no_corta():
+    r, _ = _con_sombra(topologia=[Point(X0 + 50, Y0)])
+    assert r["inferido_sombra"].area == pytest.approx(20 * 12, rel=0.1)
+
+
+def test_isla_visible_dentro_del_hueco_corta_la_interpolacion():
+    isla = box(X0 + 165, Y0 - 1.5, X0 + 185, Y0 + 1.5)  # asoma fuera de la sombra (150-170)
+    r, sombra = _con_sombra(nopav=isla)
+    assert r["inferido_sombra"].area == 0
+    assert r["inferido_sombra"].intersection(isla).area == 0
+
+
+def test_hueco_con_asfalto_de_un_solo_lado_es_incierto():
+    r, _ = _con_sombra(x0=L - 20.0, largo=20.0)  # la sombra llega al final del eje
+    assert r["inferido_sombra"].area == 0
+    assert r["incierto"].area > 0
+
+
+def test_salto_de_ancho_entre_entrada_y_salida_no_se_interpola():
+    eje, _ = _recta()
+    road = box(X0, Y0 - 6, X0 + 160, Y0 + 6).union(box(X0 + 160, Y0 - 6, X0 + L, Y0 + 12))
+    sombra = box(X0 + 140, Y0 - 9, X0 + 170, Y0 + 14)
+    fondo = box(X0 - 50, Y0 - 150, X0 + L + 50, Y0 + 150).difference(road)
+    r = contexto.reconstruir(
+        road.difference(sombra), [(1, eje, 20.0)], GSD, {"sombra": sombra, "otro": fondo}
+    )
+    assert r["inferido_sombra"].area == 0
+
+
+def test_calzadas_paralelas_solapadas_no_infieren_en_el_solape():
+    e1 = LineString([(X0, Y0 - 3), (X0 + L, Y0 - 3)])
+    e2 = LineString([(X0, Y0 + 3), (X0 + L, Y0 + 3)])
+    road = box(X0, Y0 - 9, X0 + L, Y0 + 9)
+    sombra = box(X0 + 150, Y0 - 12, X0 + 170, Y0 + 12)
+    fondo = box(X0 - 50, Y0 - 150, X0 + L + 50, Y0 + 150).difference(road)
+    r = contexto.reconstruir(
+        road.difference(sombra), [(1, e1, 20.0), (2, e2, 20.0)], GSD, {"sombra": sombra, "otro": fondo}
+    )
+    assert r["inferido_sombra"].area + r["incierto"].area > 0
+    solape = r["zonas_via"][1].intersection(r["zonas_via"][2])
+    assert r["inferido_sombra"].intersection(solape).area < 1.0

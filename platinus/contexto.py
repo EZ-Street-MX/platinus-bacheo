@@ -60,13 +60,16 @@ def _estaciones(linea, paso: float):
     return pos, t, np.column_stack([-t[:, 1], t[:, 0]]), paso_real
 
 
-def _borde_lado(w_vis, termina, paso: float):
+def _borde_lado(w_vis, termina, paso: float, bloquea=None):
     """Borde robusto por lado: (w_uso, estado, con_borde).
 
     w_uso = mediana móvil (VENTANA_ANCHO_M) de los anchos medidos, SIN recortar al ancho local: salta
     sombras/vehículos usando las estaciones vecinas y no sigue picos cortos (estacionamientos).
     estado 0 fiable (|medido - robusto| <= TOLERANCIA_ANCHO_M y terminador no-asfalto no oscuro),
-    1 interpolado, 2 incierto (racha no fiable > GAP_MAX_M). con_borde: hay estaciones vecinas con asfalto.
+    1 interpolado, 2 incierto. con_borde: hay estaciones vecinas con asfalto.
+    Una racha no fiable solo se interpola (estado 1) con asfalto fiable de la misma calzada a AMBOS lados
+    a lo largo del eje, sin cortes de topología/exclusión (`bloquea(w_uso)` -> bool por estación), con
+    longitud <= GAP_MAX_M y con anchos de entrada/salida compatibles (CTX_SALTO_ANCHO_MAX_M); si no, 2.
     """
     robusto = calzada._mediana_movil(
         np.where(w_vis > 0, w_vis, np.nan), int(round(config.VENTANA_ANCHO_M / paso))
@@ -75,6 +78,7 @@ def _borde_lado(w_vis, termina, paso: float):
     w_uso = np.where(con_borde, robusto, 0.0)
     fiable = con_borde & (np.abs(w_vis - w_uso) <= config.TOLERANCIA_ANCHO_M) & termina
     estado = np.where(fiable, 0, 1).astype(np.int8)
+    bloq = bloquea(w_uso) if bloquea is not None else np.zeros(len(w_vis), bool)
     n, i = len(w_vis), 0
     while i < n:
         if fiable[i] or not con_borde[i]:
@@ -83,7 +87,10 @@ def _borde_lado(w_vis, termina, paso: float):
         j = i
         while j < n and not fiable[j] and con_borde[j]:
             j += 1
-        if (j - i) * paso > config.GAP_MAX_M:
+        bilateral = i > 0 and j < n and fiable[i - 1] and fiable[j]
+        corta = bool(bloq[i:j].any())
+        salto = bilateral and abs(w_vis[i - 1] - w_vis[j]) > config.CTX_SALTO_ANCHO_MAX_M
+        if (j - i) * paso > config.GAP_MAX_M or not bilateral or corta or salto:
             estado[i:j] = 2
         i = j
     return w_uso, estado, con_borde
@@ -108,6 +115,30 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio):
             ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
         termina[k] = ok & (w_vis[k] > 0) & (w_vis[k] < cota - 0.1)
     return pos, t, nor, paso_real, w_vis, termina
+
+
+def _bloqueo_estaciones(linea, pos, paso_real, topologia, nopav, signo, nor):
+    """Función (w_uso -> bool por estación) que marca cortes de interpolación de un lado.
+
+    Corta en nodos de intersección/enlace/cambio de carriles (`topologia`, puntos UTM cerca del eje) y
+    donde el transecto interpolado (acortado CTX_MARGEN_EXCLUSION_M) cruza una exclusión (isla/camellón).
+    """
+    n = len(pos)
+    topo = np.zeros(n, bool)
+    d = (np.arange(n) + 0.5) * paso_real
+    for pt in topologia or ():
+        if linea.distance(pt) <= config.CTX_TOPO_DIST_M:
+            topo |= np.abs(d - linea.project(pt)) <= paso_real + config.CTX_TOPO_DIST_M
+
+    def bloquea(w_uso):
+        out = topo.copy()
+        if nopav is not None and not nopav.is_empty:
+            largo = np.maximum(0.0, w_uso - config.CTX_MARGEN_EXCLUSION_M)
+            seg = shapely.linestrings(np.stack([pos, pos + signo * nor * largo[:, None]], axis=1))
+            out |= shapely.intersects(seg, nopav) & (w_uso > 0)
+        return out
+
+    return bloquea
 
 
 # ------------------------------------------------------------------ vehículos
@@ -178,7 +209,8 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     shapely.prepare(oscuro)
     if dominio_ev is not None:
         shapely.prepare(dominio_ev)
-    tiras, tiras_inc = [], []
+    tiras, tiras_inc, zonas_via = [], [], {}
+    topologia = ev.get("topologia")
     for via_id, linea, cota in vias:
         if linea is None or linea.length <= 0:
             continue
@@ -188,8 +220,12 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         pos, t, nor, paso_real, w_vis, termina = _modelo_via(linea, cota, local, oscuro, dominio_ev)
         uso, estado, valido = {}, {}, {}
         for k in (0, 1):
-            uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real)
+            bloquea = _bloqueo_estaciones(
+                linea, pos, paso_real, topologia, nopav, (1.0, -1.0)[k], nor
+            )
+            uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea)
         hp = paso_real / 2
+        tiras_via = []
         for i in range(len(pos)):
             if uso[0][i] + uso[1][i] <= 0:
                 continue
@@ -199,8 +235,11 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             if not q.is_valid or q.area <= 0:
                 continue
             tiras.append(q)
+            tiras_via.append(q)
             if estado[0][i] == 2 or estado[1][i] == 2:
                 tiras_inc.append(q)
+        if tiras_via:
+            zonas_via[via_id] = unary_union(tiras_via).buffer(0.05)
         for k, signo in ((0, 1.0), (1, -1.0)):
             pts = pos + signo * nor * uso[k][:, None]
             i = 0
@@ -226,6 +265,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         res["excluido"] = asfalto
         return res
     zona = unary_union(tiras).buffer(0.05)
+    res["zonas_via"] = zonas_via
     res["calzada"] = zona  # dentro de los bordes de la referencia (límite de la recuperación multitemporal)
     inc = unary_union(tiras_inc).buffer(0.05) if tiras_inc else vacio
     directo = _poligonos(asfalto.intersection(zona))
@@ -235,8 +275,33 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     if dominio is not None:
         cand = cand.intersection(dominio)
     cand = _poligonos(cand.buffer(-0.15).buffer(0.15))
-    incierto = [_poligonos(cand.intersection(inc))]
+    incierto = []
+    # Corte de interpolación: incierto, salvo que una exclusión visible lo explique.
+    for p in _partes(_poligonos(cand.intersection(inc))):
+        if p.area >= config.INCIERTO_MIN_M2:
+            (excluido if p.intersection(nopav).area >= 0.5 * p.area else incierto).append(p)
     cand = _poligonos(cand.difference(inc))
+    # Identidad de calzada: zonas de dos calzadas que se solapan (paralelas, enlaces) son ambiguas.
+    ids = list(zonas_via)
+    solape = unary_union(
+        [zonas_via[a].intersection(zonas_via[b]) for x, a in enumerate(ids) for b in ids[x + 1 :]]
+    ) if len(ids) > 1 else vacio  # fmt: skip
+    if not solape.is_empty:
+        incierto.append(_poligonos(cand.intersection(solape)))
+        cand = _poligonos(cand.difference(solape))
+    # Solo se infiere lo que toca asfalto visible de la calzada (way) cuyo eje lo genera.
+    directo_via = {
+        v: _poligonos(asfalto.intersection(z)).buffer(config.CTX_IDENTIDAD_CONTACTO_M)
+        for v, z in zonas_via.items()
+    }
+    propias = []
+    for p in _partes(cand):
+        dueñas = [v for v, z in zonas_via.items() if p.intersects(z)]
+        if any(p.intersects(directo_via[v]) for v in dueñas):
+            propias.append(p)
+        elif p.area >= config.INCIERTO_MIN_M2:
+            incierto.append(p)
+    cand = _poligonos(unary_union(propias)) if propias else vacio
     s_inf = _poligonos(cand.intersection(sombra))
     cand = _poligonos(cand.difference(sombra))
     f_inf = _poligonos(cand.intersection(follaje))

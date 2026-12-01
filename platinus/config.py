@@ -132,6 +132,12 @@ VEH_ANGULO_MAX_GRADOS = 25.0  # desviación máx. respecto del eje
 VEH_SOLIDEZ_MIN = 0.6  # área / área del rectángulo mínimo
 VEH_ENTORNO_MIN = 0.6  # fracción del anillo (0.6 m) cubierta por asfalto o sombra
 INCIERTO_MIN_M2 = 1.0  # trozos no explicados menores que esto se ignoran (ruido de borde)
+# Riesgos de contexto (identidad de calzada, topología, multitemporal). Heurística, calibrar con validación.
+CTX_SALTO_ANCHO_MAX_M = 2.5  # sin interpolar si ancho de entrada y salida difieren más (> 2 × tolerancia)
+CTX_TOPO_DIST_M = 2.0  # un nodo de intersección/enlace a menos de esto del eje corta la interpolación
+CTX_MARGEN_EXCLUSION_M = 0.3  # el transecto interpolado se acorta esto antes de comprobar islas/camellones
+CTX_IDENTIDAD_CONTACTO_M = 0.3  # el área inferida debe tocar asfalto visible de su calzada a esta distancia
+CTX_COREG_FRAC_ANCHO = 0.1  # desplazamiento >= esta fracción del ancho local: lo recuperado queda incierto
 
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
 SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")
