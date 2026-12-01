@@ -23,3 +23,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 
 ## Mantenimiento
 - [ ] Revisión mensual de herramientas de optimización (próxima 2027-01)
+
+## Reasignado (Codex sin tokens, 2026-12-01) → agentes Claude en worktrees
+- #120/#121 integración → `claude/integra-codex` · #125 alias/fragmentos → `claude/alias-vialidades` · #122 GSD → `claude/gsd-parametros`
+- Pendientes sin agente: #123 (INEGI vs OAM), #124 (QA visual)
