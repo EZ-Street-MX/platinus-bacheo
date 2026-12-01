@@ -172,8 +172,7 @@ class SegmentadorClasico:
         if prior is None:
             banderas.append("sin_prior")
 
-        mx, mn = a.max(-1), a.min(-1)
-        v = mx
+        v = a.max(-1)
         # La saturación es lo que el ruido/JPEG rompe en pavimento oscuro: se mide en la imagen con mediana;
         # vegetación, sombra y brillo usan la imagen original para no erosionar elementos estrechos.
         af = filtro_mediana(a, c.SEG_MEDIANA_PX)
