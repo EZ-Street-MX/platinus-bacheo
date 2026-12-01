@@ -16,7 +16,6 @@ estricto, registrar qué superficies tienen material confirmado.
 | Escenas abiertas independientes de archivo | Bordes visibles según GSD, sombras, sesgo de ortorrectificación y fecha | Bajo | Rápida donde hay cobertura | Alta con revisión | Licencia por activo y atribución |
 | LiDAR aerotransportado abierto | Puede revelar discontinuidades si la densidad y precisión vertical resuelven bordillos | Bajo si existe archivo | Media | Media | Permiso y cobertura por verificar |
 | Fotogrametría propia con dron | Puede resolver bordes a escala fina si el ajuste y controles son adecuados | Medio o alto | Por sectores | Media | Permisos de vuelo, protección de datos y espacio aéreo |
-| Cartografía móvil con fotos solapadas | Exactitud condicionada por escala, oclusión, cámara y trayectoria | Medio en revisión | Por recorridos | Media | Licencia de fotos, permiso de captura y privacidad |
 | Anchos independientes a pie o con equipo topográfico | Referencia directa a escala de sección; no cubre todo sin campaña | Bajo por piloto, alto por ciudad | Lenta | Baja en captura, alta en integración | Acceso seguro y permiso donde corresponda |
 
 ### Piloto con datos gratuitos
@@ -63,12 +62,6 @@ supuestos de ancho para revisión.
   no cumplen los requisitos. No establece que se hayan agotado todos los
   posibles archivos ni que la imagen futura por sí sola garantice < 5 %.
   [Alternativas de Claude](alternativas-medicion.md) · [Estrategia](../ESTRATEGIA_HIBRIDA.md)
-- **Codex.** Su propuesta histórica priorizaba video propio calibrado
-  y anchos de campo. Ambos sirven como estudios de escala y validación
-  si se autorizan, pero la captura repetida queda fuera del núcleo
-  automático elegido. La propuesta de aquí usa el flujo operativo vigente
-  y reserva datos de campo o trazado independiente para auditarlo.
-  [Propuesta archivada en el PR #102](https://github.com/EZ-Street-MX/platinus-bacheo/pull/102/files)
 
 Para resolver el desacuerdo sobre qué puede extrapolarse, ejecutar una
 comparación ciega por estratos entre OSM, imagen y cualquier inventario
