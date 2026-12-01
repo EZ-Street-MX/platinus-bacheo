@@ -270,3 +270,17 @@ def abrir_conjunto(
 
 def _xml(texto: str) -> str:
     return quoteattr(texto)[1:-1]
+
+
+def leer_grilla_utm(ruta: Path, transform: Affine, ancho: int, alto: int):
+    """Lee RGB y cobertura sobre una cuadrícula UTM acotada por el llamador."""
+    from rasterio.enums import ColorInterp
+    from rasterio.vrt import WarpedVRT
+
+    with rasterio.open(ruta) as fuente, WarpedVRT(
+        fuente, crs=config.CRS_CALCULO, transform=transform, width=ancho, height=alto,
+        resampling=Resampling.bilinear, add_alpha=ColorInterp.alpha not in fuente.colorinterp,
+    ) as vrt:
+        datos = vrt.read([1, 2, 3], out_dtype="float32")
+        cobertura = vrt.dataset_mask() > 0
+    return datos, cobertura

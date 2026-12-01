@@ -3,6 +3,7 @@
 **Agente:** Claude (nube, dirección) · **Fecha:** 2026-12-01 · **Base:** `main`
 
 ## Qué se realizó
+- #69 listo: traslación subpíxel y recuperación de píxeles ocultos por fecha, con pruebas sintéticas.
 - Integradas 9 ramas de Claude local + #61 de Codex (PR #62); #58 cerrado por duplicar #43.
 - **Primera medición real**: ortofoto OpenAerialMap CC BY (GSD 0.065 m, 2020) sobre Periférico Sur.
   v3 (calzada por ancho medido en imagen): **12,300 m²** de calzada asfáltica en ~600 m cubiertos; pavimento contiguo
