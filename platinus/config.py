@@ -117,6 +117,7 @@ PASO_TRANSECTO_M = 2.0  # separación de transectos a lo largo del eje; heuríst
 HUECO_MAX_M = 0.6  
 # ventana de la mediana móvil: picos < ventana/2 son contiguo; heurística, calibrar con validación
 VENTANA_ANCHO_M = 80.0
+CTX_COTA_MAX_M = 35.0  # cota extendida de semiancho para lados saturados (cota adaptativa); heurística
 TOLERANCIA_ANCHO_M = 1.0  # tope = mediana local + esto; heurística, calibrar con validación
 
 # Reconstrucción contextual (v5, platinus/contexto.py). Heurística, calibrar con validación: TODO el bloque.

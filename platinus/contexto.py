@@ -117,6 +117,66 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio):
     return pos, t, nor, paso_real, w_vis, termina
 
 
+def _extender_cota(
+    linea, cota, asfalto, oscuro, dominio, envolvente, pos, nor, w_vis, termina, sat, topologia
+):
+    """Cota adaptativa: en lados saturados (`sat`, se actualiza in situ) retraza hasta CTX_COTA_MAX_M.
+
+    Si hay terminador claro antes de la cota extendida, con asfalto continuo (sin huecos > HUECO_MAX_M), sin
+    invadir otra calzada objetivo ni cruces y con ancho <= p90 de los anchos fiables vecinos de la misma vía
+    + TOLERANCIA_ANCHO_M, el ancho extendido pasa a w_vis/termina y el lado deja de estar saturado.
+    """
+    ext = min(config.CTX_COTA_MAX_M, 2 * cota)
+    if ext <= cota + 1.0 or not any(s.any() for s in sat):
+        return
+    local = asfalto.intersection(linea.buffer(ext + 1.0))
+    if local.is_empty:
+        return
+    nuevo = np.zeros((2, len(pos)))
+    for k, signo in enumerate((1.0, -1.0)):
+        idx = np.flatnonzero(sat[k])
+        if idx.size == 0:
+            continue
+        fin = pos[idx] + signo * nor[idx] * ext
+        cortes = shapely.intersection(shapely.linestrings(np.stack([pos[idx], fin], axis=1)), local)
+        for m, i in enumerate(idx):
+            tr = calzada._tramos_radiales(cortes[m], pos[i, 0], pos[i, 1])
+            nuevo[k, i] = min(calzada._longitud_contigua(tr, config.HUECO_MAX_M), ext)
+        w = nuevo[k, idx]
+        sonda = pos[idx] + signo * nor[idx] * (w + config.SONDA_BORDE_M)[:, None]
+        ok = ~shapely.contains_xy(oscuro, sonda[:, 0], sonda[:, 1])
+        if dominio is not None:
+            ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
+        ok &= (w > cota) & (w < ext - 0.1)
+        # no invadir otra calzada objetivo más allá de la cota ni cruces (a ext)
+        for j, i in enumerate(idx):
+            if not ok[j]:
+                continue
+            seg = LineString(
+                [pos[i] + signo * nor[i] * (cota + 0.2), pos[i] + signo * nor[i] * w[j]]
+            )
+            if envolvente is not None and seg.intersection(envolvente).length > 0.1:
+                ok[j] = False
+            elif any(np.hypot(pos[i, 0] - pt.x, pos[i, 1] - pt.y) <= ext for pt in topologia or ()):
+                ok[j] = False
+        nuevo[k, idx] = np.where(ok, w, 0.0)
+    # techo: p90 de anchos fiables vecinos (estaciones no saturadas con terminador) + tolerancia
+    ref = np.concatenate([w_vis[k][~sat[k] & termina[k] & (w_vis[k] > 0)] for k in (0, 1)])
+    techo = float(np.percentile(ref, 90)) + config.TOLERANCIA_ANCHO_M if ref.size else np.inf
+    sat0 = [x.copy() for x in sat]
+    for k in (0, 1):
+        ok = (nuevo[k] > 0) & (nuevo[k] <= max(techo, cota))
+        w_vis[k][ok] = nuevo[k][ok]
+        termina[k][ok] = True
+        sat[k][ok] = False
+        # asfalto contiguo (un lado) que supera el techo de la vía (estacionamiento/plaza): se acota al techo
+        # y el resto queda fuera (pavimento contiguo), no incierto
+        rech = sat[k] & ~sat0[1 - k] & np.isfinite(techo)  # unilateral: un cruce satura ambos lados
+        w_vis[k][rech] = min(techo, cota)
+        termina[k][rech] = True
+        sat[k][rech] = False
+
+
 def _bloqueo_estaciones(linea, pos, paso_real, topologia, nopav, signo, nor):
     """Función (w_uso -> bool por estación) que marca cortes de interpolación de un lado.
 
@@ -219,6 +279,22 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         if local.is_empty:
             continue
         pos, t, nor, paso_real, w_vis, termina = _modelo_via(linea, cota, local, oscuro, dominio_ev)
+        # en un cruce la calle transversal continúa más allá de la cota: no es saturación
+        lejos = np.ones(len(pos), bool)
+        for pt in topologia or ():
+            lejos &= np.hypot(pos[:, 0] - pt.x, pos[:, 1] - pt.y) > cota
+        sat = []
+        for k, sg in enumerate((1.0, -1.0)):
+            px, py = (pos + sg * nor * (cota + config.SONDA_BORDE_M)).T
+            sat.append(
+                lejos
+                & (w_vis[k] >= cota - 0.1)
+                & shapely.contains_xy(local, px, py)
+                & ~shapely.contains_xy(envolvente, px, py)  # otra calzada objetivo ya cubre ese asfalto
+            )
+        _extender_cota(
+            linea, cota, asfalto, oscuro, dominio_ev, envolvente, pos, nor, w_vis, termina, sat, topologia
+        )
         uso, estado, valido = {}, {}, {}
         for k in (0, 1):
             bloquea = _bloqueo_estaciones(
@@ -227,20 +303,6 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea)
         hp = paso_real / 2
         tiras_via = []
-        # saturada: el asfalto sigue más allá de la cota OSM (borde real desconocido)
-        sat = []
-        # en un cruce la calle transversal continúa más allá de la cota: no es saturación
-        lejos = np.ones(len(pos), bool)
-        for pt in topologia or ():
-            lejos &= np.hypot(pos[:, 0] - pt.x, pos[:, 1] - pt.y) > cota
-        for sg in (1.0, -1.0):
-            px, py = (pos + sg * nor * (cota + config.SONDA_BORDE_M)).T
-            sat.append(
-                lejos
-                & (w_vis[len(sat)] >= cota - 0.1)
-                & shapely.contains_xy(local, px, py)
-                & ~shapely.contains_xy(envolvente, px, py)  # otra calzada objetivo ya cubre ese asfalto
-            )
         for i in range(len(pos)):
             if uso[0][i] + uso[1][i] <= 0:
                 continue

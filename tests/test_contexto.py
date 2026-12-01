@@ -91,12 +91,29 @@ def test_cruce_sin_nodo_osm_es_incierto_no_medido():
     assert 0 < r["incierto"].area <= 12 * 12 + 2 * 12 * 5  # solo las estaciones del cruce
 
 
-def test_calzada_mas_ancha_que_la_cota_va_a_incierto():
+def test_calzada_mas_ancha_que_la_cota_con_borde_claro_es_medida():
     eje = LineString([(X0, Y0), (X0 + L, Y0)])
-    road = box(X0, Y0 - 30, X0 + L, Y0 + 30)  # 60 m reales, cota 20 m por lado
+    road = box(X0, Y0 - 30, X0 + L, Y0 + 30)  # 60 m reales, cota 20 m por lado, borde a 30 m < CTX_COTA_MAX_M
     r = _escena(road, [eje])
-    assert r["directo"].area < 0.05 * 40 * L
-    assert r["incierto"].area == pytest.approx(40 * L, rel=0.05)
+    assert r["directo"].area == pytest.approx(60 * L, rel=0.05)
+    assert r["incierto"].area < 0.05 * 60 * L
+
+
+def test_calzada_mas_ancha_que_la_cota_extendida_va_a_incierto():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 45, X0 + L, Y0 + 45)  # sin terminador antes de 35 m
+    r = _escena(road, [eje])
+    assert r["directo"].area < 0.05 * 90 * L
+    assert r["incierto"].area > 0.5 * 40 * L
+
+
+def test_estacionamiento_contiguo_no_entra_como_medido():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    # calzada 12 m y lote contiguo de 22 m en un tramo (satura la cota de 20 m)
+    road = box(X0, Y0 - 6, X0 + L, Y0 + 6)
+    lote = box(X0 + 100, Y0 + 6, X0 + 300, Y0 + 28)
+    r = _escena(road.union(lote), [eje])
+    assert r["directo"].intersection(lote).area < 0.1 * lote.area
 
 
 def test_camellon_vegetado_no_se_infiere():
