@@ -2,26 +2,28 @@
 
 **Agente:** Claude (nube, dirección) · **Fecha:** 2026-12-01 · **Base:** `main`
 
+## Condiciones del usuario (AGENTS.md)
+Automatización completa (solo el nombre), sin trabajo manual ni pagos; incertidumbre explícita; sin funciones secundarias.
+
 ## Qué se realizó
-- #83 listo para revisión: 5 216 vialidades del catálogo OSM y 17 con medición parcial. Ver docs/evaluacion/hermosillo-completo.md.
-- **Medición contextual v5.1** (`docs/CONTEXTO_IA.md`, `platinus/contexto.py`): bordes de calzada por ancho robusto medido
-  en imagen; clases disjuntas directo / inferido (sombra, vehículo, follaje) / excluido / incierto; caché con hash de código.
-- Codex integró #67 banco sintético (`platinus/escenas.py`, `scripts/evaluar_contexto.py`), #68 mapa 4 colores y Excel/PDF,
-  #69 co-registro multitemporal (`platinus/coregistro.py`, aún no conectado al motor).
-- Banco (12 escenas): clásico −3.5 % / IoU 0.936 → contextual +0.3 % / IoU 0.982, FP inferido 0.
-- Real OAM Periférico Sur: total 13,379 m² (directo 13,370, inferido 9), incierto 1,510 m². r05 vs referencia IA: IoU 0.727.
-- Herramienta `scripts/referencia_visual.py`; referencia por IA = aproximada (±1–2 m), no válida para acreditar < 5 %.
+- **Medición unificada por nombre** (`platinus/unificada.py`, `python -m platinus.unificada "<bulevar>"`, `/api/medir_auto`,
+  `/api/medir_auto/{nombre}.kmz`): tramos con ortofoto abierta → medición IA v5.1 (medido/inferido/incierto); resto →
+  estimado con intervalo empírico; sin doble conteo. KMZ por categorías para revisar en Google Earth.
+- **Vigía de imágenes abiertas** (`platinus/vigia_imagenes.py`): OAM, Maxar Open Data, Satellogic EarthView; descarga y registra
+  automáticamente imágenes ≤ 0.5 m con licencia abierta en `BBOX_CIUDAD`. Hoy solo existe la OAM del Periférico Sur.
+- **Calibración** del estimado (`calibrar_estimado`): mejora sola con cada tramo medido; con < 3 tramos se conserva el factor
+  semilla 1.98 como mínimo (conservador).
+- PoC negativos documentados (huellas de edificios, Sentinel-2, INEGI WMS 6–7 m/px, EarthView sin cobertura, Esri/Google legal).
+
+## Resultados reales
+| Vialidad | medido | inferido | estimado | incierto | cobertura |
+|---|---|---|---|---|---|
+| Periférico Sur | 13,369 | 9 | 13,849 | 1,508 | 37.3 % |
+| Bulevar Solidaridad | 0 | 0 | 501,062 (intervalo 436,409–994,171) | 16,210 | 0 % |
 
 ## Qué falta
-1. Referencia humana o de campo en la imagen OAM → `python3 -m platinus.validacion areas` (error real).
-2. Conectar `coregistro.combinar_evidencia` en `contexto.py` cuando haya 2+ fechas.
-3. Calibrar detectores con imágenes reales (huecos reales quedan en incierto); ONNX con aumentos (#64, Claude local).
-4. Ortofoto con cobertura de bulevares completos (IMPLAN; texto en `docs/research/ortofotos_hermosillo.md`).
-
-## Errores / limitaciones
-- Índice SQLite guarda nombres normalizados: reconstruir tras cambios en `names.py`.
-- Escena débil del banco: ensanche con estacionamiento (IoU 0.82).
-- HF Spaces: cupo CPU agotado; uso local con Docker.
+- Imagen abierta submétrica de más tramos (el vigía la toma sola si se publica).
+- Validación independiente (no hay referencia humana/campo); no se afirma < 5 %.
 
 ## Siguiente IA debe
-Integrar multitemporal; con referencia humana calibrar `GAP_MAX_M`, `VENTANA_ANCHO_M`, `TOLERANCIA_ANCHO_M` y detectores.
+Ejecutar el vigía periódicamente; con nuevos tramos medidos recalibrar; no agregar funciones secundarias.
