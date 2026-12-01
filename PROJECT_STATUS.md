@@ -8,6 +8,7 @@
 
 ## En curso
 - [ ] Revisar integración ONNX (#27); el piloto Aachen queda para reproducibilidad.
+- [ ] Revisar herramienta de anotación de referencia (#28).
 - [x] Motor de cálculo con datos OSM reales (Solidaridad: ver HANDOFF)
 - [x] API + interfaz web inicial
 - [ ] Revisar el PR de proyectos, historial y PDF (#25).
