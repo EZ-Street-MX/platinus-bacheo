@@ -57,6 +57,8 @@ sigue usando la superficie de asfalto, hasta que se confirme un cambio de base.
 ## Caché de mediciones y acceso móvil (#46)
 
 El caché guarda los resultados y sus polígonos UTM bajo `PLATINUS_DATA_DIR/cache-mediciones`.
-La clave incluye vialidad, firma de archivos de imagen e índice, modelo, versión y metadatos de entrada.
+La clave incluye vialidad, firma de archivos de imagen (incluidos GeoTIFF y VRT de `{id}_teselas/`) e índice, modelo, versión, `CACHE_VERSION`
+y hash de las constantes de `config` (SEG_*, ANCHO_*, PRIOR_*, etc.).
+Las exclusiones OSM en vivo (`fetch=None`) quedan congeladas hasta el TTL de 7 días (decisión consciente).
 Las correcciones se calculan y cachean aparte, con la secuencia completa de operaciones en la clave.
 Las entradas caducan a los siete días y se limita el espacio por tipo de resultado.
