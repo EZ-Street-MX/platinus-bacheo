@@ -13,3 +13,7 @@
 | 9 | 2026-12-01 | Ancho v1 = width OSM ó lanes×ancho_carril (supuesto 3.25 m, rango 3.00–3.50) con confianza categórica | OSM Hermosillo tiene `lanes` pero no `width`; sin inventar precisión | claude |
 | 10 | 2026-12-01 | Enrutamiento de modelos: sesión principal Sonnet; subagentes explorador(Haiku)/desarrollador(Sonnet)/revisor(Sonnet)/arquitecto(Opus) | Política de costo del usuario | claude |
 | 11 | 2026-12-01 | Exclusiones OSM opcionales (por defecto apagadas); consulta acotada a bbox urbano; lote tolerante a fallos | Overpass lento/timeout; en Solidaridad las exclusiones OSM aportaron 81 m² (camellón ya excluido por geometría) | claude |
+
+## Presupuesto de bacheo (#2)
+
+El plazo total se redondea una vez sobre el área total. Las cuadrillas pueden continuar en otra vialidad el mismo día. Las tarifas por tonelada y por metro cuadrado dan dos costos alternativos.

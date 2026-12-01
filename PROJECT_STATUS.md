@@ -11,6 +11,7 @@
 - [x] API + interfaz web inicial
 - [ ] Validación con mediciones reales
 - [ ] Integración de módulos de Codex (#2, #3)
+- [ ] Presupuesto de bacheo (#2) implementado en `codex/budget`; pendiente de revisión.
 
 ## Pendiente (alto nivel)
 - Fase 1: búsqueda de vialidad por nombre (OSM/INEGI) y geometría del eje.
