@@ -1,4 +1,4 @@
-# TASKS â€” por prioridad
+# TASKS — por prioridad
 
 Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = issue de GitHub
 
