@@ -79,3 +79,10 @@ ul{padding-left:18px;margin:6px 0}
 .programa-tabla thead th { white-space: normal; vertical-align: bottom; }
 .programa-tabla tbody th, .programa-tabla tfoot th { position: static; }
 #programaCard .hint { color: var(--mut); font-size: 12px; }
+
+#proyecto select { margin: 4px 0; }
+#historialServidor { margin-top: 12px; }
+#versionesProyecto, #comparacionProyecto ul { max-height: 190px; overflow: auto; padding-left: 24px; }
+#comparacionProyecto { overflow-wrap: anywhere; }
+.proyecto-archivos { margin-top: 12px; }
+.proyecto-enlace { align-self: center; padding: 8px; color: var(--blue); }

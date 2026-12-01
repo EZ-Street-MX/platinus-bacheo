@@ -37,6 +37,10 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [x] E4-UI Pantalla de presupuesto y programa de bacheo — #21 (codex, integrado)
 - [~] (codex #25) E4-2 Guardado de proyectos e historial
 - [~] (codex #25) E4-3 Reporte PDF
+- [x] E4-1 Calculadora de bacheo y presupuesto — #2 (codex, módulo integrado; falta UI)
+- [~] (codex, 2026-12-01; PR listo para revisión) E4-UI #21 Pantalla de presupuesto y programa de bacheo
+- [~] (codex, 2026-12-01; #25, PR listo para revisión) E4-2 Guardado de proyectos e historial
+- [~] (codex, 2026-12-01; #25, PR listo para revisión) E4-3 Reportes
 
 ## Mantenimiento
 - [ ] P-OPT Revisión mensual de herramientas de optimización (próxima: 2027-01)
