@@ -14,3 +14,4 @@
 
 ## Rol investigador
 - Aplica la sección «Rol investigador y arquitecto» de AGENTS.md en cada bloqueo: ≥5 alternativas, matriz, pruebas de concepto, propuestas independientes de los tres agentes.
+- **Condiciones indispensables** (AGENTS.md): automatización completa, sin trabajo manual del usuario, sin pagos; incertidumbre explícita; sin funciones secundarias hasta resolver la medición.

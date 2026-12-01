@@ -94,3 +94,17 @@ abierta de alta resolución, el modo automático por IA (v5.1) sustituye la esti
 Con fuentes 100 % automáticas, gratuitas y legales, hoy **no existe** imagen submétrica abierta de toda Hermosillo. La
 precisión del núcleo automático dependerá de los PoC (Sentinel-2 ≈ métrica). Se reportará el error medido; no se afirmará
 < 5 % sin validación independiente.
+
+## 8. Conclusión de las pruebas de concepto (2026-12-01)
+Bajo las condiciones indispensables (automático, gratuito, legal, sin trabajo manual), se probaron con datos reales:
+huellas de edificios (negativo), Sentinel-2 sub-píxel (MAE 5–6 m, negativo para medir), INEGI WMS ortofotos (≈6–7 m/px,
+negativo), Satellogic EarthView (sin cobertura), Esri/Google (prohibido el procesamiento automático). **Hoy no existe una
+fuente de imagen submétrica de toda Hermosillo que cumpla las cuatro condiciones a la vez.**
+
+Decisión técnica:
+1. **Medición real (IA v5.1)** automática donde exista imagen abierta submétrica (hoy: tramo OAM del Periférico Sur); el
+   sistema vigila nuevas imágenes abiertas (STAC de OAM, Maxar Open Data, EarthView) y las usa sin intervención.
+2. **Resto de la ciudad: estimación automática con incertidumbre explícita**, nunca presentada como medición; el modelo
+   carriles×ancho subestimó −49.6 % en el único tramo con verdad de imagen, por lo que su intervalo debe reflejarlo.
+3. La única vía para < 5 % en toda la ciudad sin relajar condiciones sería la publicación futura de imagen abierta;
+   relajar una condición (p. ej. una ortofoto aportada una vez, o puntos de control) es decisión del usuario.

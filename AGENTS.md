@@ -6,6 +6,17 @@
 áreas verdes y concreto hidráulico. **Nunca inventar mediciones ni porcentajes de precisión.**
 Estado: aplicación funcional (modos automático, híbrido y estimado); ver `HANDOFF.md`.
 
+## Condiciones indispensables del usuario (permanentes)
+1. **Automatización completa**: el usuario solo escribe el nombre del bulevar. Prohibido depender de: videos o fotos,
+   drones, campo, anchos o puntos manuales, dibujar/corregir polígonos, descargas manuales, solicitudes a IMPLAN/Catastro,
+   APIs/imágenes/suscripciones de pago. Solo información digital disponible y herramientas gratuitas, local cuando convenga.
+2. Medir la **carpeta asfáltica real** (cambios de ancho, curvas, cruces, ambos sentidos, sombras, vehículos, vegetación).
+   **Nunca** como longitud × ancho promedio supuesto en la solución definitiva.
+3. Meta < 5 % **solo si se demuestra** con referencia real independiente; no confundir pruebas sintéticas con mediciones.
+   Sin información suficiente → **incertidumbre explícita**, nunca datos inventados.
+4. Reutilizar lo existente; no eliminar funciones útiles. **Sin funciones secundarias hasta resolver la medición.**
+5. Google Earth (u otra fuente) no es un objetivo; respetar términos de uso (sin extracción automatizada de servicios que la prohíben).
+
 ## Protocolo de colaboración (obligatorio)
 1. **Al empezar**: leer `HANDOFF.md` → `PROJECT_STATUS.md` → `TASKS.md`. No re-analizar lo ya registrado.
 2. **Reclamar tarea**: en `TASKS.md` marcar `[~] (agente, fecha)` antes de trabajar; no tomar tareas `[~]` ajenas.
