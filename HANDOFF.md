@@ -31,3 +31,9 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 - `raster.recortar` usa la malla propia si la imagen ya está en EPSG:32612 sin rotación (antes −4.3 % a 0.3 m/px por remuestreo). Otro CRS sigue remuestreando (borde ±~1 px).
 - Mediana previa 5×5 (`SEG_MEDIANA_PX`) solo en saturación y confirmación de vegetación: σ=12 → −1 %, σ=20 → −5 % (antes −54 %/−98 %). Elementos <~3 px pueden perderse; con GSD ≥1 m bajar a 3 o 1.
 - Todo sintético; falta validar con JPEG/ortofoto real.
+
+## Integración multiagente (2026-12-01, claude) — rama `claude/integracion-fase2` (159 pruebas OK en Docker)
+- Une: precisión de zona (`asfalto_toca_borde_zona`, ampliación local), ONNX (`PLATINUS_ONNX_PROVIDERS`, aumentos, `--robustez`), seguridad (auth/overpass), UI (etiquetas estimado vs medido), investigación (`docs/research/ortofotos_hermosillo.md`, `docs/GPU.md`).
+- Sin medir en ONNX real (no hay pesos ni imágenes). GPU: AMD sin CUDA; recomendado CPU primero, DirectML opcional (requiere Python en host).
+- Pendiente seguridad: límite de píxeles GeoTIFF (raster.py), tope respuesta Overpass, CSP, registro .json corrupto da 500.
+- Docker/instalación va aparte: `claude/docker-instalacion`.
