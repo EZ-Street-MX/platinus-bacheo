@@ -18,6 +18,8 @@ COOKIE = "platinus_sesion"
 SESION_S = 12 * 3600
 MAX_INTENTOS = 10
 VENTANA_S = 600
+MAX_IPS = 1000
+MAX_FALLOS_GLOBALES = 100  # tope total por ventana: X-Forwarded-For falsificable sin proxy
 MAX_BODY_BYTES = 8 * 1024 * 1024
 MAX_BODY_ORTOFOTO_BYTES = 513 * 1024 * 1024
 RUTAS_LIBRES = frozenset({"/api/health", "/login", "/logout"})
@@ -68,9 +70,13 @@ def _ip(request: Request) -> str:
 
 def _bloqueado(ip: str) -> bool:
     ahora = time.time()
+    if len(_fallos) > MAX_IPS:  # acota memoria y evita eludir el límite rotando X-Forwarded-For
+        for k in [k for k, v in _fallos.items() if not v or ahora - v[-1] >= VENTANA_S]:
+            del _fallos[k]
     recientes = [t for t in _fallos.get(ip, []) if ahora - t < VENTANA_S]
     _fallos[ip] = recientes
-    return len(recientes) >= MAX_INTENTOS
+    global_ = sum(len(v) for v in _fallos.values())
+    return len(recientes) >= MAX_INTENTOS or global_ >= MAX_FALLOS_GLOBALES
 
 
 def _registrar_fallo(ip: str) -> None:
@@ -146,6 +152,8 @@ async def middleware(request: Request, call_next):
     except ValueError:
         tam = 0
     limite = MAX_BODY_ORTOFOTO_BYTES if ruta == "/api/ortofotos" else MAX_BODY_BYTES
+    if "chunked" in request.headers.get("transfer-encoding", "").lower() and ruta != "/api/ortofotos":
+        return JSONResponse({"detail": "Se requiere Content-Length"}, status_code=411)
     if tam > limite:
         return JSONResponse({"detail": "Petición demasiado grande"}, status_code=413)
 
