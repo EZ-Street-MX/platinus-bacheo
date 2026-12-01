@@ -11,3 +11,6 @@
 - Al cerrar: actualizar `HANDOFF.md`, `PROJECT_STATUS.md`, `TASKS.md` y hacer commit + push a la rama asignada.
 - Modelo: proyecto configurado con Sonnet por defecto (`.claude/settings.json`); subagentes en `.claude/agents/` (Haiku/Sonnet/Opus).
   Si la sesión corre en Opus y la tarea es rutinaria, delegar a `desarrollador`/`explorador` o sugerir al usuario `/model sonnet`.
+
+## Rol investigador
+- Aplica la sección «Rol investigador y arquitecto» de AGENTS.md en cada bloqueo: ≥5 alternativas, matriz, pruebas de concepto, propuestas independientes de los tres agentes.
