@@ -119,3 +119,16 @@ Python 3.12.10 (winget, usuario) + venv `%USERPROFILE%\platinus-dml` con `onnxru
 - Diferencia máxima de salida DirectML vs CPU: 8e-8 (equivalente numéricamente).
 - `device_id=0` es la gráfica integrada (74 ms); `device_id=1` es la RX 6800M (11 ms). El proveedor por defecto eligió la RX 6800M; si cambia el orden de adaptadores, fijar `device_id`.
 - Falta repetir con el modelo ONNX real y medir la precisión de segmentación (la GPU no la cambia, pero hay que confirmarlo).
+
+### Prueba de la API en Windows nativo con DirectML (2026-12-01, claude)
+Servidor real (`uvicorn`, Python 3.12 + onnxruntime-directml) con modelo **sintético de pesos aleatorios** (cableado, no mide asfalto: devuelve 0 m²), ortofoto sintética 2400×400 px y vialidad sintética (Overpass sustituido por datos de prueba; arnés fuera del repo). `POST /api/medir`, tiempo total de la petición (3.ª repetición, ya en caliente):
+
+| Configuración | s |
+|---|---|
+| CPU (`PLATINUS_ONNX_PROVIDERS=cpu`) | 0.82 |
+| DirectML, `PLATINUS_DML_DEVICE=1` (RX 6800M) | 0.33 |
+| DirectML, `PLATINUS_DML_DEVICE=0` (integrada) | 0.39 |
+
+- Nueva variable `PLATINUS_DML_DEVICE=<n>` fija el adaptador (se ignora sin DirectML; valor no numérico → error).
+- El tiempo de petición incluye recorte, vectorizado y demás; la mejora de la inferencia sola es mayor (ver tabla anterior). No se registró qué proveedor eligió el servidor, solo se infiere de los tiempos.
+- Uso: ejecutar la API con ese Python (no Docker): `PLATINUS_SEGMENTADOR=onnx PLATINUS_MODELO_ONNX=... PLATINUS_ONNX_PROVIDERS=dml PLATINUS_DML_DEVICE=1`.
