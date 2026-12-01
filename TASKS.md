@@ -26,7 +26,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [x] E3-E Segmentador base clásico + orquestador `medicion.py` (pruebas sintéticas; espera #8/#9 para prueba integral)
 - [~] (chatgpt) E3-F Modelos/datasets con licencia — #11 · Revisión y protocolo de validación — #12 · Fuentes abiertas / solicitud IMPLAN — #4
 - [ ] E3-G Ajuste fino de modelo entrenado (SegFormer/U-Net, ONNX CPU) con etiquetas locales (depende #11 + ortofoto)
-- [ ] E3-H Validación con polígonos de referencia y campo → `docs/VALIDACION.md`
+- [~] E3-H Validación: herramienta `platinus/validacion.py` lista; faltan datos de referencia (ortofoto + mediciones)
 - **BLOQUEO:** ortofoto de alta resolución con licencia (ver #4); sin ella el motor se prueba con rásters sintéticos.
 
 ## Etapa 4 — Bacheo y proyectos
