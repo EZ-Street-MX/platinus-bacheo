@@ -42,3 +42,8 @@ siguen resolviendo nombres y se reconstruyen para activar exclusiones en modo lo
 
 La preparación por vialidad corre en procesos. La asignación de áreas se finaliza en orden de entrada.
 Los trabajos son temporales y la cancelación descarta las tareas pendientes y los resultados tardíos.
+## Transferencia de aprendizaje para vialidades (#34)
+
+Se añade un codificador ResNet-18 con pesos ImageNet locales, congelado durante el ajuste del decodificador.
+La evaluación reserva ciudades completas. El clásico sigue como predeterminado hasta validar la medición
+con etiquetas locales y superficies diferenciadas.
