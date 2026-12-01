@@ -307,6 +307,7 @@ function vialHtml(v, i) {
   if (a && Object.keys(state.overrides).length === 0 && state.history.length) cmp = cmpHtml(a, v);
   else if (a && a !== v && v.neta_asfalto_m2 != null) cmp = cmpHtml(a, v);
   return `<section class="card" data-v="${i}"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>
+  <div class="small"><b>Estimado por anchos supuestos</b> (cartografía OSM; no medido en imagen; sin porcentaje de precisión)</div>
   <div class="small">Consultado: ${esc(v.nombre_consultado)}${alt.length ? `<br>Alternativas: ${alt.join(', ')}` : ''}</div>
   <dl>
     <dt>Cruce inicial</dt><dd>${esc(v.cruce_inicial || 'sin cruce identificado')}</dd>
@@ -432,14 +433,21 @@ function renderMedicion() {
     const encabezado = `<section class="card"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>`;
     if (v.error) return encabezado + `<p class="warn">${esc(v.error)}</p></section>`;
     const excluidas = v.excluidas_m2 || {};
-    return encabezado + `<dl>
+    const banderas = v.banderas || [];
+    const noSep = banderas.includes('concreto_no_separable');
+    const parcial = v.cobertura_imagen_pct != null && v.cobertura_imagen_pct < 100;
+    const concreto = noSep ? '<dt>Concreto</dt><dd>no separable (el modelo no distingue asfalto de concreto; no equivale a 0 m²)</dd>' : row('Concreto medido', v.concreto_m2, 'm²');
+    return encabezado + `<p class="small"><b>Medido en imagen</b> (segmentación por píxel, sin validación de campo; sin porcentaje de precisión)</p>
+      ${parcial ? `<p class="warn">⚠ Cobertura parcial: solo ${fmt(v.cobertura_imagen_pct, 1)} % de la vialidad está dentro de la imagen; el resto no está medido.</p>` : ''}<dl>
       ${row('Material sin confirmar', v.no_confirmado_m2, 'm²')}
-      ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${row('Concreto medido', v.concreto_m2, 'm²')}
+      ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${concreto}
       ${row('Desconocido', v.desconocido_m2, 'm²')}${row('Fuera de imagen', v.fuera_de_imagen_m2, 'm²')}
       ${row('Banqueta', excluidas.banqueta, 'm²')}${row('Camellón', excluidas.camellon, 'm²')}
       ${row('Vegetación', excluidas.vegetacion, 'm²')}${row('Otro', excluidas.otro, 'm²')}
       ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
-      <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd></dl>
+      <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd>
+      ${v.metodo ? `<dt>Método</dt><dd>${esc(v.metodo)}</dd>` : ''}
+      ${banderas.length ? `<dt>Banderas</dt><dd>${banderas.map((b) => `<span class="conf">${esc(b)}</span>`).join(' ')}</dd>` : ''}</dl>
       ${compararSuperficie(v)}
       ${(v.advertencias || []).map((aviso) => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
   }).join('');
