@@ -23,8 +23,8 @@ Cota saturada (asfalto sigue más allá de la cota OSM, fuera de otra calzada y 
 ## Resultados reales actuales (INEGI 2010, sin validación de campo)
 | Vialidad | Medido | Incierto | Estimado | Cobertura | Corredor |
 |---|---|---|---|---|---|
-| Periférico Sur | 41,672 | 10,518 | 0 | 100 % | 1.5 km |
-| Bulevar Solidaridad | 521,459 | 307,188 | 5,484 | 98.9 % | 20.1 km |
+| Periférico Sur | 48,660 | 2,883 | 0 | 100 % | 1.5 km |
+| Bulevar Solidaridad | 723,839 | 87,234 | 5,484 | 98.9 % | 20.1 km |
 INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibración n=1). Imagen de 2010: obras posteriores no aparecen.
 
 ## Descartado con prueba (no repetir; detalle en `docs/research/`)
@@ -38,6 +38,6 @@ Video y captura manual: excluidos por el usuario.
 - Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
-1. Reducir incierto de Solidaridad (307k): ampliar la cota donde el borde visible es claro; escalar parámetros px por GSD (#25).
+1. Cota adaptativa hecha (`_extender_cota`, techo p90 vecinos); revisar visualmente Solidaridad (riesgo: recorte unilateral subestima). Medir las 51 PRIORITARIAS: `python scripts/medir_bulevares_inegi.py`.
 2. Revisar PRs de Codex #118 (posteriores a 2010) y #119 (lotes); integrar #117 en `docs/VALIDACION.md`.
 3. Recalibrar estimado con más tramos (`unificada.calibrar_estimado`).
