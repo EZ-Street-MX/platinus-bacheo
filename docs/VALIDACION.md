@@ -23,3 +23,13 @@ Opcional de alto valor: área medida a mano de 1–2 tramos completos de ~500 m 
 
 ## Resultados
 (pendiente)
+
+## Prueba real 1 — Periférico Sur sobre ortofoto OpenAerialMap (2026-12-01)
+- Imagen: OAM `5e223b4e50259f000541fc3c` ("akiwik,i", tirogue), **CC BY 4.0**, 2020-01-17, GSD terreno 0.065 m
+  (EPSG:3857 0.0746). Huella ≈ 0.6 × 0.5 km; cubre ~600 m del Periférico Sur (27.5 % de la zona de análisis).
+- Segmentador clásico 0.1: asfalto 22,201 m², concreto 731 m², desconocido 1,351 m², vegetación 1,284 m², otro 12,284 m²
+  (solo dentro de la parte cubierta). Tiempo 171 s CPU. Superposición: `docs/evidencias/oam-periferico-clasico-v1.jpg`.
+- **Revisión visual:** la calzada se detecta bien, pero el asfalto se extiende a **estacionamientos y patios contiguos**
+  → sobrestimación de la carpeta vial. Sin polígonos de referencia aún: **no hay error cuantificado**.
+- Siguiente: (1) restringir a calzada (excluir áreas pavimentadas contiguas que no son vialidad); (2) referencia manual
+  independiente en `/anotar.html` y `python3 -m platinus.validacion areas`.

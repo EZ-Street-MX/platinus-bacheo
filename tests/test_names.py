@@ -27,3 +27,12 @@ def test_regex_tolerante_a_acentos():
 def test_puntaje():
     assert names.puntaje("Bulevar Solidaridad", "Boulevard Solidaridad") == 100
     assert names.puntaje("Bulevar Solidaridad", "Calle Hidalgo") < 80
+
+
+def test_tipo_es_parte_del_nombre_si_el_resto_es_generico():
+    from platinus import names
+
+    assert names.token_distintivo("Periférico Sur") == "periferico"
+    assert names.puntaje("Periférico Sur", "Periferico Sur") == 100
+    assert names.puntaje("Periférico Sur", "Paseo Rio Sonora Sur") < 80
+    assert names.token_distintivo("Bulevar Solidaridad") == "solidaridad"

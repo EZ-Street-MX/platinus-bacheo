@@ -203,8 +203,31 @@ def _contactos_anchos(asfalto, zona, gsd: float, extremos):
     return out
 
 
+def _huella_utm(orto):
+    """Rectángulo (EPSG:32612) que contiene la ortofoto; None si no se puede leer."""
+    import rasterio
+    from rasterio.warp import transform_bounds
+    from shapely.geometry import box
+
+    try:
+        with rasterio.open(orto.ruta) as src:
+            return box(*transform_bounds(src.crs, config.CRS_CALCULO, *src.bounds, densify_pts=21))
+    except Exception:  # noqa: BLE001 - conjuntos virtuales u otros: sin recorte previo
+        return None
+
+
 def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pixeles):
     import rasterio
+
+    # Procesar solo la parte de la zona que la imagen puede cubrir: con ortofotos parciales evita
+    # recortar y segmentar kilómetros de zona vacía. La cobertura se reporta contra la zona completa.
+    zona_total = zona
+    huella = _huella_utm(orto)
+    if huella is not None:
+        zona = zona.intersection(huella.buffer(orto.gsd_m * 2))
+        if zona.is_empty:
+            px_m2 = orto.gsd_m**2
+            return int(round(zona_total.area / px_m2)), 0, px_m2, 0.0, {}, [], orto.gsd_m
 
     if max_pixeles is not None:
         xmin, ymin, xmax, ymax = zona.bounds
@@ -244,7 +267,7 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
 
     en_zona = _rasterizar(zona, transform, clases.shape).astype(bool)
     px_m2 = abs(transform.a * transform.e)
-    zona_px = int(en_zona.sum())
+    zona_px = max(int(en_zona.sum()), int(round(zona_total.area / px_m2)))
     con_datos_px = int((en_zona & datos).sum())
     cobertura = 100.0 * con_datos_px / zona_px if zona_px else 0.0
     # El fondo queda separado de los píxeles desconocidos que sí tienen imagen.
