@@ -17,20 +17,50 @@
     <div class="handle only-mobile" id="handle"></div>
     <section class="card">
       <h2>Consulta</h2>
+      <label for="modo">Método</label>
+      <select id="modo">
+        <option value="estimacion">Estimación cartográfica</option>
+        <option value="medicion">Medición IA</option>
+      </select>
       <form id="form">
         <label for="q">Vialidad</label>
         <input id="q" type="text" maxlength="120" placeholder="Ej. Bulevar Solidaridad" autocomplete="off">
         <label for="lote">Lote (una vialidad por línea, máx. 50)</label>
         <textarea id="lote" rows="3" placeholder="Opcional: una vialidad por línea"></textarea>
-        <div class="row">
+        <div class="row" id="opcionesEstimacion">
           <div><label for="seg">Segmentación</label>
             <select id="seg"><option value="100">Cada 100 m</option><option value="500">Cada 500 m</option></select></div>
           <div><label for="carril">Ancho de carril (m)</label>
             <input id="carril" type="number" step="0.05" min="2" max="6" placeholder="Por defecto"></div>
         </div>
+        <div id="opcionesMedicion" hidden>
+          <label for="ortofoto">Ortofoto registrada</label>
+          <select id="ortofoto" disabled><option value="">Seleccione una ortofoto</option></select>
+        </div>
         <button id="go" class="primary" type="submit">Calcular superficie</button>
       </form>
       <div id="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="ortofotoCard" hidden>
+      <h2>Cargar ortofoto</h2>
+      <form id="subirOrtofoto">
+        <label for="archivoOrtofoto">Archivo GeoTIFF (hasta 512 MiB)</label>
+        <input id="archivoOrtofoto" name="archivo" type="file" accept=".tif,.tiff,image/tiff" required>
+        <label for="fuenteOrtofoto">Fuente</label>
+        <input id="fuenteOrtofoto" name="fuente" type="text" maxlength="500" required>
+        <label for="licenciaOrtofoto">Licencia de procesamiento</label>
+        <input id="licenciaOrtofoto" name="licencia" type="text" maxlength="500" required>
+        <label for="fechaOrtofoto">Fecha de la imagen (opcional)</label>
+        <input id="fechaOrtofoto" name="fecha" type="date">
+        <button type="submit">Cargar ortofoto</button>
+      </form>
+      <div id="statusOrtofoto" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="capasMedicion" hidden>
+      <h2>Capas de medición IA</h2>
+      <div id="leyendaMedicion"></div>
     </section>
 
     <section class="card" id="exportCard" hidden>
@@ -41,7 +71,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="proyecto">
       <h2>Proyecto</h2>
       <div class="btns">
         <button id="save">Guardar</button><button id="load">Cargar</button>

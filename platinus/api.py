@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import json
 import re
 import tempfile
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -155,14 +158,119 @@ def api_export(fmt: str, req: ExportRequest) -> Response:
     if isinstance(data, str):
         data = data.encode("utf-8-sig" if fmt == "csv" else "utf-8")
     elif not isinstance(data, (bytes, bytearray)):
-        import json
-
         data = json.dumps(data, ensure_ascii=False).encode("utf-8")
     return Response(
         bytes(data),
         media_type=MEDIA[fmt],
         headers={"Content-Disposition": f'attachment; filename="platinus.{fmt}"'},
     )
+
+
+ORTOFOTOS_DIR = WEB_DIR.parent / "data" / "ortofotos"
+MAX_ORTOFOTO_BYTES = 512 * 1024 * 1024
+TIFF_SIGNATURES = {b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"}
+
+
+class MedirRequest(AnalyzeRequest):
+    ortofoto_id: UUID
+
+
+def _abrir_ortofoto() -> Callable:
+    abrir = _find("platinus.raster", ("abrir",))
+    if abrir is None:
+        raise HTTPException(501, "Módulo de ortofotos no disponible")
+    return abrir
+
+
+@app.post("/api/ortofotos", status_code=201)
+def api_subir_ortofoto(
+    archivo: Annotated[UploadFile, File()],
+    fuente: Annotated[str, Form(max_length=500)],
+    licencia: Annotated[str, Form(max_length=500)],
+    fecha: Annotated[date | None, Form()] = None,
+) -> dict:
+    abrir = _abrir_ortofoto()
+    fuente, licencia = fuente.strip(), licencia.strip()
+    if not fuente or not licencia:
+        raise HTTPException(422, "Se requieren fuente y licencia de la ortofoto")
+    if archivo.size is not None and archivo.size > MAX_ORTOFOTO_BYTES:
+        raise HTTPException(413, "La ortofoto excede 512 MiB")
+    encabezado = archivo.file.read(4)
+    if encabezado not in TIFF_SIGNATURES:
+        raise HTTPException(422, "El archivo debe ser un GeoTIFF")
+
+    ortofoto_id = str(uuid4())
+    ORTOFOTOS_DIR.mkdir(parents=True, exist_ok=True)
+    ruta = ORTOFOTOS_DIR / f"{ortofoto_id}.tif"
+    datos = ruta.with_suffix(".json")
+    with tempfile.TemporaryDirectory(dir=ORTOFOTOS_DIR) as temp:
+        tif = Path(temp) / ruta.name
+        tam = len(encabezado)
+        with tif.open("wb") as destino:
+            destino.write(encabezado)
+            while bloque := archivo.file.read(1024 * 1024):
+                tam += len(bloque)
+                if tam > MAX_ORTOFOTO_BYTES:
+                    raise HTTPException(413, "La ortofoto excede 512 MiB")
+                destino.write(bloque)
+        fecha_iso = fecha.isoformat() if fecha else None
+        try:
+            orto = abrir(tif, fuente=fuente, licencia=licencia, fecha=fecha_iso)
+        except (ValueError, OSError) as e:
+            raise HTTPException(422, "GeoTIFF inválido o sin georreferencia") from e
+        meta = {
+            "id": ortofoto_id, "fuente": fuente, "licencia": licencia, "fecha": fecha_iso,
+            "gsd_m": orto.gsd_m, "crs": orto.crs,
+        }
+        registro = tif.with_suffix(".json")
+        registro.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        tif.replace(ruta)
+        try:
+            registro.replace(datos)
+        except OSError:
+            ruta.unlink(missing_ok=True)
+            raise
+    return meta
+
+
+@app.get("/api/ortofotos")
+def api_listar_ortofotos() -> list[dict]:
+    return [
+        json.loads(registro.read_text(encoding="utf-8"))
+        for registro in sorted(ORTOFOTOS_DIR.glob("*.json"))
+        if registro.with_suffix(".tif").is_file()
+    ]
+
+
+@app.post("/api/medir")
+def api_medir(req: MedirRequest) -> dict:
+    from platinus.corridor import ViaNoEncontrada
+    from platinus.overpass import OverpassError
+
+    medir = _find("platinus.medicion", ("medir",))
+    segmentador = _find("platinus.segmentacion", ("SegmentadorClasico",))
+    if medir is None or segmentador is None:
+        raise HTTPException(501, "Motor de medición por imagen no disponible")
+    abrir = _abrir_ortofoto()
+    ruta = ORTOFOTOS_DIR / f"{req.ortofoto_id}.tif"
+    registro = ruta.with_suffix(".json")
+    if not registro.is_file() or not ruta.is_file():
+        raise HTTPException(404, "Ortofoto no encontrada")
+    meta = json.loads(registro.read_text(encoding="utf-8"))
+    try:
+        orto = abrir(ruta, fuente=meta["fuente"], licencia=meta["licencia"], fecha=meta["fecha"])
+        modelo = segmentador()
+        vialidades = []
+        for nombre in req.nombres:
+            try:
+                vialidades.append({"nombre_consultado": nombre, **medir(nombre, orto, modelo)})
+            except (ViaNoEncontrada, OverpassError, ValueError) as e:
+                vialidades.append({"nombre_consultado": nombre, "error": str(e)})
+        return {"tipo": "medicion_imagen", "ortofoto": meta, "vialidades": vialidades}
+    except (ImportError, NotImplementedError) as e:
+        raise HTTPException(501, "Motor de medición por imagen no disponible") from e
+    except Exception as e:
+        raise HTTPException(502, "No se pudo completar la medición por imagen") from e
 
 
 if WEB_DIR.is_dir():

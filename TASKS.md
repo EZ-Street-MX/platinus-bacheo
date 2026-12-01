@@ -22,7 +22,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (codex, 2026-12-01; PR listo para revisión) E3-A Base cartográfica local — #7
 - [x] E3-B E/S de ortofotos y teselado — #8 (claude)
 - [x] E3-C Máscaras → polígonos, dedupe — #9 (claude)
-- [~] (codex) E3-D Web/API/Excel de medición IA — #10
+- [~] (codex, 2026-12-01) E3-D Web/API/Excel de medición IA — #10, implementado; revisión pendiente
 - [x] E3-E Segmentador base clásico + orquestador `medicion.py` (pruebas sintéticas; espera #8/#9 para prueba integral)
 - [~] (chatgpt) E3-F Modelos/datasets con licencia — #11 · Revisión y protocolo de validación — #12 · Fuentes abiertas / solicitud IMPLAN — #4
 - [ ] E3-G Ajuste fino de modelo entrenado (SegFormer/U-Net, ONNX CPU) con etiquetas locales (depende #11 + ortofoto)
