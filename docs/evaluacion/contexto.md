@@ -34,3 +34,33 @@ El FN es área real ausente del total. El agregado usa sumas de área y micro-Io
 | contextual | Agregado | 11490.760 | 11107.040 | 418.880 | 11525.680 | 72.880 | 417.440 | 0.000 | 87.840 | 0.982 | 0.304 |
 
 Las cifras del banco sintético no acreditan precisión en campo.
+
+## Multitemporal (sintético)
+
+Semilla 67; GSD 0.2 m. Segunda fecha: escena `vehiculos` (otros oclusores),
+desplazada (dx, dy) conocido. Verdad = máscara de la escena de referencia.
+Ambas fechas comparten semilla de ruido (con ruido independiente la fase no fija el registro
+en escenas sin textura). 'Fecha usada' = aportó píxeles; con 2 m de desplazamiento no se combina.
+El caso `vehiculos` repite los mismos oclusores en ambas fechas: nada que recuperar.
+No hay segunda fecha real disponible: son cifras sintéticas, no precisión de campo.
+
+| Caso | Desp. (m) | Modo | Fecha usada | Recuperado | Directo | Inferido | Incierto | Total | Error % | IoU |
+|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
+| follaje | 0.00 | una fecha | no | 0.0 | 786.2 | 173.6 | 0.0 | 959.6 | -0.04 | 0.9996 |
+| follaje | 0.00 | dos fechas | sí | 159.6 | 946.2 | 13.6 | 0.0 | 959.8 | -0.02 | 0.9998 |
+| follaje | 0.50 | una fecha | no | 0.0 | 786.2 | 173.6 | 0.0 | 959.6 | -0.04 | 0.9996 |
+| follaje | 0.50 | dos fechas | sí | 159.6 | 946.2 | 13.6 | 0.0 | 959.8 | -0.02 | 0.9998 |
+| follaje | 2.00 | una fecha | no | 0.0 | 786.2 | 173.6 | 0.0 | 959.6 | -0.04 | 0.9996 |
+| follaje | 2.00 | dos fechas | no | 0.0 | 786.2 | 173.6 | 0.0 | 959.6 | -0.04 | 0.9996 |
+| sombra_puente | 0.00 | una fecha | no | 0.0 | 765.5 | 194.2 | 0.0 | 959.8 | -0.03 | 0.9998 |
+| sombra_puente | 0.00 | dos fechas | sí | 181.9 | 947.5 | 12.3 | 0.0 | 959.8 | -0.03 | 0.9998 |
+| sombra_puente | 0.50 | una fecha | no | 0.0 | 765.5 | 194.2 | 0.0 | 959.8 | -0.03 | 0.9998 |
+| sombra_puente | 0.50 | dos fechas | sí | 181.9 | 947.5 | 12.3 | 0.0 | 959.8 | -0.03 | 0.9998 |
+| sombra_puente | 2.00 | una fecha | no | 0.0 | 765.5 | 194.2 | 0.0 | 959.8 | -0.03 | 0.9998 |
+| sombra_puente | 2.00 | dos fechas | no | 0.0 | 765.5 | 194.2 | 0.0 | 959.8 | -0.03 | 0.9998 |
+| vehiculos | 0.00 | una fecha | no | 0.0 | 908.8 | 51.1 | 0.0 | 959.7 | -0.03 | 0.9997 |
+| vehiculos | 0.00 | dos fechas | no | 0.0 | 908.8 | 51.1 | 0.0 | 959.7 | -0.03 | 0.9997 |
+| vehiculos | 0.50 | una fecha | no | 0.0 | 908.8 | 51.1 | 0.0 | 959.7 | -0.03 | 0.9997 |
+| vehiculos | 0.50 | dos fechas | no | 0.0 | 908.8 | 51.1 | 0.0 | 959.7 | -0.03 | 0.9997 |
+| vehiculos | 2.00 | una fecha | no | 0.0 | 908.8 | 51.1 | 0.0 | 959.7 | -0.03 | 0.9997 |
+| vehiculos | 2.00 | dos fechas | no | 0.0 | 908.8 | 51.1 | 0.0 | 959.7 | -0.03 | 0.9997 |

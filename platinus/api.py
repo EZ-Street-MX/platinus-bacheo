@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from . import anotaciones, auth, cache_medicion, config, correcciones, lotes, proyectos
 from .budget import ParametrosBacheo, calcular_programa
@@ -228,7 +228,23 @@ TIFF_SIGNATURES = {b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"}
 
 
 class MedirRequest(AnalyzeRequest):
-    ortofoto_id: UUID
+    ortofoto_id: UUID | None = None
+    # la primera es la referencia; las demás aportan evidencia multitemporal
+    ortofoto_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=6)
+
+    @model_validator(mode="after")
+    def _referencia(self):
+        if self.ortofoto_ids and self.ortofoto_id is None:
+            self.ortofoto_id = self.ortofoto_ids[0]
+        if self.ortofoto_id is None:
+            raise ValueError("Se requiere ortofoto_id u ortofoto_ids")
+        return self
+
+    def adicionales(self) -> list[UUID]:
+        ids = list(self.ortofoto_ids or [])
+        if ids and ids[0] == self.ortofoto_id:
+            ids = ids[1:]
+        return [i for n, i in enumerate(ids) if i != self.ortofoto_id and i not in ids[:n]]
 
 
 def _abrir_ortofoto() -> Callable:
@@ -417,11 +433,22 @@ def api_medir(req: MedirRequest) -> dict:
     try:
         orto = abrir(ruta, fuente=meta["fuente"], licencia=meta["licencia"], fecha=meta["fecha"])
         orto.teselas = meta.get("teselas") or []
+        extras = []
+        for otro in req.adicionales():
+            ruta_x = ORTOFOTOS_DIR / f"{otro}.tif"
+            reg_x = ruta_x.with_suffix(".json")
+            if not reg_x.is_file() or not ruta_x.is_file():
+                raise HTTPException(404, "Ortofoto adicional no encontrada")
+            meta_x = json.loads(reg_x.read_text(encoding="utf-8"))
+            extras.append(
+                abrir(ruta_x, fuente=meta_x["fuente"], licencia=meta_x["licencia"], fecha=meta_x["fecha"])
+            )
         modelo = segmentador()
         vialidades = []
         for nombre in req.nombres:
             try:
-                vialidades.append({"nombre_consultado": nombre, **medir(nombre, orto, modelo)})
+                kw = {"ortos_adicionales": extras} if extras else {}
+                vialidades.append({"nombre_consultado": nombre, **medir(nombre, orto, modelo, **kw)})
             except (ViaNoEncontrada, OverpassError, ValueError) as e:
                 vialidades.append({"nombre_consultado": nombre, "error": str(e)})
         return {"tipo": "medicion_imagen", "ortofoto": meta, "vialidades": vialidades}
@@ -629,17 +656,26 @@ COLA_LOTES = lotes.Cola()
 class LoteRequest(AnalyzeRequest):
     tipo: Literal["estimacion", "medicion"] = "estimacion"
     ortofoto_id: UUID | None = None
+    ortofoto_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=6)
 
 
 @app.post("/api/lotes", status_code=202)
 def api_crear_lote(req: LoteRequest) -> dict:
     ortofoto = None
     if req.tipo == "medicion":
-        if req.ortofoto_id is None:
+        ids = list(req.ortofoto_ids or [])
+        referencia = req.ortofoto_id or (ids[0] if ids else None)
+        if referencia is None:
             raise HTTPException(422, "Selecciona una ortofoto para medir")
-        ruta = _ruta_ortofoto(req.ortofoto_id)
+        ruta = _ruta_ortofoto(referencia)
         registro = ruta.with_suffix(".json")
         ortofoto = str(ruta), json.loads(registro.read_text(encoding="utf-8"))
+        extras = []
+        for otro in dict.fromkeys(i for i in ids if i != referencia):
+            ruta_x = _ruta_ortofoto(otro)
+            extras.append((str(ruta_x), json.loads(ruta_x.with_suffix(".json").read_text(encoding="utf-8"))))
+        if extras:
+            ortofoto = (*ortofoto, extras)
     opciones = {
         "seg_m": req.seg_m,
         "ancho_carril_m": config.ANCHO_CARRIL_M if req.ancho_carril_m is None else req.ancho_carril_m,
