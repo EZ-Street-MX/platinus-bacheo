@@ -84,9 +84,11 @@ def test_dml_device_fijable(monkeypatch):
     monkeypatch.setenv("PLATINUS_ONNX_PROVIDERS", "dml")
     assert segmentador_onnx.proveedores_ort(disp) == ["DmlExecutionProvider", "CPUExecutionProvider"]
     monkeypatch.setenv("PLATINUS_DML_DEVICE", "1")
-    assert segmentador_onnx.proveedores_ort(disp) == [("DmlExecutionProvider", {"device_id": 1}), "CPUExecutionProvider"]
+    esperado = [("DmlExecutionProvider", {"device_id": 1}), "CPUExecutionProvider"]
+    assert segmentador_onnx.proveedores_ort(disp) == esperado
     monkeypatch.setenv("PLATINUS_DML_DEVICE", "x")
     with pytest.raises(ValueError):
         segmentador_onnx.proveedores_ort(disp)
     monkeypatch.setenv("PLATINUS_DML_DEVICE", "1")
-    assert segmentador_onnx.proveedores_ort(["CPUExecutionProvider"]) == ["CPUExecutionProvider"]  # sin DML: se ignora
+    # sin DML: se ignora
+    assert segmentador_onnx.proveedores_ort(["CPUExecutionProvider"]) == ["CPUExecutionProvider"]
