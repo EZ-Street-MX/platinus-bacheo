@@ -98,8 +98,9 @@ precisión del núcleo automático dependerá de los PoC (Sentinel-2 ≈ métric
 ## 8. Conclusión de las pruebas de concepto (2026-12-01)
 Bajo las condiciones indispensables (automático, gratuito, legal, sin trabajo manual), se probaron con datos reales:
 huellas de edificios (negativo), Sentinel-2 sub-píxel (MAE 5–6 m, negativo para medir), INEGI WMS ortofotos (≈6–7 m/px,
-negativo), Satellogic EarthView (sin cobertura), Esri/Google (prohibido el procesamiento automático). **Hoy no existe una
-fuente de imagen submétrica de toda Hermosillo que cumpla las cuatro condiciones a la vez.**
+negativo), Satellogic EarthView (sin cobertura), Esri/Google (prohibido el procesamiento automático). **Ninguna de las fuentes
+revisadas cumple las cuatro condiciones a la vez** (no implica que se hayan agotado todos los archivos posibles; ver
+`docs/research/propuesta-chatgpt.md`). Overture Transportation tampoco aporta anchos (43 de 58,988 segmentos).
 
 Decisión técnica:
 1. **Medición real (IA v5.1)** automática donde exista imagen abierta submétrica (hoy: tramo OAM del Periférico Sur); el
