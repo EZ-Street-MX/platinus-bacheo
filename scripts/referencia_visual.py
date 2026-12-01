@@ -1,7 +1,7 @@
 """Referencia digitalizada sobre recortes de ortofoto (independiente del segmentador).
 
-1) recortes: genera PNG con cuadrícula cada 10 m a lo largo del eje de una vialidad + JSON con su transformación.
-2) poligono: convierte vértices en píxeles (CSV: recorte,poligono,x,y) a GeoJSON WGS84 (unión, EPSG:32612 para área).
+1) recortes: PNG con cuadrícula cada 10 m a lo largo del eje de una vialidad + JSON con su transformación.
+2) poligono: vértices en píxeles (CSV: recorte,poligono,x,y) → GeoJSON WGS84 (unión; área en EPSG:32612).
 Uso: python -m scripts.referencia_visual recortes --tif T --via NOMBRE --out data/ref
      python -m scripts.referencia_visual poligono --dir data/ref --csv data/ref/puntos.csv
 """
@@ -43,8 +43,10 @@ def recortes(tif: Path, via: str, out: Path, lado_m: float = 70.0, paso_m: float
             px = int(lado_m / gsd_m)
             tr = rasterio.transform.from_origin(x0, y0, gsd_m, gsd_m)
             dst = np.zeros((3, px, px), np.uint8)
-            reproject(rasterio.band(src, [1, 2, 3]), dst, dst_transform=tr, dst_crs=config.CRS_CALCULO,
-                      resampling=Resampling.bilinear)
+            reproject(
+                rasterio.band(src, [1, 2, 3]), dst, dst_transform=tr, dst_crs=config.CRS_CALCULO,
+                resampling=Resampling.bilinear,
+            )
             img = Image.fromarray(np.moveaxis(dst, 0, -1))
             d = ImageDraw.Draw(img)
             for m in range(0, int(lado_m) + 1, 10):
@@ -65,7 +67,8 @@ def poligono(carpeta: Path, archivo_csv: Path) -> dict:
     pts: dict[tuple[str, str], list[tuple[float, float]]] = {}
     with open(archivo_csv) as f:
         for fila in csv.DictReader(f):
-            pts.setdefault((fila["recorte"], fila["poligono"]), []).append((float(fila["x"]), float(fila["y"])))
+            clave = (fila["recorte"], fila["poligono"])
+            pts.setdefault(clave, []).append((float(fila["x"]), float(fila["y"])))
     polis = []
     for (rid, _), xy in pts.items():
         a = rasterio.Affine(*meta[rid]["transform"])

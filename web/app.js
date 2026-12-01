@@ -28,7 +28,22 @@ const clasesMedicion = {
   banqueta: ['Banqueta / peatonal', '#bd8602'],
   desconocido: ['Desconocido', '#633e79'],
   otro: ['Otro', '#a75b3b'],
+  directo: ['Asfalto directo', '#16713a'],
+  inferido: ['Asfalto inferido', '#aa7400'],
+  excluido: ['Excluido', '#b42318'],
+  incierto: ['Incierto', '#5f6877'],
+  bordes: ['Bordes de calzada', '#163e62'],
 };
+const clasesContextuales = new Set(['directo', 'inferido', 'excluido', 'incierto', 'bordes']);
+const tiposInferencia = {por_sombra: 'Sombra', por_vehiculo: 'Vehículo',
+  por_follaje: 'Follaje', por_multitemporal: 'Multitemporal'};
+const medicionContextual = v => Number.isFinite(v.asfalto_total_m2) || Number.isFinite(v.asfalto_directo_m2);
+function inferencia(v) {
+  const fuente = v.desglose_inferido_m2 || v.asfalto_inferido_desglose_m2 || v.desglose_inferido || {};
+  return Object.entries(tiposInferencia)
+    .map(([k, label]) => [label, v[k] ?? fuente[k]])
+    .filter(([, valor]) => Number.isFinite(valor));
+}
 const gruposMedicion = Object.fromEntries(
   Object.keys(clasesMedicion).map((clase) => [clase, L.layerGroup()])
 );
@@ -48,6 +63,7 @@ function instalarLeyenda() {
     input.type = 'checkbox';
     input.checked = true;
     input.id = `capa-${clase}`;
+    label.dataset.capa = clase;
     input.addEventListener('change', () => alternarCapa(clase));
     const muestra = document.createElement('span');
     muestra.className = `muestra-capa muestra-${clase}`;
@@ -67,15 +83,41 @@ function alternarCapa(clase) {
 function drawMedicion(resultado) {
   clearEstimacion();
   const bounds = L.featureGroup();
+  const conContexto = resultado.vialidades.some(medicionContextual);
+  const conClasico = resultado.vialidades.some(v => !v.error && !medicionContextual(v));
+  for (const label of $('leyendaMedicion').querySelectorAll('label[data-capa]')) {
+    label.hidden = clasesContextuales.has(label.dataset.capa) ? !conContexto : conContexto && !conClasico;
+  }
+  $('leyendaBordes').hidden = !conContexto;
   Object.values(gruposMedicion).forEach((grupo) => grupo.clearLayers());
   for (const v of resultado.vialidades) {
+    const contextual = medicionContextual(v);
+    const bordes = v.bordes_calzada;
+    if (bordes) {
+      const registros = Array.isArray(bordes) ? bordes : [bordes];
+      for (const b of registros) {
+        const g = b.geometria || b.geometry && !b.type && b.geometry || b;
+        if (!g.type) continue;
+        const capa = L.geoJSON(g, {
+          renderer: rendererMedicion, style: f => {
+            const p = {...b.properties, ...f.properties};
+            return {color: '#163e62', weight: 2,
+              dashArray: p.interpolado || p.fiable === false || b.interpolado || b.fiable === false ? '5 5' : null};
+          },
+        }).addTo(gruposMedicion.bordes);
+        bounds.addLayer(capa);
+      }
+    }
     for (const [clase, [, color]] of Object.entries(clasesMedicion)) {
+      if (clase === 'bordes' || clasesContextuales.has(clase) !== contextual) continue;
       const geom = v.geometrias_clases?.[clase] ?? (clase === 'asfalto' ? v.geometria_asfalto : null);
       if (!geom) continue;
       const capa = L.geoJSON(geom, {renderer: rendererMedicion, style: {
         color, fillColor: color, fillOpacity: .42, weight: 1.5, className: `medicion-${clase}`,
       }});
-      capa.bindTooltip(`${esc(clasesMedicion[clase][0])} · ${esc(v.nombre_osm || v.nombre_consultado)}`);
+      const detalle = clase === 'inferido' ? inferencia(v).map(([k, n]) => `${esc(k)}: ${fmt(n)} m²`) : [];
+      const titulo = `${esc(clasesMedicion[clase][0])} · ${esc(v.nombre_osm || v.nombre_consultado)}`;
+      capa.bindTooltip([titulo, ...detalle].join('<br>'));
       capa.addTo(gruposMedicion[clase]);
       bounds.addLayer(capa);
     }
@@ -438,6 +480,16 @@ function renderMedicion() {
     const noSep = banderas.includes('concreto_no_separable');
     const parcial = v.cobertura_imagen_pct != null && v.cobertura_imagen_pct < 100;
     const concreto = noSep ? '<dt>Concreto</dt><dd>no separable (el modelo no distingue asfalto de concreto; no equivale a 0 m²)</dd>' : row('Concreto medido', v.concreto_m2, 'm²');
+    if (medicionContextual(v)) {
+      return encabezado + `<dl>
+        ${row('Asfalto total', v.asfalto_total_m2 ?? v.asfalto_m2, 'm²', true)}
+        ${row('Directo', v.asfalto_directo_m2, 'm²')}${row('Inferido', v.asfalto_inferido_m2, 'm²')}
+        ${inferencia(v).map(([k, n]) => row(k, n, 'm²')).join('')}
+        ${row('Excluido', v.excluido_m2, 'm²')}${row('Incierto', v.incierto_m2, 'm²')}
+        ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
+        </dl>${compararSuperficie(v)}
+        ${(v.advertencias || []).map(aviso => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
+    }
     return encabezado + `<p class="small"><b>Medido en imagen</b> (segmentación por píxel, sin validación de campo; sin porcentaje de precisión)</p>
       ${parcial ? `<p class="warn">⚠ Cobertura parcial: solo ${fmt(v.cobertura_imagen_pct, 1)} % de la vialidad está dentro de la imagen; el resto no está medido.</p>` : ''}<dl>
       ${row('Material sin confirmar', v.no_confirmado_m2, 'm²')}
@@ -489,7 +541,8 @@ function cambiarModo() {
 const formularioPrograma = $('programaForm');
 const basePrograma = $('basePrograma');
 const camposPrograma = [...formularioPrograma.querySelectorAll('input')];
-const etiquetasBase = {medicion: 'Medición IA', estimacion: 'Estimación cartográfica'};
+const etiquetasBase = {medicion: 'Medición IA', medicion_total: 'Medición IA · Total',
+  medicion_directa: 'Medición IA · Solo directo', estimacion: 'Estimación cartográfica'};
 let basesPrograma = {};
 
 function actualizarBasesPrograma(preferida) {
@@ -497,7 +550,16 @@ function actualizarBasesPrograma(preferida) {
     .filter((v) => !v.error && v.encontrada !== false && Number.isFinite(v[campo]))
     .map((v) => ({nombre: v.nombre_osm || v.nombre_consultado, neta_asfalto_m2: v[campo]}));
   basesPrograma = {
-    medicion: superficies(state.medicion, 'asfalto_m2'),
+    ...((state.medicion?.vialidades || []).some(medicionContextual)
+      ? {
+          medicion_total: (state.medicion.vialidades || []).filter(v => !v.error &&
+            Number.isFinite(v.asfalto_total_m2 ?? v.asfalto_m2)).map(v => ({
+              nombre: v.nombre_osm || v.nombre_consultado, neta_asfalto_m2: v.asfalto_total_m2 ?? v.asfalto_m2,
+            })),
+          medicion_directa: state.medicion.vialidades.filter(v => !v.error).every(v =>
+            Number.isFinite(v.asfalto_directo_m2)) ? superficies(state.medicion, 'asfalto_directo_m2') : [],
+        }
+      : {medicion: superficies(state.medicion, 'asfalto_m2')}),
     estimacion: superficies(state.result, 'neta_asfalto_m2'),
   };
   const disponibles = Object.keys(basesPrograma).filter((base) => basesPrograma[base].length);
@@ -695,7 +757,7 @@ function applyProject(p) {
   $('carril').value = p.params?.ancho_carril_m || '';
   for (const campo of camposPrograma) campo.value = p.presupuesto?.parametros?.[campo.name] ?? '';
   actualizarBasesPrograma(p.presupuesto?.base);
-  $('modo').value = state.medicion && (!state.result || p.presupuesto?.base === 'medicion') ? 'medicion' : 'estimacion';
+  $('modo').value = state.medicion && (!state.result || p.presupuesto?.base?.startsWith('medicion')) ? 'medicion' : 'estimacion';
   cambiarModo();
 }
 

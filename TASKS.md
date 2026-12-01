@@ -58,3 +58,7 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 ## Mantenimiento
 - [ ] P-OPT RevisiÃ³n mensual de herramientas de optimizaciÃ³n (prÃ³xima: 2027-01)
 
+
+- [~] (codex, 2026-12-01; #67) Banco sintético de oclusiones listo para revisión.
+- [~] (codex, 2026-12-01; #68) Mapa y exportaciones de evidencia contextual listos para revisión.
+- [~] (codex, 2026-12-01; #69) Co-registro multitemporal y recuperación por fecha listos para revisión.
