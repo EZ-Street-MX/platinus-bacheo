@@ -71,3 +71,5 @@ Las entradas caducan a los siete días y se limita el espacio por tipo de result
 | 22 | 2026-12-01 | Intervalo del estimado: factor superior ≥ 1.98 mientras haya < 3 tramos medidos | n=1 tramo con verdad de imagen (−49.6 %) | claude |
 | 23 | 2026-12-01 | Fuente prioritaria siguiente: ortofotos INEGI 1:10 000 (1 m, ≈2010), descarga automática y legal | +2.5 % vs OAM 6.5 cm en Periférico Sur (IoU 0.74) | claude |
 | 24 | 2026-12-01 | Descartados: video/captura manual (usuario), Esri/Google (términos), SAR/EarthView/KartaView (sin cobertura), Sentinel-2/huellas/GPS (precisión insuficiente) | Pruebas de concepto en `docs/research/` | claude |
+
+- #118. Detectar tramos sin respaldo de imagen histórica por cobertura y fracción visible en franjas de 25 × 6 m. Indicar posible cambio sin fechar la obra.

@@ -22,3 +22,5 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 
 ## Mantenimiento
 - [ ] Revisión mensual de herramientas de optimización (próxima 2027-01)
+
+- [~] (codex, 2026-12-01; #118, P1) Incertidumbre por falta de evidencia en imagen histórica, PR para revisión.
