@@ -37,6 +37,12 @@
 - Espejos Overpass lentos desde la nube; consultas con caché en `.cache/overpass/` y límites de tiempo.
 - `surface=paved`/ausente → "material no confirmado" (no se suma al neto).
 
+## Etapa 3 (visión computacional) — estado
+- Contratos: `docs/CONTRATOS_IA.md`. Hecho (Claude): `segmentacion.py` (clásico, sin pesos), `medicion.py`.
+- Asignado a Codex: #7 índice local, #8 raster, #9 vectorizar, #10 web/Excel IA (activables con `@codex` cuando exista su entorno).
+- ChatGPT: #4 fuentes/solicitud IMPLAN, #11 modelos con licencia, #12 revisión y protocolo de validación.
+- Sin ortofoto con licencia no hay medición real: solo pruebas sintéticas.
+
 ## Siguiente IA debe
 0. Si el usuario llenó `docs/VALIDACION.md`: calibrar ancho de carril y reportar error por punto.
 1. Revisar PRs de Codex (#2, #3) con el agente `revisor` e integrar.

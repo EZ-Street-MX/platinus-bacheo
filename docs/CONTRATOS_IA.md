@@ -44,8 +44,8 @@ class Segmentador(Protocol):
 # platinus/vectorizar.py  (#9)
 def a_poligonos(clases: np.ndarray, transform, *, gsd_m: float, area_min_m2: float = 2.0) -> dict[int, BaseGeometry]
 #   UTM; simplify ≤ gsd_m; sin astillas; make_valid
-def deduplicar(por_vialidad: list[dict[int, BaseGeometry]]) -> list[dict[int, BaseGeometry]]
-#   asigna área compartida a la primera vialidad; devuelve también compartida_m2
+def deduplicar(por_vialidad: list[dict[int, BaseGeometry]]) -> tuple[list[dict[int, BaseGeometry]], list[float]]
+#   asigna área compartida a la primera vialidad; devuelve (geometrías, compartida_m2 cedida por cada vialidad)
 
 # platinus/medicion.py  (Claude)
 def medir(nombre: str, orto: Ortofoto, segmentador: Segmentador) -> dict
