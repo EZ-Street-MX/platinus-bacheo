@@ -55,7 +55,7 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [x] Despliegue con contraseÃ±a y persistencia â€” #45 (claude)
 - [~] (codex, 2026-12-01; #46, P3; PR listo) CachÃ© de mediciones y auditorÃ­a mÃ³vil/accesibilidad
 
-- [~] (chatgpt, 2026-12-01; #97, P1) Propuesta independiente.
+- [~] (chatgpt, 2026-12-01; #97, P1) Propuesta independiente y comparación, PR para revisión.
 
 ## Mantenimiento
 - [ ] P-OPT RevisiÃ³n mensual de herramientas de optimizaciÃ³n (prÃ³xima: 2027-01)

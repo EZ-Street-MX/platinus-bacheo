@@ -51,3 +51,27 @@ estratos observados. La segunda es si una fuente independiente permite
 calibrar la estimación fuera de esa huella. Mientras tanto, publicar la
 estimación por tramo con su procedencia y cobertura, y conservar los
 supuestos de ancho para revisión.
+
+## Comparación posterior con Claude y Codex
+
+- **Claude.** Coincidimos en la arquitectura con estimación para toda la
+  ciudad y medición donde haya imagen habilitada. Sus pruebas con huellas
+  de edificios y Sentinel-2 desaconsejan usarlos como sustitutos para medir
+  bordes. La propuesta de aquí prioriza comprobar un inventario vial
+  municipal antes de ajustar un modelo multifuente. Contra la conclusión
+  fuerte de la sección 8, la evidencia respalda que las fuentes revisadas
+  no cumplen los requisitos. No establece que se hayan agotado todos los
+  posibles archivos ni que la imagen futura por sí sola garantice < 5 %.
+  [Alternativas de Claude](alternativas-medicion.md) · [Estrategia](../ESTRATEGIA_HIBRIDA.md)
+- **Codex.** Su propuesta histórica priorizaba video propio calibrado
+  y anchos de campo. Ambos sirven como estudios de escala y validación
+  si se autorizan, pero la captura repetida queda fuera del núcleo
+  automático elegido. La propuesta de aquí usa el flujo operativo vigente
+  y reserva datos de campo o trazado independiente para auditarlo.
+  [Propuesta archivada en el PR #102](https://github.com/EZ-Street-MX/platinus-bacheo/pull/102/files)
+
+Para resolver el desacuerdo sobre qué puede extrapolarse, ejecutar una
+comparación ciega por estratos entre OSM, imagen y cualquier inventario
+que se consiga. Usar estaciones geográficamente separadas de las de
+calibración. Si solo se consigue el tramo del Periférico Sur, informar sus
+resultados y dejar abierta la incertidumbre en el resto de la ciudad.
