@@ -88,3 +88,28 @@ y una ortofoto histórica que muestra solo la primera mitad longitudinal
 de cada una. Se conservan aproximadamente 7,000 m² medidos y se marcan
 aproximadamente 7,000 m² como inciertos. Aún falta un caso real con fecha
 de construcción y huella verificadas.
+
+### Lote reproducible de bulevares con INEGI 1 m (#119)
+
+```sh
+PLATINUS_INDICE_OSM=data/indice_hermosillo.sqlite \
+  PLATINUS_DATA_DIR=data/inegi_lote \
+  python -m scripts.medir_bulevares_inegi --limite 10
+```
+
+El orden se determina por la longitud de ejes de los bulevares de clase
+troncal, primaria o secundaria del catálogo OSM. También se pueden
+indicar nombres exactos. El directorio de datos dedicado mantiene esta
+corrida separada de otras ortofotos registradas. Se reutilizan las hojas
+descargadas y el CSV se guarda tras cada vialidad. Una segunda corrida
+reanuda el lote y vuelve a intentar las filas con errores.
+
+El CSV separa m² medidos, inferidos, inciertos y estimados. La cobertura
+es la fracción de la superficie de referencia OSM bajo huella de imagen.
+La razón m²/m divide la suma medida, inferida y estimada por la longitud
+del corredor. Una alerta marca cobertura <90 % o razón fuera de [6, 60].
+Son criterios de revisión, no errores medidos contra una referencia.
+
+Verificación local del lote: prueba de reanudación, selección y alertas
+con fuente simulada en `tests/test_lote_inegi.py`. La validación de diez filas
+con ortofotos descargadas queda pendiente hasta completar la corrida real.

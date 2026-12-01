@@ -24,3 +24,5 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 - [ ] Revisión mensual de herramientas de optimización (próxima 2027-01)
 
 - [~] (codex, 2026-12-01; #118, P1) Incertidumbre por falta de evidencia en imagen histórica, PR para revisión.
+
+- [~] (codex, 2026-12-01; #119, P1) Lote reproducible de medición histórica INEGI, corrida real en curso.
