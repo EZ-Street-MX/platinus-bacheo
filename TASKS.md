@@ -25,7 +25,8 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [x] E3-D Web/API/Excel de medición IA — #10 (codex)
 - [x] E3-E Segmentador base clásico + orquestador `medicion.py` (pruebas sintéticas; espera #8/#9 para prueba integral)
 - [~] (chatgpt) E3-F Modelos/datasets con licencia — #11 · Revisión y protocolo de validación — #12 · Fuentes abiertas / solicitud IMPLAN — #4
-- [~] (codex, 2026-12-01; #27, P1; PR listo) E3-G Modelo de segmentación entrenado ONNX
+- [x] E3-G Infraestructura de modelo ONNX — #27 (codex; piloto IoU vialidad = 0, no útil aún)
+- [~] (codex #34, P2) E3-G2 Modelo útil desde pesos preentrenados, IoU medido
 - [~] (codex #28, P1) E3-I Herramienta web de anotación de referencia
 - [~] (codex #27, P1) E3-G Modelo de segmentación entrenado ONNX
 - [~] (codex, 2026-12-01; #28, P1; PR listo) E3-I Herramienta web de anotación de referencia
