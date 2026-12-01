@@ -1,0 +1,47 @@
+# Metodología de cálculo — PLATINUS
+
+Versión 1 (Etapa 1–2): **geometría cartográfica OSM + ancho por segmento**. Etapa 3 añadirá polígonos reales
+por segmentación de ortofotos y reemplazará el ancho modelado donde exista imagen válida.
+
+## 1. Identificación de la vialidad
+1. Normalizar nombre (minúsculas, sin acentos, quitar tipo: bulevar/boulevard/blvd/avenida/av/calle/calzada/periférico…).
+2. Overpass: `way["highway"]["name"~<regex tolerante a acentos del token más distintivo>,i](area Hermosillo)`.
+3. Agrupar por `name` exacto, puntuar con `rapidfuzz.token_set_ratio` contra la entrada. Mejor candidato = resultado;
+   resto = alternativas mostradas al usuario. Puntuación < 80 → advertencia "coincidencia dudosa".
+4. Clases incluidas: motorway…tertiary, unclassified, residential, living_street, *_link. Excluir footway, cycleway, service (salvo petición).
+
+## 2. Trayectoria, sentidos e inicio/fin
+- Cada `way` con `oneway=yes` es una calzada de un sentido (vialidades con camellón = dos ways paralelos → el camellón
+  queda **fuera** automáticamente). `oneway=no`/ausente: calzada de doble sentido.
+- Eje principal: PCA de todos los nodos proyectados. Sentido de cada way oneway = signo del producto punto de su vector
+  inicio→fin con el eje (A→B o B→A).
+- Longitud por sentido = Σ longitudes de ways de ese sentido (doble sentido cuenta en ambos). `*_link` no suma a sentidos.
+- Longitud de corredor = promedio de ambos sentidos (si solo hay doble sentido = su longitud).
+- Inicio/fin = nodos extremos sobre el eje; cruce inicial/final = vía con nombre distinto que comparte el nodo más cercano
+  al extremo (≤ 60 m); si no hay, "sin cruce identificado".
+
+## 3. Ancho efectivo por segmento
+Prioridad de fuente (se registra cuál se usó en cada segmento):
+1. `width` (m) de OSM → confianza **media**.
+2. `lanes` × ancho de carril → confianza **baja** (ancho de carril es supuesto).
+3. Sin `lanes`: carriles por defecto según clase (primary/trunk 3 por sentido... ver `config.py`) → confianza **muy baja**.
+Ancho de carril: parámetro `ancho_carril_m` (defecto 3.25 m) con rango de sensibilidad [3.00, 3.50] m.
+**Estos valores son supuestos configurables, no mediciones**; deben calibrarse con medición de campo/ortofoto.
+Incertidumbre reportada = resultado con ancho mínimo y máximo del rango (no es un intervalo estadístico).
+
+## 4. Superficie
+- Proyección: EPSG:32612 (UTM 12N). Densificar a 2 m, buffer por segmento `ancho/2` con `cap_style=flat`, `join_style=mitre`.
+- `unary_union` de todos los buffers → bruto sin doble conteo (incluye intersecciones con la vialidad una sola vez).
+- Exclusiones v1: geometrías OSM de `area:highway`, `landuse=grass`, `leisure=park`, isletas (`area=yes` + `highway=pedestrian`/`footway`)
+  que intersecten el bruto; se restan y se reportan por tipo.
+- Material: `surface=asphalt` → asfalto; `concrete*` → concreto hidráulico (excluido, reportado aparte);
+  `paved`/ausente → **material no confirmado** (reportado aparte, no se suma al neto asfáltico).
+- Varias vialidades: unión global; el área compartida (intersección entre vialidades) se asigna a la primera de la lista y se
+  reporta como "compartida" en la segunda.
+
+## 5. Segmentación
+Cortar cada calzada cada N m (100 ó 500) → tabla: km inicial, sentido, carriles, ancho, fuente, material, área.
+
+## 6. Validación
+Sin mediciones de referencia no se reporta precisión. Plan: medir manualmente (ortofoto/campo) secciones de Solidaridad y
+comparar; registrar en `docs/VALIDACION.md`. Meta < 5 % solo si se demuestra.

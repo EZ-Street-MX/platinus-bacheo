@@ -8,3 +8,7 @@
 | 4 | 2026-12-01 | Superpowers: solo 3 skills copiadas (debugging, TDD, verificación), sin plugin | El plugin inyecta contexto en cada sesión y promueve subagentes | claude |
 | 5 | 2026-12-01 | Anthropic Skills: solo `frontend-design` y `webapp-testing` copiadas | El resto ya está disponible o no aplica | claude |
 | 6 | 2026-12-01 | CRS de cálculo EPSG:32612 | Hermosillo está en UTM zona 12N | claude |
+| 7 | 2026-12-01 | Arquitectura: motor Python (`platinus/`: shapely 2 + pyproj, sin GeoPandas) + API FastAPI + frontend estático Leaflet sin build; despliegue en 1 contenedor Docker | Precisión geométrica en Python, mínimo de dependencias, sin costo, móvil-compatible, fácil de publicar | claude |
+| 8 | 2026-12-01 | Overpass con espejos (private.coffee, kumi, mail.ru, overpass-api.de) + caché en disco | overpass-api.de rechaza conexiones desde la nube | claude |
+| 9 | 2026-12-01 | Ancho v1 = width OSM ó lanes×ancho_carril (supuesto 3.25 m, rango 3.00–3.50) con confianza categórica | OSM Hermosillo tiene `lanes` pero no `width`; sin inventar precisión | claude |
+| 10 | 2026-12-01 | Enrutamiento de modelos: sesión principal Sonnet; subagentes explorador(Haiku)/desarrollador(Sonnet)/revisor(Sonnet)/arquitecto(Opus) | Política de costo del usuario | claude |
