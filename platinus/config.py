@@ -7,6 +7,9 @@ CIUDAD = "Hermosillo"
 # bbox (sur, oeste, norte, este) de la mancha urbana: bbox Nominatim de la ciudad ampliado ~2 km.
 # Evita consultar el municipio completo (incluye Bahía de Kino) -> consultas mucho más ligeras.
 BBOX_CIUDAD = (28.915, -111.150, 29.275, -110.790)
+# Datos mutables (ortofotos, proyectos, anotaciones); en Hugging Face el disco persistente va en /data.
+DATA_DIR = Path(os.getenv("PLATINUS_DATA_DIR") or Path(__file__).resolve().parent.parent / "data")
+# El índice OSM viaja en la imagen: no depende de DATA_DIR.
 RUTA_INDICE = Path(__file__).resolve().parent.parent / "data" / "indice_hermosillo.sqlite"
 CRS_CALCULO = "EPSG:32612"  # UTM 12N
 CRS_GEO = "EPSG:4326"

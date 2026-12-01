@@ -1,5 +1,6 @@
 name: deploy-hf
-# Publica en Hugging Face Spaces (Docker, CPU Basic) tras CI verde en main. El token solo vive en secrets.HF_TOKEN.
+# Publica en Hugging Face Spaces (Docker, CPU Basic gratuita) tras CI verde en main.
+# Space público solo con la app protegida por PLATINUS_PASSWORD; tokens y contraseña solo en secrets.
 on:
   workflow_run:
     workflows: [ci]
@@ -23,13 +24,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Verificar que el Space sea privado
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q "huggingface_hub>=0.30"
+      - name: Contraseña de la app como secreto del Space (requisito para hacerlo público)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PLATINUS_PASSWORD: ${{ secrets.PLATINUS_PASSWORD }}
         run: |
-          info=$(curl -fsS -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$HF_SPACE")
-          echo "$info" | jq '{id, private, sdk, hardware: .runtime.hardware}'
-          [ "$(echo "$info" | jq -r .private)" = "true" ] || { echo "::error::El Space no es privado; no se publica."; exit 1; }
+          if [ -z "$PLATINUS_PASSWORD" ]; then
+            echo "::error::Falta el secreto PLATINUS_PASSWORD en GitHub Actions; sin contraseña el Space no se publica."; exit 1
+          fi
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.add_space_secret(os.environ["HF_SPACE"], "PLATINUS_PASSWORD", os.environ["PLATINUS_PASSWORD"])
+          print("secreto PLATINUS_PASSWORD configurado en el Space")
+          PY
       - name: Preparar copia para el Space
         run: |
           mkdir -p /tmp/space
@@ -51,22 +64,43 @@ jobs:
           git add -A
           git commit -qm "Deploy ${GITHUB_SHA::7}"
           git push -q --force "https://hf:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main
+      - name: Hacer público el Space (CPU Basic gratuita) y reiniciar si estaba pausado
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"]); sid = os.environ["HF_SPACE"]
+          api.update_repo_settings(repo_id=sid, repo_type="space", private=False)
+          rt = api.get_space_runtime(sid)
+          print("stage:", rt.stage, "hardware:", rt.hardware)
+          if rt.stage in ("PAUSED", "STOPPED"):
+              api.restart_space(sid)
+              print("reiniciado")
+          PY
       - name: Esperar construcción y verificar la app
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PLATINUS_PASSWORD: ${{ secrets.PLATINUS_PASSWORD }}
         run: |
           estado() { curl -fsS -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$HF_SPACE/runtime" | jq -r .stage; }
           for i in $(seq 1 12); do s=$(estado); echo "stage=$s"; [ "$s" != "RUNNING" ] && break; sleep 10; done
           for i in $(seq 1 120); do
             s=$(estado); echo "stage=$s"
-            case "$s" in RUNNING) break;; BUILD_ERROR|RUNTIME_ERROR|CONFIG_ERROR) echo "::error::Space en $s"; exit 1;; esac
+            case "$s" in RUNNING) break;; BUILD_ERROR|RUNTIME_ERROR|CONFIG_ERROR|PAUSED|STOPPED) echo "::error::Space en $s (si es PAUSED: límite de CPU de la cuenta)"; exit 1;; esac
             sleep 15
           done
           [ "$s" = "RUNNING" ] || { echo "::error::tiempo agotado"; exit 1; }
-          H="Authorization: Bearer $HF_TOKEN"
-          for i in $(seq 1 20); do curl -fsS -H "$H" "$HF_URL/api/health" && break; sleep 10; done
+          for i in $(seq 1 20); do curl -fsS "$HF_URL/api/health" && break; sleep 10; done
           echo
-          curl -fsS -H "$H" -o /dev/null -w "web %{http_code}\n" "$HF_URL/"
-          curl -fsS -H "$H" -H 'Content-Type: application/json' -X POST "$HF_URL/api/analyze" \
+          sin=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$HF_URL/api/analyze" -H 'Content-Type: application/json' -d '{"nombres":["x"]}')
+          echo "sin contraseña /api/analyze -> $sin"
+          if [ "$sin" != "401" ]; then
+            python -c "import os;from huggingface_hub import HfApi;HfApi(token=os.environ['HF_TOKEN']).update_repo_settings(repo_id=os.environ['HF_SPACE'],repo_type='space',private=True)"
+            echo "::error::La app no exige contraseña; el Space se volvió a poner privado."; exit 1
+          fi
+          curl -s -o /dev/null -w "web sin sesión -> %{http_code} (esperado 302/303 a /login)\n" "$HF_URL/"
+          curl -fsS -u "platinus:$PLATINUS_PASSWORD" -H 'Content-Type: application/json' -X POST "$HF_URL/api/analyze" \
             -d '{"nombres":["Bulevar Solidaridad","Bulevar Vildósola"],"seg_m":500}' \
             | jq '[.vialidades[] | {nombre_osm, longitud_corredor_m, neta_asfalto_m2, segmentos: (.segmentos|length)}]'
