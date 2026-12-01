@@ -43,12 +43,9 @@ def _medir(ruta):
     return medicion.medir("Bulevar Prueba", orto, SegmentadorClasico(), fetch=fetch_falso)
 
 
-# Envolvente = ancho OSM width=7 + MARGEN_CALZADA_M 3.5 = 10.5 m por calzada; lo más ancho es contiguo.
-ENVOLVENTE_M2 = 2 * 1000 * 10.5
-
-
-@pytest.mark.parametrize("ancho_real", [4.0, 7.0])
-def test_calzada_dentro_de_envolvente_se_mide_completa(tmp_path, ancho_real):
+# v3: el ancho se mide en la imagen por transectos; OSM solo da la cota superior (width/2 + MARGEN_COTA_M).
+@pytest.mark.parametrize("ancho_real", [4.0, 7.0, 14.0, 20.0])
+def test_calzada_real_distinta_del_nominal(tmp_path, ancho_real):
     ruta, verdad = _geotiff(tmp_path / "o.tif", ancho_real)
     r = _medir(ruta)
     assert r["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
@@ -56,31 +53,21 @@ def test_calzada_dentro_de_envolvente_se_mide_completa(tmp_path, ancho_real):
     assert "asfalto_toca_borde_zona" not in r["banderas"]
 
 
-@pytest.mark.parametrize("ancho_real", [14.0, 20.0])
-def test_calzada_mas_ancha_que_envolvente_se_recorta(tmp_path, ancho_real):
-    ruta, verdad = _geotiff(tmp_path / "o.tif", ancho_real)
-    r = _medir(ruta)
-    assert r["asfalto_m2"] == pytest.approx(ENVOLVENTE_M2, rel=0.01)
-    assert r["asfalto_m2"] + r["pavimento_contiguo_m2"] == pytest.approx(verdad, rel=0.01)
-    assert "asfalto_toca_borde_zona" not in r["banderas"]
-
-
 @pytest.mark.parametrize("y_max", [100, 148])
-def test_plaza_contigua_no_suma_ni_amplia_zona(tmp_path, y_max):
-    """Plaza al norte de la calzada: es pavimento contiguo, no calzada; no dispara ampliaciones de zona."""
+def test_plaza_contigua_se_limita_a_la_cota_y_va_a_contiguo(tmp_path, y_max):
+    """Plaza al norte: solo entra a la calzada la franja bajo la cota superior; el resto es contiguo."""
     plaza = (X0 + 400, X0 + 460, Y0 + 13.5, Y0 + y_max)
     ruta, _ = _geotiff(tmp_path / "o.tif", 7.0, (plaza,))
     r = _medir(ruta)
-    assert r["asfalto_m2"] == pytest.approx(14_000, rel=0.01)
-    assert r["pavimento_contiguo_m2"] > 1000
+    assert 14_000 <= r["asfalto_m2"] <= 14_000 + 2_000
+    assert r["pavimento_contiguo_m2"] > 500
     assert r["geometrias_clases"]["pavimento_contiguo"] is not None
     assert r["ampliaciones_zona"] == 0
     assert "asfalto_toca_borde_zona" not in r["banderas"]
 
 
-def test_ensanche_dentro_del_margen_se_separa_como_contiguo(tmp_path):
-    ensanche = (X0 + 400, X0 + 440, Y0 + 13.5, Y0 + 30)  # 16 m hacia fuera de la envolvente
-    ruta, _ = _geotiff(tmp_path / "o.tif", 7.0, (ensanche,))
+def test_ancho_calzada_medido_en_imagen(tmp_path):
+    ruta, _ = _geotiff(tmp_path / "o.tif", 14.0)
     r = _medir(ruta)
-    assert r["asfalto_m2"] == pytest.approx(14_000, rel=0.01)
-    assert "asfalto_toca_borde_zona" not in r["banderas"]
+    assert all(c["mediana_m"] == pytest.approx(14.0, abs=0.5) for c in r["ancho_calzada_m"])
+    assert len(r["ancho_calzada_m"]) >= 2

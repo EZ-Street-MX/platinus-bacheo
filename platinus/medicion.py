@@ -14,7 +14,7 @@ import numpy as np
 from shapely import from_wkb, to_wkb
 from shapely.ops import unary_union
 
-from . import area, cache_medicion, config, corridor, geo
+from . import area, cache_medicion, calzada, config, corridor, geo
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -50,48 +50,23 @@ def zona_y_calzadas(corredor: corridor.Corredor):
     return zona, unary_union(priors)
 
 
-def envolvente_calzada(corredor: corridor.Corredor):
-    """Unión de buffers de cada calzada OSM con semiancho máximo plausible (heurística; calibrar).
+def cotas_calzada(corredor: corridor.Corredor) -> list[tuple[int, object, float]]:
+    """(id, eje, semiancho máx.) por vía: cota superior de seguridad, no el ancho (ese se mide en imagen).
 
-    semiancho = (ancho con carriles de ANCHO_CARRIL_MAX_M [o `width`] + MARGEN_CALZADA_M) / 2. Sin `lanes`
-    se usan los carriles por defecto de la clase. Las *_link y cruces de la misma vialidad ya son vías
-    del corredor.
+    semiancho = ancho OSM con carriles de ANCHO_CARRIL_MAX_M (o `width`) / 2 + MARGEN_COTA_M.
     """
     lmin, lmax = config.RANGO_ANCHO_CARRIL_M
-    partes = []
+    out = []
     for via in corredor.vias:
         doble = corredor.sentidos[via.id] == corridor.SENT_AMBOS
         ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_MAX_M, (lmin, lmax)).nom_m
-        partes.append(area.buffer_linea(via.linea, ancho + config.MARGEN_CALZADA_M))
-    return unary_union(partes)
+        out.append((via.id, via.linea, ancho / 2 + config.MARGEN_COTA_M))
+    return out
 
 
-def separar_calzada(asfalto, envolvente, prior_geom, gsd: float):
-    """(asfalto de calzada, pavimento contiguo) por envolvente + corte de cuellos.
-
-    1. Fuera de la envolvente -> contiguo. 2. Dentro, apertura morfológica con elemento ANCHO_CUELLO_M
-    (en metros; equivale a ANCHO_CUELLO_M/gsd píxeles): los núcleos que no tocan el prior de eje quedan
-    unidos a la calzada solo por un acceso estrecho; se retiran (dilatados de vuelta) y van a contiguo.
-    """
-    if asfalto is None or asfalto.is_empty:
-        return asfalto, None
-    dentro = geo.solo_poligonos(asfalto.intersection(envolvente))
-    contiguo = [geo.solo_poligonos(asfalto.difference(envolvente))]
-    if not dentro.is_empty:
-        r = config.ANCHO_CUELLO_M / 2
-        abierto = dentro.buffer(-r).buffer(r)
-        nucleos = [n for n in getattr(abierto, "geoms", [abierto]) if not n.is_empty]
-        unidos = [
-            n for n in nucleos if n.intersection(prior_geom).area >= config.FRACCION_NUCLEO_EN_PRIOR * n.area
-        ]
-        if unidos:
-            # Reconstrucción acotada: se recupera el borde perdido por la apertura (radio r) y todo lo que
-            # cae en el prior de eje (rampas/enlaces angostos de OSM); lo demás se separa como contiguo.
-            conservar = unary_union(unidos).buffer(r + 2 * gsd).union(prior_geom)
-            contiguo.append(geo.solo_poligonos(dentro.difference(conservar)))
-            dentro = geo.solo_poligonos(dentro.intersection(conservar))
-    contiguo = geo.solo_poligonos(unary_union([c for c in contiguo if c is not None and not c.is_empty]))
-    return dentro, contiguo
+def envolvente_calzada(corredor: corridor.Corredor):
+    """Unión de buffers de las cotas por vía (cota superior para la ampliación de zona)."""
+    return unary_union([eje.buffer(c) for _, eje, c in cotas_calzada(corredor) if eje is not None])
 
 
 def _rasterizar(geom, transform, shape) -> np.ndarray:
@@ -134,7 +109,7 @@ def medir(
         r = _medir(nombre, orto, segmentador, max_pixeles=max_pixeles, incluir_utm=True)
         return r | {"_poligonos_utm": {str(k): to_wkb(v, hex=True) for k, v in r["_poligonos_utm"].items()}}
 
-    r = cache_medicion.ejecutar("medicion-v2", clave, calcular)
+    r = cache_medicion.ejecutar("medicion-v3", clave, calcular)
     r = dict(r)
     poligonos = r.pop("_poligonos_utm")
     if incluir_utm:
@@ -165,8 +140,8 @@ def _medir(
         )
         # Solo asfalto dentro de la envolvente de calzada: el pavimento contiguo ajeno (estacionamientos)
         # tocando el borde de zona disparaba ampliaciones que generaban bultos semicirculares. La
-        # envolvente (semiancho <= ~13 m) queda dentro de la zona (margen 25 m), así que solo la calzada
-        # misma puede indicar un ensanche recortado.
+        # cota (ancho OSM/2 + MARGEN_COTA_M) queda dentro de la zona (margen 25 m), así que solo la
+        # calzada misma puede indicar un ensanche recortado.
         asf_env = por_clase.get(ASFALTO)
         if asf_env is not None:
             asf_env = asf_env.intersection(envolvente)
@@ -177,7 +152,9 @@ def _medir(
         zona = unary_union([zona, *(c.buffer(config.MARGEN_ZONA_M) for c in anchos)])
         expansiones += 1
 
-    asf_calzada, contiguo = separar_calzada(por_clase.get(ASFALTO), envolvente, prior_geom, gsd)
+    asf_calzada, contiguo, resumen_ancho = calzada.medir_calzada(
+        por_clase.get(ASFALTO), cotas_calzada(corredor), gsd
+    )
     if asf_calzada is not None:
         por_clase[ASFALTO] = asf_calzada
 
@@ -215,8 +192,9 @@ def _medir(
         "concreto_m2": clasificada[CONCRETO],
         # Desconocido = píxeles con dato no asignados a clases 1-6 (sombra, astillas); aparte.
         "desconocido_m2": max(0.0, area_datos - sum(clasificada.values()) - contiguo_m2),
-        # Asfalto fuera de la envolvente de calzada o unido por accesos estrechos; NO suma a asfalto_m2.
+        # Asfalto fuera del ancho medido de calzada (picos cortos, contiguo ajeno); NO suma a asfalto_m2.
         "pavimento_contiguo_m2": contiguo_m2,
+        "ancho_calzada_m": resumen_ancho,  # medido en imagen por transectos, no es el ancho de OSM
         "fuera_de_imagen_m2": max(0.0, zona_px * px_m2 - area_datos),
         "excluidas_m2": {
             "banqueta": clasificada[BANQUETA],

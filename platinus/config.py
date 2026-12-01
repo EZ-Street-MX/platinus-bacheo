@@ -107,13 +107,14 @@ MAX_EXPANSIONES_ZONA = 3  # ampliaciones locales máximas de la zona de análisi
 PRIOR_FACTOR_ANCHO = 1.3  # prior = ancho estimado * factor + holgura; heurística, calibrar con validación
 PRIOR_HOLGURA_M = 3.0  # holgura total (m) del prior; heurística, calibrar con validación
 
-# Envolvente de calzada y corte de cuellos (asfalto contiguo ajeno: estacionamientos, patios).
-# Heurística, calibrar con validación: TODOS los valores de este bloque.
-ANCHO_CARRIL_MAX_M = 3.6  # carril máximo plausible (envolvente); heurística, calibrar con validación
-MARGEN_CALZADA_M = 3.5  # cordón/acotamiento (ancho total); heurística, calibrar con validación
-ANCHO_CUELLO_M = 4.0  # accesos más angostos separan asfalto ajeno; heurística, calibrar con validación
-# fracción mínima de un núcleo dentro del prior para ser calzada; heurística, calibrar con validación
-FRACCION_NUCLEO_EN_PRIOR = 0.25
+# Ancho de calzada medido en imagen por transectos (v3). Heurística, calibrar con validación: todo el bloque.
+ANCHO_CARRIL_MAX_M = 3.6  # carril máximo plausible para la cota superior; heurística, calibrar con validación
+MARGEN_COTA_M = 8.0  # semiancho de la cota superior = ancho OSM/2 + esto; heurística, calibrar con validación
+PASO_TRANSECTO_M = 2.0  # separación de transectos a lo largo del eje; heurística, calibrar con validación
+HUECO_MAX_M = 0.6  
+# ventana de la mediana móvil: picos < ventana/2 son contiguo; heurística, calibrar con validación
+VENTANA_ANCHO_M = 80.0
+TOLERANCIA_ANCHO_M = 1.0  # tope = mediana local + esto; heurística, calibrar con validación
 
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
 SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")

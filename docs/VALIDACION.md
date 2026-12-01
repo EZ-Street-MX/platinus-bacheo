@@ -33,3 +33,12 @@ Opcional de alto valor: área medida a mano de 1–2 tramos completos de ~500 m 
   → sobrestimación de la carpeta vial. Sin polígonos de referencia aún: **no hay error cuantificado**.
 - Siguiente: (1) restringir a calzada (excluir áreas pavimentadas contiguas que no son vialidad); (2) referencia manual
   independiente en `/anotar.html` y `python3 -m platinus.validacion areas`.
+
+### Iteraciones de restricción a calzada (misma imagen, segmentador clásico)
+| Versión | Método | asfalto_m2 (calzada) | pavimento contiguo m² | Evidencia |
+|---|---|---|---|---|
+| v1 | zona ±25 m + ampliación | 22,201 | — | `oam-periferico-clasico-v1.jpg` (incluye estacionamientos) |
+| v2 | envolvente lanes×3.6 m OSM | 8,815 | 12,578 | `-v2.jpg` (recorta carriles exteriores reales) |
+| **v3** | **ancho medido en imagen** (transectos c/2 m, mediana móvil 80 m) | **12,300** | 9,093 | `-v3.jpg` |
+Ancho de calzada medido (mediana por vía OSM): 14.0–21.1 m. v3 visualmente coherente; muescas por vehículos/sombras en el
+tramo oriente (posible subestimación local). **Error aún no cuantificado**: falta referencia manual independiente.

@@ -28,9 +28,11 @@ def a_geojson(geom: BaseGeometry | None) -> dict | None:
     """Geometría UTM -> GeoJSON WGS84 (6 decimales); None si está vacía."""
     if geom is None or geom.is_empty:
         return None
-    wgs = shapely.set_precision(
-        shapely.transform(geom, lambda c: np.column_stack(_VUELTA.transform(c[:, 0], c[:, 1]))), 1e-6
-    )
+    wgs = shapely.transform(geom, lambda c: np.column_stack(_VUELTA.transform(c[:, 0], c[:, 1])))
+    try:
+        wgs = shapely.set_precision(wgs, 1e-6)
+    except shapely.errors.GEOSException:  # geometría casi degenerada (p. ej. imagen muy ruidosa)
+        wgs = shapely.make_valid(shapely.set_precision(wgs, 1e-6, mode="pointwise"))
     return json.loads(shapely.to_geojson(wgs))
 
 
