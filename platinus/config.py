@@ -173,6 +173,8 @@ IMAGEN_ANTIGUA_ANOS = 5  # advertir si la imagen de referencia tiene más años 
 def gsd_max(fuente: str | None) -> float:
     return GSD_MAX_POR_FUENTE.get((fuente or "").lower(), VIGIA_GSD_MAX_M)
 
+# INEGI (~90 MB por hoja): en CI solo se cataloga; la descarga va por `python -m platinus.fuente_inegi`
+VIGIA_DESCARGA_INEGI = os.environ.get("VIGIA_DESCARGA_INEGI", "0" if os.environ.get("CI") else "1") == "1"
 VIGIA_TIMEOUT_S = 60
 VIGIA_REINTENTOS = 3
 VIGIA_MAX_BYTES = 512 * 1024**2  # igual que el límite de la API de ortofotos

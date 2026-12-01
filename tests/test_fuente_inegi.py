@@ -133,3 +133,18 @@ def test_campanas_mosaico_vs_multitemporal():
              im("c", "oam", "2020-01-01", 0.065), im("d", "inegi", "2004-09-01", 1.0)]  # fmt: skip
     c = u._campanas(grupo)
     assert [[i["ruta"] for i in x] for x in c] == [["c"], ["a", "b"], ["d"]]
+
+
+def test_cache_merge_y_escritura_atomica():
+    ruta = config.DATA_DIR / "inegi_catalogo.json"
+
+    class Falso:
+        def json(self, url, *, params=None, cuerpo=None):
+            # otro proceso escribe su punto mientras este consulta
+            ruta.write_text(json.dumps({"otro|punto": []}), encoding="utf-8")
+            return {"success": True, "list": {"mapas": [_prod("A")]}}
+
+    fi.buscar_inegi(Falso(), [(-110.95, 29.04)])
+    c = json.loads(ruta.read_text())
+    assert set(c) == {"otro|punto", "-110.95000|29.04000"}
+    assert not list(config.DATA_DIR.glob("*.tmp"))

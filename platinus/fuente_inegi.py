@@ -9,6 +9,7 @@ Datum ITRF92 ≈ WGS84 (< 1 m). Licencia: términos de libre uso INEGI con atrib
 from __future__ import annotations
 
 import json
+import os
 import re
 import tempfile
 import zipfile
@@ -94,6 +95,23 @@ def _ruta_cache() -> Path:
     return config.DATA_DIR / "inegi_catalogo.json"
 
 
+def _guardar_cache(ruta: Path, cache: dict) -> None:
+    """Merge con lo que haya en disco (otro proceso pudo escribir) y reemplazo atómico."""
+    try:
+        en_disco = json.loads(ruta.read_text(encoding="utf-8"))
+        if not isinstance(en_disco, dict):
+            en_disco = {}
+    except (OSError, ValueError):
+        en_disco = {}
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ruta.with_name(f"{ruta.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps({**en_disco, **cache}, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, ruta)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def buscar_inegi(http, puntos=None, *, usar_cache: bool = True) -> list[dict]:
     """Barre la rejilla de puntos sobre el catálogo INEGI. Caché por punto en data/inegi_catalogo.json."""
     cache_p = _ruta_cache()
@@ -118,8 +136,7 @@ def buscar_inegi(http, puntos=None, *, usar_cache: bool = True) -> list[dict]:
             if c and c["clave"] not in vistos:
                 vistos[c["clave"]] = c
     if usar_cache:
-        cache_p.parent.mkdir(parents=True, exist_ok=True)
-        cache_p.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+        _guardar_cache(cache_p, cache)
     return list(vistos.values())
 
 

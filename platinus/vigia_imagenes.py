@@ -311,9 +311,11 @@ def _fuentes():
     )
 
 
-def vigilar(http=None, *, simular: bool = False) -> dict:
+def vigilar(http=None, *, simular: bool = False, descargar_inegi: bool | None = None) -> dict:
     """Una pasada del vigía. Devuelve {nuevas, contexto, descartadas, errores, vistas_previas}."""
     http = http or (cliente_simulado() if simular else Http())
+    if descargar_inegi is None:
+        descargar_inegi = config.VIGIA_DESCARGA_INEGI
     estado = cargar_estado()
     vistas = estado.setdefault("vistas", {})
     res = {"nuevas": [], "contexto": [], "descartadas": [], "errores": [], "ya_vistas": 0}
@@ -350,6 +352,11 @@ def vigilar(http=None, *, simular: bool = False) -> dict:
             continue
         if simular:
             res["nuevas"].append(f"{clave} (simulado, sin descargar)")
+            continue
+        if c.get("fuente") == "inegi" and not descargar_inegi:
+            vistas[clave] = {"estado": "catalogada", "gsd_m": c["gsd_m"], "hoja": c.get("hoja"),
+                             "url": c["url"]}  # fmt: skip
+            res.setdefault("catalogadas", []).append(clave)
             continue
         with tempfile.TemporaryDirectory(dir=_dir_ortos() if _dir_ortos().is_dir() else None) as tmp:
             tif = Path(tmp) / "imagen.tif"
@@ -430,6 +437,8 @@ def main(argv=None) -> int:
     p.add_argument("--simular", action="store_true", help="respuestas simuladas, sin red ni descargas")
     p.add_argument("--solo-buscar", action="store_true", help="listar imágenes nuevas sin descargar")
     p.add_argument("--conocidas", type=Path, help="JSON con claves ya conocidas (para --solo-buscar)")
+    p.add_argument("--sin-descarga-inegi", action="store_true",
+                   help="INEGI solo se cataloga; descargar con platinus.fuente_inegi")
     a = p.parse_args(argv)
     if a.solo_buscar:
         hay = a.conocidas and a.conocidas.exists()
@@ -437,7 +446,7 @@ def main(argv=None) -> int:
         http = cliente_simulado() if a.simular else None
         print(json.dumps(buscar_candidatos(http, conocidas=conocidas), ensure_ascii=False, indent=1))
         return 0
-    r = vigilar(simular=a.simular)
+    r = vigilar(simular=a.simular, descargar_inegi=False if a.sin_descarga_inegi else None)
     print(json.dumps(r, ensure_ascii=False, indent=1))
     return 0
 
