@@ -118,3 +118,25 @@ las cuatro ortofotos en caché y produjo la primera fila de
 clasificada sobre la ortofoto histórica. La cobertura de imagen y el cociente
 m²/m son métricas descriptivas. Quedan pendientes las demás vialidades y la
 comparación con una referencia independiente.
+
+## Consistencia INEGI 1 m (2010) vs OAM (~6.5 cm, 2020), issue #123
+
+Se registró OAM en un directorio aparte (`data/oam_cmp`, fuera de git) con
+las funciones del vigía. El catálogo STAC de OAM devuelve una sola imagen
+sobre Hermosillo (id `5e223b4e50259f000541fc3c`, CC-BY-4.0, 2020-01-17,
+GSD 0.065 m, huella de unos 0.32 km², autor tirogue). Está contenida en la
+huella INEGI ya registrada. El script
+[`comparar_inegi_oam.py`](../scripts/comparar_inegi_oam.py) mide cada
+vialidad prioritaria con ambas carpetas (medido + inferido, recortado a la
+huella común) y escribe [`inegi_vs_oam.csv`](evaluacion/inegi_vs_oam.csv).
+
+Resultado (2026-12-01): n = 0, media y p90 de |dif_pct| sin dato. Ninguna
+de las vialidades prioritarias alcanza 30 % de cobertura OAM. La mayor
+intersección es Boulevard Solidaridad con unos 1.7e3 m² de zona (0.1 %);
+las demás no intersectan. El CSV queda solo con encabezado. No se baja el
+umbral para forzar muestras. La comparación se activará si OAM publica más
+imágenes (rerun reanuda y no recalcula filas existentes).
+
+Cuando haya filas, el resumen se reporta como consistencia entre imágenes,
+no verdad de campo: dos clasificaciones de imágenes de fechas y resolución
+distintas pueden diferir por cambios reales de la vía entre 2010 y 2020.
