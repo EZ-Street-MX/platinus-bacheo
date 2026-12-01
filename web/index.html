@@ -92,10 +92,37 @@
     </section>
 
     <section class="card" id="proyecto">
-      <h2>Proyecto</h2>
+      <h2>Proyectos guardados</h2>
+      <label>Proyecto del servidor <select id="proyectoServidor"><option value="">Selecciona un proyecto</option></select></label>
       <div class="btns">
-        <button id="save">Guardar</button><button id="load">Cargar</button>
-        <button id="expJson">Exportar JSON</button><button id="impJson">Importar JSON</button>
+        <button id="load" type="button">Abrir</button>
+        <button id="eliminarProyecto" type="button">Eliminar</button>
+      </div>
+      <label>Nombre del proyecto <input id="nombreProyecto" maxlength="120" placeholder="Nombre"></label>
+      <label>Autor del cambio <input id="autorProyecto" maxlength="120" placeholder="Opcional"></label>
+      <p id="versionProyecto" class="small" role="status"></p>
+      <div class="btns">
+        <button id="save" type="button">Guardar versión</button>
+        <button id="guardarNuevo" type="button">Guardar como nuevo</button>
+        <a id="reporteProyecto" class="proyecto-enlace" hidden>Descargar PDF</a>
+      </div>
+      <details id="historialServidor" hidden>
+        <summary>Historial de versiones</summary>
+        <ol id="versionesProyecto"></ol>
+        <div class="row">
+          <label>Versión inicial <select id="desdeProyecto"></select></label>
+          <label>Versión final <select id="hastaProyecto"></select></label>
+        </div>
+        <div class="btns">
+          <button id="compararProyecto" type="button">Comparar</button>
+          <button id="restaurarProyecto" type="button">Restaurar versión inicial</button>
+        </div>
+        <div id="comparacionProyecto" aria-live="polite"></div>
+      </details>
+      <div class="btns proyecto-archivos">
+        <button id="expJson" type="button">Exportar JSON</button>
+        <button id="impJson" type="button">Importar JSON</button>
+        <button id="cargarLegado" type="button" hidden>Recuperar copia del navegador</button>
       </div>
       <input id="file" type="file" accept="application/json,.json" hidden>
       <details id="histBox" hidden><summary>Historial de correcciones</summary><ul id="hist"></ul></details>

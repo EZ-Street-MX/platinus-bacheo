@@ -9,6 +9,7 @@
 ## En curso
 - [x] Motor de cálculo con datos OSM reales (Solidaridad: ver HANDOFF)
 - [x] API + interfaz web inicial
+- [ ] Revisar el PR de proyectos, historial y PDF (#25).
 - [ ] Validación con mediciones reales
 - [ ] Revisar PR de interfaz de presupuesto (#21), ver resultados y captura en `HANDOFF.md`.
 - [ ] Integración de módulos de Codex (#2, #3)

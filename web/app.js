@@ -161,9 +161,9 @@ function names() {
   return [...new Set(l)];
 }
 
-async function api(path, body) {
-  const opciones = body instanceof FormData ? {method: 'POST', body} : body === undefined ? {} :
-    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
+  const opciones = body instanceof FormData ? {method, body} : body === undefined ? {method} :
+    {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
   let r;
   try {
     r = await fetch(path, opciones);
@@ -258,7 +258,7 @@ function vialHtml(v, i) {
 function segRow(s) {
   const ov = state.overrides[s.id];
   return `<tr data-id="${esc(s.id)}"><td>${esc(s.id)}</td><td>${esc(s.sentido)}</td><td>${fmt(s.km_ini, 2)}–${fmt(s.km_fin, 2)}</td><td>${esc(s.carriles ?? '')}</td>
-  <td><input type="number" step="0.1" min="1" max="100" data-seg="${esc(s.id)}" data-orig="${s.ancho_m}" value="${ov ?? s.ancho_m}" class="${ov != null ? 'mod' : ''}" aria-label="Ancho del segmento ${esc(s.id)}"></td>
+  <td><input type="number" step="0.1" min="1" max="100" data-seg="${esc(s.id)}" data-orig="${esc(s.ancho_m)}" value="${esc(ov ?? s.ancho_m)}" class="${ov != null ? 'mod' : ''}" aria-label="Ancho del segmento ${esc(s.id)}"></td>
   <td class="l">${esc(s.fuente_ancho)}</td><td class="l">${esc(s.material)}</td><td>${fmt(s.area_m2)}</td></tr>`;
 }
 function cmpHtml(a, v) {
@@ -473,51 +473,169 @@ function download(blob, name) {
 }
 
 // ---------- Proyecto ----------
+let proyectoActual = null;
+let proyectoOcupado = false;
+const selectorProyecto = $('proyectoServidor');
 const projectObj = () => ({
-  version: 1, guardado: new Date().toISOString(),
+  version: 1, guardado: new Date().toISOString(), vialidades: names(),
   params: state.params, result: state.result, auto: state.auto,
   overrides: state.overrides, history: state.history, medicion: state.medicion,
   presupuesto: {base: basePrograma.value, parametros: datosPrograma()},
 });
+
 function applyProject(p) {
-  if (!Array.isArray(p?.result?.vialidades) && !Array.isArray(p?.medicion?.vialidades)) {
+  if (!Array.isArray(p?.vialidades) && !Array.isArray(p?.result?.vialidades) && !Array.isArray(p?.medicion?.vialidades)) {
     throw new Error('Archivo de proyecto no válido.');
   }
   state.params = p.params || null; state.result = p.result || null; state.auto = p.auto || null;
   state.medicion = p.medicion || null;
   state.overrides = p.overrides || {}; state.history = Array.isArray(p.history) ? p.history : [];
-  if (state.params) {
-    $('q').value = ''; $('lote').value = (state.params.nombres || []).join('\n');
-    $('seg').value = String(state.params.seg_m || 100); $('carril').value = state.params.ancho_carril_m || '';
-  }
+  $('q').value = '';
+  $('lote').value = (p.vialidades || p.params?.nombres || []).join('\n');
+  $('seg').value = String(p.params?.seg_m || 100);
+  $('carril').value = p.params?.ancho_carril_m || '';
   for (const campo of camposPrograma) campo.value = p.presupuesto?.parametros?.[campo.name] ?? '';
   actualizarBasesPrograma(p.presupuesto?.base);
   $('modo').value = state.medicion && (!state.result || p.presupuesto?.base === 'medicion') ? 'medicion' : 'estimacion';
   cambiarModo();
 }
-$('save').onclick = () => {
-  if (!state.result && !state.medicion) return setStatus('No hay resultados que guardar.', 'err');
-  try { localStorage.setItem(KEY, JSON.stringify(projectObj())); setStatus('Proyecto guardado en este navegador.', 'ok'); }
-  catch (e) { setStatus('No se pudo guardar en el navegador (almacenamiento no disponible o lleno). Use «Exportar JSON».', 'err'); }
-};
-$('load').onclick = () => {
-  try {
-    const t = localStorage.getItem(KEY);
-    if (!t) return setStatus('No hay proyecto guardado en este navegador.', 'err');
-    applyProject(JSON.parse(t)); setStatus('Proyecto cargado.', 'ok');
-  } catch (e) { setStatus(e.message || 'No se pudo cargar el proyecto.', 'err'); }
-};
+
+function fijarProyecto(proyecto) {
+  proyectoActual = proyecto;
+  $('versionProyecto').textContent = proyecto ? `Versión guardada: ${proyecto.version}` : '';
+  $('reporteProyecto').hidden = !proyecto;
+  $('reporteProyecto').href = proyecto ? `/api/proyectos/${proyecto.id}/reporte.pdf` : '#';
+  $('historialServidor').hidden = !proyecto;
+  if (!proyecto) $('comparacionProyecto').replaceChildren();
+}
+
+async function listarProyectos(preferido = selectorProyecto.value) {
+  const lista = await (await api('/api/proyectos')).json();
+  selectorProyecto.replaceChildren(new Option('Selecciona un proyecto', ''),
+    ...lista.map((p) => new Option(p.nombre, p.id)));
+  selectorProyecto.value = lista.some((p) => p.id === preferido) ? preferido : '';
+}
+
+async function historialProyecto() {
+  const {versiones} = await (await api(`/api/proyectos/${proyectoActual.id}/historial`)).json();
+  $('versionesProyecto').replaceChildren(...versiones.map((v) => {
+    const li = document.createElement('li');
+    const fecha = new Date(v.fecha).toLocaleString('es-MX');
+    const cambio = v.restaurada_de ? ` · Restaurada desde v${v.restaurada_de}` : '';
+    li.textContent = `v${v.version} · ${fecha}${v.autor ? ` · ${v.autor}` : ''}${cambio}`;
+    return li;
+  }));
+  for (const id of ['desdeProyecto', 'hastaProyecto']) {
+    $(id).replaceChildren(...versiones.map((v) => new Option(`v${v.version}`, v.version)));
+  }
+  if (versiones.length > 1) $('desdeProyecto').selectedIndex = 1;
+  $('comparacionProyecto').replaceChildren();
+}
+
+async function operarProyecto(accion) {
+  if (proyectoOcupado) return;
+  proyectoOcupado = true;
+  $('proyecto').setAttribute('aria-busy', 'true');
+  try { await accion(); }
+  catch (e) { setStatus(e.message, 'err'); }
+  finally { proyectoOcupado = false; $('proyecto').removeAttribute('aria-busy'); }
+}
+
+async function guardarProyecto(comoNuevo) {
+  const nombre = $('nombreProyecto').value.trim();
+  if (!nombre) throw new Error('Escribe un nombre para el proyecto.');
+  const autor = $('autorProyecto').value.trim() || null;
+  const cuerpo = {nombre, autor, datos: projectObj()};
+  const actual = comoNuevo ? null : proyectoActual;
+  if (actual) cuerpo.version = actual.version;
+  const url = actual ? `/api/proyectos/${actual.id}` : '/api/proyectos';
+  const proyecto = await (await api(url, cuerpo, actual ? 'PUT' : 'POST')).json();
+  fijarProyecto(proyecto);
+  await Promise.all([listarProyectos(proyecto.id), historialProyecto()]);
+  setStatus('Versión guardada en el servidor.', 'ok');
+}
+
+$('save').onclick = () => operarProyecto(() => guardarProyecto(false));
+$('guardarNuevo').onclick = () => operarProyecto(() => guardarProyecto(true));
+$('load').onclick = () => operarProyecto(async () => {
+  if (!selectorProyecto.value) throw new Error('Selecciona un proyecto para abrir.');
+  const p = await (await api(`/api/proyectos/${selectorProyecto.value}`)).json();
+  applyProject(p.datos);
+  $('nombreProyecto').value = p.nombre;
+  fijarProyecto(p);
+  await historialProyecto();
+  setStatus('Proyecto abierto.', 'ok');
+});
+
+$('eliminarProyecto').onclick = () => operarProyecto(async () => {
+  const id = selectorProyecto.value;
+  if (!id) throw new Error('Selecciona un proyecto para eliminar.');
+  if (!window.confirm(`¿Eliminar «${selectorProyecto.selectedOptions[0].text}» y su historial?`)) return;
+  await api(`/api/proyectos/${id}`, undefined, 'DELETE');
+  if (id === proyectoActual?.id) fijarProyecto(null);
+  await listarProyectos('');
+  setStatus('Proyecto eliminado del servidor.', 'ok');
+});
+
+$('compararProyecto').onclick = () => operarProyecto(async () => {
+  const desde = $('desdeProyecto').value, hasta = $('hastaProyecto').value;
+  const url = `/api/proyectos/${proyectoActual.id}/historial?desde=${desde}&hasta=${hasta}`;
+  const cambios = await (await api(url)).json();
+  const areas = cambios.superficies.map((v) => {
+    const base = etiquetasBase[v.modalidad === 'medicion' ? 'medicion' : 'estimacion'];
+    return `<li>${esc(v.vialidad)} · ${base} · ${fmt(v.antes_m2, 2)} → ${fmt(v.despues_m2, 2)} m²
+      · Δ ${fmt(v.delta_m2, 2)} m²</li>`;
+  });
+  const segmentos = cambios.segmentos.map((s) => `<li>${esc(s.vialidad)} · ${esc(s.segmento)}
+    · Ancho ${fmt(s.ancho_antes_m, 2)} → ${fmt(s.ancho_despues_m, 2)} m
+    · Área ${fmt(s.area_antes_m2, 2)} → ${fmt(s.area_despues_m2, 2)} m²
+    · Δ ${fmt(s.delta_m2, 2)} m²</li>`);
+  const otros = [
+    ['nombre_cambio', 'Nombre del proyecto'], ['vialidades_cambiaron', 'Lista de vialidades'],
+    ['correcciones_cambiaron', 'Correcciones manuales'], ['presupuesto_cambio', 'Parámetros de bacheo'],
+  ].filter(([clave]) => cambios[clave]).map(([, texto]) => `<li>${texto}</li>`);
+  const items = [...areas, ...segmentos, ...otros];
+  $('comparacionProyecto').innerHTML = `<p>v${desde} → v${hasta} · ${cambios.total_segmentos} segmentos con cambios</p>
+    ${items.length ? `<ul>${items.join('')}</ul>` : '<p>Sin diferencias en superficies, segmentos o parámetros.</p>'}
+    ${cambios.total_segmentos > segmentos.length ? '<p>Se muestran los primeros 100 segmentos.</p>' : ''}`;
+});
+
+$('restaurarProyecto').onclick = () => operarProyecto(async () => {
+  const {id, version} = proyectoActual;
+  const origen = $('desdeProyecto').value;
+  const autor = $('autorProyecto').value.trim() || null;
+  const p = await (await api(`/api/proyectos/${id}/restaurar/${origen}`, {version_actual: version, autor})).json();
+  applyProject(p.datos);
+  $('nombreProyecto').value = p.nombre;
+  fijarProyecto(p);
+  await Promise.all([listarProyectos(id), historialProyecto()]);
+  setStatus(`Versión ${origen} restaurada como v${p.version}.`, 'ok');
+});
+
+function importarProyecto(datos) {
+  applyProject(datos);
+  fijarProyecto(null);
+  selectorProyecto.value = '';
+  $('nombreProyecto').value = '';
+}
+
 $('expJson').onclick = () => {
-  if (!state.result && !state.medicion) return setStatus('No hay resultados que exportar.', 'err');
   download(new Blob([JSON.stringify(projectObj(), null, 1)], {type: 'application/json'}), 'proyecto-platinus.json');
 };
 $('impJson').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  try { applyProject(JSON.parse(await f.text())); setStatus('Proyecto importado.', 'ok'); }
+  try { importarProyecto(JSON.parse(await f.text())); setStatus('Proyecto importado.', 'ok'); }
   catch (err) { setStatus(err.message.startsWith('Archivo') ? err.message : 'El archivo no es un JSON válido.', 'err'); }
 };
+try { $('cargarLegado').hidden = !localStorage.getItem(KEY); }
+catch { $('cargarLegado').hidden = true; }
+$('cargarLegado').onclick = () => operarProyecto(async () => {
+  importarProyecto(JSON.parse(localStorage.getItem(KEY)));
+  setStatus('Copia del navegador abierta. Guarda el proyecto para crear su primera versión.', 'ok');
+});
+listarProyectos().catch((e) => setStatus(e.message, 'err'));
 
 // ---------- Eventos ----------
 instalarLeyenda();

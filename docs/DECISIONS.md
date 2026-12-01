@@ -20,3 +20,9 @@ del archivo. Solo publica ortofotos que el módulo de ráster valida. El Excel d
 hojas separadas para la medición por imagen y la estimación cartográfica.
 ## Presupuesto de bacheo (#2)
 El plazo total se redondea una vez sobre el área total. Las cuadrillas pueden continuar en otra vialidad el mismo día. Las tarifas por tonelada y por metro cuadrado dan dos costos alternativos.
+
+## Proyectos y reporte (#25)
+
+SQLite conserva una instantánea por guardado y registra la restauración como una versión nueva. Los cambios se
+comparan por modalidad y por vialidad, sin sumar medición y estimación. ReportLab (BSD) genera tablas paginadas
+en PDF directamente en Python. pypdf se usa solo en pruebas para verificar el contenido.

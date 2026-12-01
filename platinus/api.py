@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from . import proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -318,6 +319,120 @@ def api_medir(req: MedirRequest) -> dict:
         raise HTTPException(501, "Motor de medición por imagen no disponible") from e
     except Exception as e:
         raise HTTPException(502, "No se pudo completar la medición por imagen") from e
+
+
+PROYECTOS_DB = WEB_DIR.parent / "data" / "proyectos.sqlite"
+_TextoProyecto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+_VersionProyecto = Annotated[int, Field(ge=1)]
+
+
+class DatosProyecto(BaseModel):
+    version: int = 1
+    guardado: str | None = Field(default=None, max_length=40)
+    vialidades: list[_TextoProyecto] = Field(default_factory=list, max_length=50)
+    params: dict | None = None
+    result: dict | None = None
+    auto: dict | None = None
+    medicion: dict | None = None
+    overrides: dict = Field(default_factory=dict)
+    history: list = Field(default_factory=list)
+    presupuesto: dict | None = None
+
+    @field_validator("result", "auto", "medicion")
+    @classmethod
+    def _resultado(cls, valor: dict | None) -> dict | None:
+        if valor is not None:
+            vias = valor.get("vialidades")
+            if not isinstance(vias, list) or len(vias) > 50 or not all(isinstance(v, dict) for v in vias):
+                raise ValueError("El resultado debe contener hasta 50 vialidades")
+        return valor
+
+    @field_validator("presupuesto")
+    @classmethod
+    def _presupuesto(cls, valor: dict | None) -> dict | None:
+        if valor is not None and not isinstance(valor.get("parametros", {}), dict):
+            raise ValueError("Los parámetros de bacheo deben ser un objeto")
+        return valor
+
+
+class ProyectoNuevo(BaseModel):
+    nombre: _TextoProyecto
+    datos: DatosProyecto
+    autor: _TextoProyecto | None = None
+
+
+class ProyectoGuardado(ProyectoNuevo):
+    version: _VersionProyecto
+
+
+class ProyectoRestaurado(BaseModel):
+    version_actual: _VersionProyecto
+    autor: _TextoProyecto | None = None
+
+
+def _operar_proyecto(operacion: str, *args):
+    try:
+        return getattr(proyectos.Almacen(PROYECTOS_DB), operacion)(*args)
+    except proyectos.NoEncontrado as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except proyectos.DatosInvalidos as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except proyectos.VersionAnterior as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/proyectos")
+def api_listar_proyectos() -> list[dict]:
+    return _operar_proyecto("listar")
+
+
+@app.post("/api/proyectos", status_code=201)
+def api_crear_proyecto(req: ProyectoNuevo) -> dict:
+    return _operar_proyecto("crear", req.nombre, req.datos.model_dump(), req.autor)
+
+
+@app.get("/api/proyectos/{proyecto_id}")
+def api_abrir_proyecto(proyecto_id: UUID) -> dict:
+    return _operar_proyecto("abrir", str(proyecto_id))
+
+
+@app.put("/api/proyectos/{proyecto_id}")
+def api_guardar_proyecto(proyecto_id: UUID, req: ProyectoGuardado) -> dict:
+    return _operar_proyecto(
+        "guardar", str(proyecto_id), req.nombre, req.datos.model_dump(), req.autor, req.version,
+    )
+
+
+@app.delete("/api/proyectos/{proyecto_id}", status_code=204)
+def api_eliminar_proyecto(proyecto_id: UUID) -> Response:
+    _operar_proyecto("eliminar", str(proyecto_id))
+    return Response(status_code=204)
+
+
+@app.get("/api/proyectos/{proyecto_id}/historial")
+def api_historial_proyecto(
+    proyecto_id: UUID, desde: Annotated[int | None, Query(ge=1)] = None,
+    hasta: Annotated[int | None, Query(ge=1)] = None,
+) -> dict:
+    if (desde is None) != (hasta is None):
+        raise HTTPException(422, "Se requieren ambas versiones para comparar")
+    return _operar_proyecto("historial", str(proyecto_id), desde, hasta)
+
+
+@app.post("/api/proyectos/{proyecto_id}/restaurar/{version}")
+def api_restaurar_proyecto(proyecto_id: UUID, version: _VersionProyecto, req: ProyectoRestaurado) -> dict:
+    return _operar_proyecto("restaurar", str(proyecto_id), version, req.autor, req.version_actual)
+
+
+@app.get("/api/proyectos/{proyecto_id}/reporte.pdf")
+def api_reporte_proyecto(proyecto_id: UUID) -> Response:
+    from .reporte import generar
+
+    proyecto = _operar_proyecto("abrir", str(proyecto_id))
+    return Response(
+        generar(proyecto), media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="platinus-{proyecto_id}.pdf"'},
+    )
 
 
 if WEB_DIR.is_dir():
