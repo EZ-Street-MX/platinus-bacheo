@@ -228,6 +228,18 @@ class SegmentadorClasico:
                 banderas.append("concreto_no_separable")
 
         pav_oscuro = candidato if umbral is None else candidato & (v <= umbral)
+        if umbral is None and n_ajuste >= c.SEG_MIN_PIXELES_AJUSTE:
+            # Sin dos grupos, "candidato" (S baja) admite suelo, banquetas y concreto (DECISIONS #25):
+            # solo es asfalto lo cercano en brillo y tono (r-b) a la referencia del eje.
+            vf, rb = mxf, af[..., 0] - af[..., 2]  # imagen con mediana: robusto al ruido
+            v_ref, rb_ref = float(np.median(vf[ajuste])), float(np.median(rb[ajuste]))
+            mad = lambda x, r: 1.4826 * float(np.median(np.abs(x[ajuste] - r)))  # noqa: E731
+            dv = max(c.SEG_DV_ASFALTO_REF, 3 * mad(vf, v_ref))  # tolera el ruido real de la imagen
+            drb = max(c.SEG_DRB_ASFALTO_REF, 3 * mad(rb, rb_ref))
+            cerca = (vf <= v_ref + dv) & (rb <= rb_ref + drb)
+            pav_oscuro = candidato & cerca
+            diag.update(v_ref=v_ref, rb_ref=rb_ref)
+            banderas.append("asfalto_por_referencia")
         pav_claro = candidato & (v > umbral) if umbral is not None else np.zeros((h, w), bool)
 
         clases = np.full((h, w), OTRO, np.uint8)
