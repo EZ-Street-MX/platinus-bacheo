@@ -1,0 +1,30 @@
+from scripts import medir_bulevares_inegi as lote
+
+
+def test_lote_reanuda_sin_repetir_y_marca_anomalias(tmp_path, monkeypatch):
+    ruta = tmp_path / "resultado.csv"
+    monkeypatch.setattr(lote.ciudad, "catalogo", lambda **_: (
+        [{"id": "sol", "nombre": "Boulevard Sol", "longitud_ejes_m": 100}], {},
+    ))
+    llamadas = []
+
+    def asegurar(nombre, **_):
+        llamadas.append(nombre)
+        return {"registradas": ["H12D41"], "ya_registradas": [], "errores": []}
+
+    monkeypatch.setattr(lote.fuente_inegi, "asegurar_vialidad", asegurar)
+    monkeypatch.setattr(lote, "Http", object)
+    monkeypatch.setattr(lote.unificada, "medir_vialidad", lambda *_, **__: {
+        "vialidades": [{
+            "longitud_corredor_m": 100,
+            "m2_por_categoria": {"medido": 200, "inferido": 20, "incierto": 100, "estimado": 100},
+            "cobertura_imagen_pct": 70,
+        }],
+    })
+    assert lote.main(["--csv", str(ruta)]) == 0
+    assert lote.main(["--csv", str(ruta)]) == 0
+    assert llamadas == ["Boulevard Sol"]
+    fila, = lote.leer_csv(ruta)
+    assert fila["m2_por_m"] == "3.2"
+    assert fila["anomalias"] == "cobertura<90%|m2/m fuera de [6,60]"
+    assert fila["hojas"] == "H12D41"

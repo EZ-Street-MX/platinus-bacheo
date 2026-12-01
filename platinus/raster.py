@@ -146,13 +146,13 @@ def mosaico(probs: Iterable[tuple[Tesela, np.ndarray]], ruta_ref: Path, destino:
         peso[r : r + th, c : c + tw] += pw
     if acum is None:
         raise ValueError("no hay teselas para fusionar")
-    out = np.divide(acum, peso, out=np.zeros_like(acum), where=peso > 0).astype(np.float32)
+    np.divide(acum, peso, out=acum, where=peso > 0)
     destino = Path(destino)
     with rasterio.open(
-        destino, "w", driver="GTiff", height=h, width=w, count=out.shape[0], dtype="float32",
+        destino, "w", driver="GTiff", height=h, width=w, count=acum.shape[0], dtype="float32",
         crs=perfil_crs, transform=perfil_tr, compress="deflate",
     ) as dst:  # fmt: skip
-        dst.write(out)
+        dst.write(acum)
     return destino
 
 
