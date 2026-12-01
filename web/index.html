@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLATINUS · Cuantificación de carpeta asfáltica</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">P</span><div><b>PLATINUS</b><small>Carpeta asfáltica · Hermosillo, Sonora</small></div></div>
+  <button id="togglePanel" class="ghost only-mobile" aria-label="Mostrar u ocultar panel">Panel</button>
+</header>
+<main>
+  <aside id="panel">
+    <div class="handle only-mobile" id="handle"></div>
+    <section class="card">
+      <h2>Consulta</h2>
+      <form id="form">
+        <label for="q">Vialidad</label>
+        <input id="q" type="text" maxlength="120" placeholder="Ej. Bulevar Solidaridad" autocomplete="off">
+        <label for="lote">Lote (una vialidad por línea, máx. 50)</label>
+        <textarea id="lote" rows="3" placeholder="Opcional: una vialidad por línea"></textarea>
+        <div class="row">
+          <div><label for="seg">Segmentación</label>
+            <select id="seg"><option value="100">Cada 100 m</option><option value="500">Cada 500 m</option></select></div>
+          <div><label for="carril">Ancho de carril (m)</label>
+            <input id="carril" type="number" step="0.05" min="2" max="6" placeholder="Por defecto"></div>
+        </div>
+        <button id="go" class="primary" type="submit">Calcular superficie</button>
+      </form>
+      <div id="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" id="exportCard" hidden>
+      <h2>Exportar</h2>
+      <div class="btns">
+        <button data-fmt="xlsx">Excel</button><button data-fmt="csv">CSV</button>
+        <button data-fmt="geojson">GeoJSON</button><button data-fmt="kml">KML</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Proyecto</h2>
+      <div class="btns">
+        <button id="save">Guardar</button><button id="load">Cargar</button>
+        <button id="expJson">Exportar JSON</button><button id="impJson">Importar JSON</button>
+      </div>
+      <input id="file" type="file" accept="application/json,.json" hidden>
+      <details id="histBox" hidden><summary>Historial de correcciones</summary><ul id="hist"></ul></details>
+    </section>
+
+    <div id="results"></div>
+  </aside>
+  <div id="map" aria-label="Mapa"></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
