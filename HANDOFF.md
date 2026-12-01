@@ -21,7 +21,7 @@
 | Boulevard Jesús García Morales | 5,951 | 0 | 109,678 | 0 |
 | Agustín de Vildósola | 3,214 | 45,903 | 0 | 0 |
 | Boulevard Doctor Antonio Quiroga | 15,196 | 89,176 | 172,578 | 28,365 |
-| Bulevar Kino | — | — | — | — (descarga Overpass pendiente) |
+| Bulevard Eusebio Kino | 1,810 (solo un sentido en OSM: incompleto) | 0 | 0 | 22,442 |
 "No confirmado" = OSM sin `surface=asphalt`; requiere ortofoto o confirmación de la empresa.
 
 ## Cómo ejecutar
