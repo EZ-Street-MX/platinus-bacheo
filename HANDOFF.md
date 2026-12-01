@@ -1,49 +1,30 @@
 # HANDOFF — última sesión
 
-**Agente:** Claude Code · **Fecha:** 2026-12-01 · **Rama:** `claude/platinus-repo-optimization-j69fsp`
+**Agente:** Claude Code · **Fecha:** 2026-12-01 · **Rama:** `claude/platinus-repo-optimization-j69fsp` → `main`
 
 ## Qué se realizó
-- Etapa 1 (motor) y base de Etapa 2 (API + web) funcionando con datos reales de OSM.
-- Motor `platinus/`: identificación por nombre, sentidos, cruces inicio/fin, ancho por segmento (OSM `lanes` × carril NOM-004),
-  superficie sin doble conteo, materiales, exclusiones OSM, segmentación 100/500 m, export CSV/XLSX/GeoJSON, CLI.
-- API FastAPI `platinus/api.py` + web Leaflet `web/` (mapa, lote ≤50, edición de anchos, comparación, proyectos en navegador).
-- Enrutamiento de modelos (`.claude/agents/`), registro de consumo (`metrics/usage.csv`), CI (`.github/workflows/ci.yml`), Dockerfile.
-- Issues: #2, #3 (Codex), #4, #5 (ChatGPT; #5 integrado parcialmente en `config.py`).
+- Integrados PRs de Codex: #18 índice local (#7), #19 medición por ortofoto en API/mapa/Excel (#10), #17 presupuesto (#2), #16 KML (#3).
+- Etapa 3 completa en código: `indice.py` → `corridor.py` → `raster.py` → `segmentacion.py` (clásico 0.1) → `vectorizar.py` → `medicion.py` → API `/api/ortofotos`, `/api/medir` → capas por clase en web → hoja Excel "Medición IA".
+- 85 pruebas pasan (`pytest -q`), ruff limpio.
 
-## Resultados reales (OSM, 2026-12-01; anchos = supuesto NOM-004, sin validar)
-| Vialidad (nombre OSM) | Corredor m | Neta asfalto m² | No confirmado m² | Concreto m² |
-|---|---|---|---|---|
-| Boulevard Solidaridad | 20,053 | 501,112 | 16,209 | 0 |
-| Boulevard Luis Donaldo Colosio Murrieta | 9,802 | 13,666 | 10,045 | 154,132 |
-| Navarrete (+ Boulevard Juan Navarrete) | 5,915 | 0 | 73,334 | 0 |
-| Boulevard José María Morelos Norte | 5,415 | 59,742 | 75,222 | 0 |
-| Abelardo L Rodriguez (3 variantes) | 1,856 | 34,070 | 193 | 0 |
-| Boulevard Jesús García Morales | 5,951 | 0 | 109,678 | 0 |
-| Agustín de Vildósola | 3,214 | 45,903 | 0 | 0 |
-| Boulevard Doctor Antonio Quiroga | 15,196 | 89,176 | 172,578 | 28,365 |
-| Bulevard Eusebio Kino | 1,810 (solo un sentido en OSM: incompleto) | 0 | 0 | 22,442 |
-"No confirmado" = OSM sin `surface=asphalt`; requiere ortofoto o confirmación de la empresa.
+## Archivos clave
+`platinus/{indice,raster,segmentacion,vectorizar,medicion,budget,kml}.py`, `platinus/api.py`, `web/`, `scripts/build_index.py`,
+`docs/CONTRATOS_IA.md`, `docs/evidencias/medicion-ia.png` (ortofoto **sintética**).
 
 ## Cómo ejecutar
-`pip install -e ".[dev]"` · `python3 -m platinus "Bulevar Solidaridad"` · `uvicorn platinus.api:app` → http://localhost:8000
+`pip install -e ".[dev]"` · índice: `python -m scripts.build_index --pbf sonora-latest.osm.pbf` (osmium) ·
+`uvicorn platinus.api:app` → http://localhost:8000 · CLI: `python3 -m platinus "Bulevar Solidaridad"`.
 
 ## Qué falta
-- Validación con mediciones reales (docs/VALIDACION.md) — sin ella no hay precisión demostrada.
-- KML (#3), presupuesto (#2) → integrar PRs de Codex tras revisión.
-- Publicación (hosting), ortofotos + segmentación (Etapa 3), historial en servidor.
+- **Ortofoto real con licencia** (bloqueo principal, #4). Sin ella no hay medición real ni margen de error.
+- Validación (`docs/VALIDACION.md`, protocolo #12); modelo entrenado (E3-G, depende #11 + ortofoto).
+- UI del presupuesto (E4) y botón KML; publicación (Docker → hosting).
 
-## Errores / limitaciones conocidos
-- Ancho = supuesto (100 % confianza "baja" en Solidaridad: OSM sin `width`). Rango de sensibilidad ±~13 %.
-- Espejos Overpass lentos desde la nube; consultas con caché en `.cache/overpass/` y límites de tiempo.
-- `surface=paved`/ausente → "material no confirmado" (no se suma al neto).
-
-## Etapa 3 (visión computacional) — estado
-- Contratos: `docs/CONTRATOS_IA.md`. Hecho (Claude): `segmentacion.py` (clásico, sin pesos), `medicion.py`.
-- Asignado a Codex: #7 índice local, #8 raster, #9 vectorizar, #10 web/Excel IA (activables con `@codex` cuando exista su entorno).
-- ChatGPT: #4 fuentes/solicitud IMPLAN, #11 modelos con licencia, #12 revisión y protocolo de validación.
-- Sin ortofoto con licencia no hay medición real: solo pruebas sintéticas.
+## Errores / limitaciones
+- Segmentador clásico: confunde asfalto envejecido/concreto; no detecta banqueta/camellón sin vegetación; solo probado en sintético.
+- Índice local: `data/indice_hermosillo.sqlite` no versionado; construir en cada entorno (5.8 s con PBF local).
+- La mención `@codex` en GitHub no se activó; Codex se usó desde chatgpt.com/codex.
 
 ## Siguiente IA debe
-0. Si el usuario llenó `docs/VALIDACION.md`: calibrar ancho de carril y reportar error por punto.
-1. Revisar PRs de Codex (#2, #3) con el agente `revisor` e integrar.
-2. Diseñar protocolo de validación con mediciones de ortofoto (Etapa 3) y calibrar ancho por clase de vía.
+1. Con ortofoto: `POST /api/ortofotos` + `/api/medir` en Solidaridad; comparar con `docs/VALIDACION.md`.
+2. UI de presupuesto usando `platinus.budget` (asignar a Codex).

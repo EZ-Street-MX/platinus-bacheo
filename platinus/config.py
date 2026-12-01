@@ -6,6 +6,7 @@ CIUDAD = "Hermosillo"
 # bbox (sur, oeste, norte, este) de la mancha urbana: bbox Nominatim de la ciudad ampliado ~2 km.
 # Evita consultar el municipio completo (incluye Bahía de Kino) -> consultas mucho más ligeras.
 BBOX_CIUDAD = (28.915, -111.150, 29.275, -110.790)
+RUTA_INDICE = Path(__file__).resolve().parent.parent / "data" / "indice_hermosillo.sqlite"
 CRS_CALCULO = "EPSG:32612"  # UTM 12N
 CRS_GEO = "EPSG:4326"
 

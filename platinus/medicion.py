@@ -10,7 +10,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from shapely.geometry import box
 from shapely.ops import unary_union
 
 from . import area, config, corridor, geo
@@ -97,18 +96,26 @@ def medir(
     zona_px = int(en_zona.sum())
     con_datos_px = int((en_zona & datos).sum())
     cobertura = 100.0 * con_datos_px / zona_px if zona_px else 0.0
-    clases = np.where(datos, clases, DESCONOCIDO).astype(np.uint8)
-
+    # El fondo queda separado de los píxeles desconocidos que sí tienen imagen.
+    sin_imagen = 255
+    clases = np.where(en_zona & datos, clases, sin_imagen).astype(np.uint8)
     polis = vectorizar.a_poligonos(clases, transform, gsd_m=gsd)
+    por_clase = {
+        k: geo.solo_poligonos(g.intersection(zona))
+        for k, g in polis.items()
+        if k != sin_imagen
+    }
 
     def a(k: int) -> float:
-        g = polis.get(k)
-        return float(g.intersection(zona).area) if g is not None and not g.is_empty else 0.0
+        return float(por_clase[k].area) if k in por_clase else 0.0
 
     area_datos = con_datos_px * px_m2
     clasificada = {k: a(k) for k in (ASFALTO, CONCRETO, BANQUETA, CAMELLON, VEGETACION, OTRO)}
-    asfalto_geom = polis.get(ASFALTO)
-    asfalto_zona = asfalto_geom.intersection(zona) if asfalto_geom is not None else box(0, 0, 0, 0)
+    etiquetas = {
+        ASFALTO: "asfalto", CONCRETO: "concreto", BANQUETA: "banqueta", CAMELLON: "camellon",
+        VEGETACION: "vegetacion", DESCONOCIDO: "desconocido", OTRO: "otro",
+    }
+    geometrias = {etiqueta: geo.a_geojson(por_clase.get(k)) for k, etiqueta in etiquetas.items()}
     banderas = sorted({b for d in diagnosticos for b in d.get("banderas", [])})
     advertencias = list(corredor.advertencias)
     if cobertura < 100.0:
@@ -130,7 +137,8 @@ def medir(
             "otro": clasificada[OTRO],
         },
         "cobertura_imagen_pct": cobertura,
-        "geometria_asfalto": geo.a_geojson(asfalto_zona),
+        "geometria_asfalto": geometrias["asfalto"],
+        "geometrias_clases": geometrias,
         "fuente_imagen": orto.fuente,
         "licencia_imagen": orto.licencia,
         "fecha_imagen": orto.fecha,

@@ -59,3 +59,13 @@ ul{padding-left:18px;margin:6px 0}
   .handle{width:44px;height:5px;border-radius:3px;background:#b5bcc8;margin:6px auto 10px;display:block;cursor:pointer;padding:0}
   .handle{position:relative}
 }
+
+[hidden] { display: none !important; }
+#leyendaMedicion { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .65rem; }
+#leyendaMedicion label { display: flex; align-items: center; gap: .4rem; margin: 0; }
+#leyendaMedicion input { width: auto; margin: 0; flex: none; }
+.muestra-capa { width: .9rem; height: .9rem; flex: none; border: 1px solid var(--color-capa);
+  border-radius: .15rem; background: var(--color-capa); }
+.muestra-desconocido { background: repeating-linear-gradient(135deg, var(--color-capa) 0 2px, #fff 2px 4px); }
+.medicion-desconocido { fill: url(#rayado-desconocido); fill-opacity: 1; }
+#statusOrtofoto { margin-top: .5rem; }

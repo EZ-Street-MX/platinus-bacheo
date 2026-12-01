@@ -11,12 +11,18 @@
 - [x] API + interfaz web inicial
 - [ ] Validación con mediciones reales
 - [ ] Integración de módulos de Codex (#2, #3)
+- [ ] Revisión del índice cartográfico local (#7); pruebas de SQLite, PBF sintético e integración con el motor ejecutadas.
+- [ ] Revisión de API, mapa y Excel de medición por imagen (#10)
+- [ ] Presupuesto de bacheo (#2) implementado en `codex/budget`; pendiente de revisión.
 
 ## Pendiente (alto nivel)
 - Fase 1: búsqueda de vialidad por nombre (OSM/INEGI) y geometría del eje.
 - Fase 2: estimación de anchos/carriles y polígono de rodamiento; exclusiones.
 - Fase 3: imágenes aéreas + segmentación de superficie (asfalto vs concreto).
 - Fase 4: interfaz (mapa + tabla + exportación) y validación de campo.
+
+## Exportación KML (#3)
+- Módulo `platinus/kml.py` y dos pruebas aprobadas; pendiente de revisión e integración por Claude.
 
 ## Riesgos
 - Atributos OSM (`width`, `surface`, `lanes`) incompletos en Hermosillo → requieren validación.
