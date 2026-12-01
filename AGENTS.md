@@ -4,7 +4,7 @@
 **PLATINUS**: dado el nombre de una vialidad de Hermosillo, Sonora, calcular los m² de carpeta asfáltica
 (longitudes, anchos variables, carriles, curvas, intersecciones), excluyendo camellones, banquetas,
 áreas verdes y concreto hidráulico. **Nunca inventar mediciones ni porcentajes de precisión.**
-Estado: entorno configurado, aplicación **sin iniciar** (ver `PROJECT_STATUS.md`).
+Estado: aplicación funcional (modos automático, híbrido y estimado); ver `HANDOFF.md`.
 
 ## Protocolo de colaboración (obligatorio)
 1. **Al empezar**: leer `HANDOFF.md` → `PROJECT_STATUS.md` → `TASKS.md`. No re-analizar lo ya registrado.
@@ -57,3 +57,15 @@ de otro sin integrar, ramifica desde la rama del PR del que depende y dilo en el
 Uso **personal/interno, no comercial**: se permiten datasets y pesos con licencia no comercial (p. ej. CC BY-NC-SA: LoveDA,
 OpenEarthMap) con atribución. **No** se permite descarga automatizada de imágenes de servicios cuyos términos la prohíben
 (Google, Bing, Mapbox, Esri sin licencia), con independencia del uso. Imágenes: GeoTIFF aportado por el usuario o fuentes abiertas.
+
+## Rol investigador y arquitecto (regla permanente para todos los agentes)
+No solo programar: actuar como investigador, arquitecto de software e ingeniero geoespacial. Ante un bloqueo:
+1. Cuestionar si la metodología actual es la mejor; el objetivo (m² reales de carpeta asfáltica en Hermosillo) es fijo,
+   **la metodología es flexible** y puede cambiar por completo. No asumir que se necesitan ortofotos convencionales.
+2. Investigar **al menos cinco alternativas técnicamente distintas**, incluidas soluciones de otras industrias
+   (inventario vial, cartografía móvil, teledetección, catastro, conducción autónoma, agricultura de precisión).
+3. Descomponer el problema en componentes independientes (geometría del eje, ancho, material, exclusiones, validación).
+4. Comparar precisión, costo, velocidad, automatización y viabilidad legal en una matriz (`docs/research/`).
+5. Hacer **pruebas de concepto** con datos reales antes de descartar una alternativa; registrar resultados aunque sean negativos.
+6. Coordinar propuestas **independientes** de Claude, Codex y ChatGPT (issues separados) y luego compararlas con evidencia.
+7. Si una metodología se bloquea, avanzar en otra sin detener el proyecto. Proponer alternativas sin esperar a que el usuario lo haga.
