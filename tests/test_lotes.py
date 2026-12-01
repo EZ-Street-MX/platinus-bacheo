@@ -99,3 +99,12 @@ def test_dedupe_medicion_incluso_si_cambia_la_clase():
     assert res[0] == primero
     assert res[1]["concreto_m2"] == 50
     assert res[1]["compartida_m2"] == 50
+
+
+def test_medicion_rechaza_recorte_antes_de_asignar_memoria():
+    from types import SimpleNamespace
+
+    from platinus import medicion
+
+    with pytest.raises(ValueError, match="límite"):
+        medicion.medir("Bulevar Prueba", SimpleNamespace(gsd_m=.02), fetch=fetch_falso, max_pixeles=500)

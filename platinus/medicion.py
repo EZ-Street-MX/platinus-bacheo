@@ -175,7 +175,7 @@ def medir(
         "banderas": banderas,
         "advertencias": advertencias,
         "zona_m2": float(zona.area),
-        "metodo": "segmentación clásica por píxel; resultado no validado contra verdad de terreno",
+        "metodo": f"segmentación {segmentador.nombre} por píxel; sin validación de campo",
     }
 
 

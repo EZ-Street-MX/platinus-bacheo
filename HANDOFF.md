@@ -1,8 +1,9 @@
 # HANDOFF — última sesión
 
-**Agente:** Codex · **Fecha:** 2026-12-01 · **Rama:** `codex/proyectos`
+**Agente:** Codex · **Fecha:** 2026-12-01 · **Rama:** `codex/lotes-paralelos`
 
 ## Qué se realizó
+- #30 listo para revisión: lotes con progreso, cancelación y deduplicación final. Nueve vialidades: 4,03 s secuencial, 4,59 s en frío y 3,58–3,70 s con procesos ya iniciados.
 - #29 listo para revisión: el índice guarda 698 exclusiones OSM; reconstrucción Sonora 6,49 s, nueve vialidades en 4,04 s sin red. Ver el PR para áreas por vialidad.
 - #27 listo para revisión. Inferencia ONNX en CPU, entrenamiento y evaluación reproducibles; piloto Aachen con IoU vialidad 0. Ver docs/MODELO.md. 31 pruebas específicas.
 - #28 listo para revisión: anotación de ortofotos con teselas locales, CRUD y GeoJSON para validación y entrenamiento. Captura sintética en docs/evidencias/anotar.png.
@@ -29,6 +30,7 @@
 - Revisar e integrar #25; publicar en Hugging Face Spaces (requiere cuenta del usuario).
 
 ## Errores / limitaciones
+- Cola temporal en memoria por servidor. Despliegue con un proceso ASGI; el lote se pierde al reiniciar.
 - Segmentador clásico: confunde asfalto envejecido/concreto; no detecta banqueta/camellón sin vegetación; solo probado en sintético.
 - Índice local: `data/indice_hermosillo.sqlite` no versionado; construir en cada entorno (5.8 s con PBF local).
 - Los proyectos se guardan en `data/proyectos.sqlite` (12 MiB por versión). Todos los usuarios con acceso al servidor comparten esos proyectos; el directorio requiere un volumen persistente para conservarlos entre despliegues.
