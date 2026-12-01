@@ -9,6 +9,8 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 - [~] (chatgpt) E1-3 Anchos normativos con citas — #5
 - [ ] E1-4 Validación inicial Solidaridad: medición manual de secciones de referencia → `docs/VALIDACION.md`
 
+- [ ] E1-5 **Índice local de vialidades**: descarga única (semanal) de todas las vías con nombre de la mancha urbana → búsquedas instantáneas sin depender de Overpass en cada consulta (los espejos tardan 3–5 min/consulta desde la nube)
+
 ## Etapa 2 — Aplicación web
 - [x] E2-1 API FastAPI (`/api/search`, `/api/analyze`, `/api/export`)
 - [x] E2-2 Frontend Leaflet: buscador, lote ≤50, mapa satelital/cartográfico, polígono azul, inicio/fin, tabla de segmentos

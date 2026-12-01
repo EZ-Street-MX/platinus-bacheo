@@ -12,3 +12,4 @@
 | 8 | 2026-12-01 | Overpass con espejos (private.coffee, kumi, mail.ru, overpass-api.de) + caché en disco | overpass-api.de rechaza conexiones desde la nube | claude |
 | 9 | 2026-12-01 | Ancho v1 = width OSM ó lanes×ancho_carril (supuesto 3.25 m, rango 3.00–3.50) con confianza categórica | OSM Hermosillo tiene `lanes` pero no `width`; sin inventar precisión | claude |
 | 10 | 2026-12-01 | Enrutamiento de modelos: sesión principal Sonnet; subagentes explorador(Haiku)/desarrollador(Sonnet)/revisor(Sonnet)/arquitecto(Opus) | Política de costo del usuario | claude |
+| 11 | 2026-12-01 | Exclusiones OSM opcionales (por defecto apagadas); consulta acotada a bbox urbano; lote tolerante a fallos | Overpass lento/timeout; en Solidaridad las exclusiones OSM aportaron 81 m² (camellón ya excluido por geometría) | claude |
