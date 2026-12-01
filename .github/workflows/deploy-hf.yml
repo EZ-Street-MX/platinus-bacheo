@@ -1,0 +1,72 @@
+name: deploy-hf
+# Publica en Hugging Face Spaces (Docker, CPU Basic) tras CI verde en main. El token solo vive en secrets.HF_TOKEN.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy-hf
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  HF_SPACE: Gera05050303/platinus-bacheo
+  HF_URL: https://gera05050303-platinus-bacheo.hf.space
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Verificar que el Space sea privado
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          info=$(curl -fsS -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$HF_SPACE")
+          echo "$info" | jq '{id, private, sdk, hardware: .runtime.hardware}'
+          [ "$(echo "$info" | jq -r .private)" = "true" ] || { echo "::error::El Space no es privado; no se publica."; exit 1; }
+      - name: Preparar copia para el Space
+        run: |
+          mkdir -p /tmp/space
+          cp -r Dockerfile .dockerignore pyproject.toml platinus scripts web /tmp/space/
+          {
+            printf -- '---\ntitle: PLATINUS\nemoji: "🛣️"\ncolorFrom: blue\ncolorTo: gray\nsdk: docker\napp_port: 7860\npinned: false\n---\n\n'
+            cat README.md
+          } > /tmp/space/README.md
+          find /tmp/space -name '__pycache__' -prune -exec rm -rf {} +
+          du -sh /tmp/space
+      - name: Publicar en Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          cd /tmp/space
+          git init -q -b main
+          git config user.name "platinus-deploy"
+          git config user.email "deploy@users.noreply.github.com"
+          git add -A
+          git commit -qm "Deploy ${GITHUB_SHA::7}"
+          git push -q --force "https://hf:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" main
+      - name: Esperar construcción y verificar la app
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          estado() { curl -fsS -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$HF_SPACE/runtime" | jq -r .stage; }
+          for i in $(seq 1 12); do s=$(estado); echo "stage=$s"; [ "$s" != "RUNNING" ] && break; sleep 10; done
+          for i in $(seq 1 120); do
+            s=$(estado); echo "stage=$s"
+            case "$s" in RUNNING) break;; BUILD_ERROR|RUNTIME_ERROR|CONFIG_ERROR) echo "::error::Space en $s"; exit 1;; esac
+            sleep 15
+          done
+          [ "$s" = "RUNNING" ] || { echo "::error::tiempo agotado"; exit 1; }
+          H="Authorization: Bearer $HF_TOKEN"
+          for i in $(seq 1 20); do curl -fsS -H "$H" "$HF_URL/api/health" && break; sleep 10; done
+          echo
+          curl -fsS -H "$H" -o /dev/null -w "web %{http_code}\n" "$HF_URL/"
+          curl -fsS -H "$H" -H 'Content-Type: application/json' -X POST "$HF_URL/api/analyze" \
+            -d '{"nombres":["Bulevar Solidaridad","Bulevar Vildósola"],"seg_m":500}' \
+            | jq '[.vialidades[] | {nombre_osm, longitud_corredor_m, neta_asfalto_m2, segmentos: (.segmentos|length)}]'
