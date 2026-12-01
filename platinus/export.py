@@ -82,14 +82,33 @@ COLUMNAS_MEDICION = [
 ]  # fmt: skip
 
 
+COLUMNAS_CONTEXTO = [
+    ("asfalto_directo_m2", "Directo (m²)"), ("asfalto_inferido_m2", "Inferido (m²)"),
+    ("por_sombra", "Por sombra (m²)"), ("por_vehiculo", "Por vehículo (m²)"),
+    ("por_follaje", "Por follaje (m²)"), ("por_multitemporal", "Multitemporal (m²)"),
+    ("asfalto_total_m2", "Total contextual (m²)"), ("incierto_m2", "Incierto (m²)"),
+    ("excluido_m2", "Excluido (m²)"),
+]
+
+
+def desglose_contextual(v: dict) -> dict:
+    desglose = v.get("desglose_inferido_m2") or v.get("asfalto_inferido_desglose_m2") or v.get(
+        "desglose_inferido"
+    )
+    return (desglose if isinstance(desglose, dict) else {}) | v
+
+
 def _hoja_medicion(wb: Workbook, medicion: dict) -> None:
     ws = wb.create_sheet("Medición IA")
-    ws.append([titulo for _, titulo in COLUMNAS_MEDICION])
+    columnas = COLUMNAS_MEDICION
+    if any("asfalto_total_m2" in v or "asfalto_directo_m2" in v for v in medicion["vialidades"]):
+        columnas = COLUMNAS_MEDICION + COLUMNAS_CONTEXTO
+    ws.append([titulo for _, titulo in columnas])
     for celda in ws[1]:
         celda.font = Font(bold=True)
     for v in medicion["vialidades"]:
-        datos = v | v.get("excluidas_m2", {})
-        ws.append([datos.get(campo) for campo, _ in COLUMNAS_MEDICION])
+        datos = desglose_contextual(v) | v.get("excluidas_m2", {})
+        ws.append([datos.get(campo) for campo, _ in columnas])
         for celda in ws[ws.max_row]:
             if isinstance(celda.value, str):
                 celda.data_type = "s"

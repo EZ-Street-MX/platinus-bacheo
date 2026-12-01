@@ -58,3 +58,5 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 ## Mantenimiento
 - [ ] P-OPT RevisiÃ³n mensual de herramientas de optimizaciÃ³n (prÃ³xima: 2027-01)
 
+
+- [~] (codex, 2026-12-01; #68) Mapa y exportaciones de evidencia contextual listos para revisión.

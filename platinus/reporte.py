@@ -9,10 +9,13 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from .budget import ParametrosBacheo, calcular_programa
+from .export import COLUMNAS_CONTEXTO, desglose_contextual
 
 _BASES = {
     "estimacion": ("result", "neta_asfalto_m2", "Estimación cartográfica"),
     "medicion": ("medicion", "asfalto_m2", "Medición IA"),
+    "medicion_total": ("medicion", "asfalto_total_m2", "Medición IA · Total"),
+    "medicion_directa": ("medicion", "asfalto_directo_m2", "Medición IA · Solo directo"),
 }
 
 
@@ -99,10 +102,21 @@ def generar(proyecto: dict) -> bytes:
         tabla(["Vialidad", "Método", "Pavimento automático (m²)", "Pavimento corregido (m²)", "Δ %"],
               correcciones, [.25, .19, .22, .22, .12])
 
+    contexto = [(n, desglose_contextual(v)) for n, v in medicion.items() if "asfalto_total_m2" in v]
+    if contexto:
+        agregar("Medición contextual por vialidad", "Heading2")
+        for n, v in contexto:
+            agregar(n, "Heading3")
+            filas_contexto = [[t, _numero(v.get(k))] for k, t in COLUMNAS_CONTEXTO]
+            tabla(["Evidencia", "Superficie"], filas_contexto, [.6, .4])
+
     presupuesto = datos.get("presupuesto") or {}
     if base := _BASES.get(str(presupuesto.get("base"))):
-        _, campo, etiqueta = base
-        filas = medicion if campo == "asfalto_m2" else estimacion
+        modalidad, campo, etiqueta = base
+        filas = medicion if modalidad == "medicion" else estimacion
+        if campo == "asfalto_total_m2":
+            filas = {n: {"asfalto_total_m2": v.get("asfalto_total_m2", v.get("asfalto_m2"))}
+                    for n, v in filas.items()}
         areas = [(n, v[campo]) for n, v in filas.items() if type(v.get(campo)) in (int, float)]
         parametros = presupuesto.get("parametros") or {}
         if areas and parametros:

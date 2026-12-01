@@ -376,3 +376,33 @@ def test_ui_carga_multiple_apunta_al_endpoint_de_mosaico():
     html, js = (web / "index.html").read_text(encoding="utf-8"), (web / "app.js").read_text(encoding="utf-8")
     assert 'id="archivoOrtofoto"' in html and "multiple" in html and ".zip" in html
     assert "/api/ortofotos/mosaico" in js and "'archivos'" in js
+
+
+def test_exportar_contextual_y_presupuesto_directo(client):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    resultado = {"tipo": "medicion_imagen", "vialidades": [{
+        "nombre_consultado": "Bulevar Prueba", "asfalto_m2": 70, "asfalto_directo_m2": 50,
+        "asfalto_inferido_m2": 20, "asfalto_total_m2": 70, "desglose_inferido_m2": {"por_sombra": 12},
+        "incierto_m2": 8, "excluido_m2": 11,
+    }]}
+    presupuesto = {
+        "vialidades": [{"nombre": "Bulevar Prueba", "neta_asfalto_m2": 50}],
+        "base": "Medición IA · Solo directo",
+        "parametros": {"porcentaje_danado": 20, "espesor_cm": 5, "densidad_t_m3": 2.3},
+    }
+    resp = client.post("/api/export/xlsx", json={"resultado": resultado, "presupuesto": presupuesto})
+    assert resp.status_code == 200, resp.text
+    with BytesIO(resp.content) as f:
+        wb = load_workbook(f, read_only=True)
+        try:
+            columnas, fila = list(wb["Medición IA"].values)
+            campos = dict(zip(columnas, fila, strict=True))
+            assert campos["Directo (m²)"] == 50
+            assert campos["Por sombra (m²)"] == 12
+            assert campos["Total contextual (m²)"] == 70
+            assert wb["Programa de bacheo"]["B1"].value == presupuesto["base"]
+        finally:
+            wb.close()
