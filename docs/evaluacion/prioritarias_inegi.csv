@@ -1,0 +1,4 @@
+vialidad,longitud_m,medido_m2,inferido_m2,incierto_m2,estimado_m2,cobertura_pct,hojas,m2_por_m,anomalias,errores
+Boulevard Quiroga,15195.7,480203.47,8049.31,73192.74,0.0,100.0,H12C49c4|H12C49f2|H12C49f4,32.13,,
+Calle Navarrete,5346.1,151827.15,2017.57,13726.4,0.0,100.0,H12C49f2|H12D41d1,28.78,,
+Boulevard Colosio,9801.7,339175.94,1971.04,18685.27,0.0,100.0,H12C49f2|H12D41d1,34.8,,
