@@ -77,3 +77,16 @@ def test_evaluar_acepta_degradacion(tmp_path, monkeypatch):
     ev.evaluar(Falso(), man, degradar=lambda a: np.zeros_like(a))
     assert vistos[-1] == 0 and vistos[0] > 0
     assert set(ev.robustez(Falso(), man)) == set(ev.DEGRADACIONES)
+
+
+def test_dml_device_fijable(monkeypatch):
+    disp = ["DmlExecutionProvider", "CPUExecutionProvider"]
+    monkeypatch.setenv("PLATINUS_ONNX_PROVIDERS", "dml")
+    assert segmentador_onnx.proveedores_ort(disp) == ["DmlExecutionProvider", "CPUExecutionProvider"]
+    monkeypatch.setenv("PLATINUS_DML_DEVICE", "1")
+    assert segmentador_onnx.proveedores_ort(disp) == [("DmlExecutionProvider", {"device_id": 1}), "CPUExecutionProvider"]
+    monkeypatch.setenv("PLATINUS_DML_DEVICE", "x")
+    with pytest.raises(ValueError):
+        segmentador_onnx.proveedores_ort(disp)
+    monkeypatch.setenv("PLATINUS_DML_DEVICE", "1")
+    assert segmentador_onnx.proveedores_ort(["CPUExecutionProvider"]) == ["CPUExecutionProvider"]  # sin DML: se ignora

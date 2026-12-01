@@ -43,6 +43,7 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 - Mediana previa 5×5 (`SEG_MEDIANA_PX`) solo en saturación y confirmación de vegetación: σ=12 → −1 %, σ=20 → −5 % (antes −54 %/−98 %). Elementos <~3 px pueden perderse; con GSD ≥1 m bajar a 3 o 1.
 - Todo sintético; falta validar con JPEG/ortofoto real.
 
+<<<<<<< HEAD
 ## Verificación de entorno (2026-12-01, claude, Windows)
 - Hooks OK: `usage_log.py` y `rtk-rewrite.sh` corren sin error con Python 3.12; `rtk` no instalado (falta cargo) → hook inerte.
 - `ruff` limpio (se excluyó `.claude/skills` de terceros; 3 líneas largas y 1 variable sin uso corregidas). 140 pruebas pasan.
@@ -53,3 +54,10 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 - Pendiente: UI de carga m�ltiple en `web/`; sin prueba con mosaicos grandes reales.
 =======
 >>>>>>> origin/claude/docker-instalacion
+=======
+## Integración multiagente (2026-12-01, claude) — rama `claude/integracion-fase2` (159 pruebas OK en Docker)
+- Une: precisión de zona (`asfalto_toca_borde_zona`, ampliación local), ONNX (`PLATINUS_ONNX_PROVIDERS`, aumentos, `--robustez`), seguridad (auth/overpass), UI (etiquetas estimado vs medido), investigación (`docs/research/ortofotos_hermosillo.md`, `docs/GPU.md`).
+- Sin medir en ONNX real (no hay pesos ni imágenes). GPU: AMD sin CUDA; recomendado CPU primero, DirectML opcional (requiere Python en host).
+- Pendiente seguridad: límite de píxeles GeoTIFF (raster.py), tope respuesta Overpass, CSP, registro .json corrupto da 500.
+- Docker/instalación va aparte: `claude/docker-instalacion`.
+>>>>>>> origin/claude/integracion-fase2

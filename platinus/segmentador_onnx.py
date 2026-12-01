@@ -42,6 +42,21 @@ def proveedores(disponibles: list[str] | None = None) -> list[str]:
     return [*elegidos, "CPUExecutionProvider"]
 
 
+def proveedores_ort(disponibles: list[str] | None = None) -> list:
+    """Como `proveedores`, pero con opciones: PLATINUS_DML_DEVICE=<n> fija el adaptador de DirectML
+    (0 suele ser la gráfica integrada; ver docs/GPU.md)."""
+    dispositivo = os.getenv("PLATINUS_DML_DEVICE", "").strip()
+    salida: list = []
+    for p in proveedores(disponibles):
+        if p == "DmlExecutionProvider" and dispositivo:
+            if not dispositivo.isdigit():
+                raise ValueError("PLATINUS_DML_DEVICE debe ser un entero >= 0")
+            salida.append((p, {"device_id": int(dispositivo)}))
+        else:
+            salida.append(p)
+    return salida
+
+
 def entrada_rgb(rgb: np.ndarray) -> np.ndarray:
     if rgb.ndim != 3 or rgb.shape[2] < 3 or not all(rgb.shape[:2]):
         raise ValueError("rgb debe ser (H,W,C>=3), con ancho y alto positivos")
@@ -58,7 +73,7 @@ class SegmentadorONNX:
         opciones = ort.SessionOptions()
         opciones.intra_op_num_threads = 1
         opciones.inter_op_num_threads = 1
-        self.sesion = ort.InferenceSession(str(ruta_modelo), opciones, providers=proveedores())
+        self.sesion = ort.InferenceSession(str(ruta_modelo), opciones, providers=proveedores_ort())
         entradas, salidas = self.sesion.get_inputs(), self.sesion.get_outputs()
         if len(entradas) != 1 or len(salidas) != 1:
             raise ValueError("El modelo ONNX debe tener una entrada RGB y una salida de logits")
