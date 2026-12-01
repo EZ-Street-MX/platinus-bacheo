@@ -36,3 +36,7 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 - Hooks OK: `usage_log.py` y `rtk-rewrite.sh` corren sin error con Python 3.12; `rtk` no instalado (falta cargo) → hook inerte.
 - `ruff` limpio (se excluyó `.claude/skills` de terceros; 3 líneas largas y 1 variable sin uso corregidas). 140 pruebas pasan.
 - **Faltan en este equipo: `gh` y `codex`** → no se pueden abrir PRs/issues ni lanzar la cola Codex desde aquí.
+
+## #43 multi-tesela (claude, 2026-12-01)
+- `raster.abrir_conjunto` (VRT sin copiar), `POST /api/ortofotos/mosaico` (.tif o ZIP), GSD �5 %, reproyecci�n a 32612, cobertura y fechas min/max. 147 pruebas.
+- Pendiente: UI de carga m�ltiple en `web/`; sin prueba con mosaicos grandes reales.
