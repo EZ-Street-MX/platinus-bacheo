@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from . import anotaciones, proyectos
+from . import anotaciones, config, lotes, proyectos
 from .budget import ParametrosBacheo, calcular_programa
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -509,6 +509,51 @@ def api_eliminar_anotacion(identificador: UUID) -> Response:
         anotaciones.Almacen(ANOTACIONES_DB).eliminar(str(identificador))
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
+    return Response(status_code=204)
+
+
+COLA_LOTES = lotes.Cola()
+
+
+class LoteRequest(AnalyzeRequest):
+    tipo: Literal["estimacion", "medicion"] = "estimacion"
+    ortofoto_id: UUID | None = None
+
+
+@app.post("/api/lotes", status_code=202)
+def api_crear_lote(req: LoteRequest) -> dict:
+    ortofoto = None
+    if req.tipo == "medicion":
+        if req.ortofoto_id is None:
+            raise HTTPException(422, "Selecciona una ortofoto para medir")
+        ruta = _ruta_ortofoto(req.ortofoto_id)
+        registro = ruta.with_suffix(".json")
+        ortofoto = str(ruta), json.loads(registro.read_text(encoding="utf-8"))
+    opciones = {
+        "seg_m": req.seg_m,
+        "ancho_carril_m": config.ANCHO_CARRIL_M if req.ancho_carril_m is None else req.ancho_carril_m,
+        "overrides": req.overrides,
+    }
+    try:
+        return {"id": COLA_LOTES.crear(req.tipo, req.nombres, opciones, ortofoto)}
+    except lotes.ColaLlena as exc:
+        raise HTTPException(429, str(exc)) from exc
+
+
+@app.get("/api/lotes/{identificador}")
+def api_lote(identificador: UUID) -> dict:
+    try:
+        return COLA_LOTES.obtener(str(identificador))
+    except KeyError as exc:
+        raise HTTPException(404, "Lote no encontrado o caducado") from exc
+
+
+@app.post("/api/lotes/{identificador}/cancelar", status_code=204)
+def api_cancelar_lote(identificador: UUID) -> Response:
+    try:
+        COLA_LOTES.cancelar(str(identificador))
+    except KeyError as exc:
+        raise HTTPException(404, "Lote no encontrado o caducado") from exc
     return Response(status_code=204)
 
 

@@ -37,3 +37,8 @@ con la clase del contrato; Leaflet.draw (MIT) permite editar los polígonos.
 ## Exclusiones OSM locales (#29)
 El constructor guarda polígonos UTM como WKB y usa un R-tree para filtrar por extensión. Los índices previos
 siguen resolviendo nombres y se reconstruyen para activar exclusiones en modo local.
+
+## Lotes en proceso (#30)
+
+La preparación por vialidad corre en procesos. La asignación de áreas se finaliza en orden de entrada.
+Los trabajos son temporales y la cancelación descarta las tareas pendientes y los resultados tardíos.

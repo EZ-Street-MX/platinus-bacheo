@@ -176,7 +176,59 @@ async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
   return r;
 }
 
+let loteActivo = null;
+
+async function ejecutarLote(tipo, body) {
+  $('progresoLote').hidden = false;
+  $('barraLote').max = body.nombres.length;
+  $('barraLote').value = 0;
+  $('textoLote').textContent = `0 de ${body.nombres.length} vialidades`;
+  $('parcialesLote').replaceChildren();
+  $('cancelarLote').disabled = true;
+  let anteriores = -1;
+  try {
+    const {id} = await (await api('/api/lotes', {tipo, ...body})).json();
+    loteActivo = id;
+    $('cancelarLote').disabled = false;
+    for (;;) {
+      const lote = await (await api(`/api/lotes/${id}`)).json();
+      if (lote.estado === 'cancelado') return null;
+      if (lote.estado === 'error') throw new Error(lote.error);
+      if (lote.estado === 'completo') return lote.resultado;
+      if (anteriores !== lote.completadas) {
+        anteriores = lote.completadas;
+        $('barraLote').value = anteriores;
+        $('textoLote').textContent = `${anteriores} de ${lote.total} vialidades · resultados provisionales`;
+        const parciales = lote.parciales.filter(Boolean);
+        $('parcialesLote').replaceChildren(...parciales.map((v) => {
+          const li = document.createElement('li');
+          const area = tipo === 'medicion' ? v.asfalto_m2 : v.neta_asfalto_m2;
+          li.textContent = `${v.nombre_consultado} · ${v.error || (Number.isFinite(area) ? fmt(area) + ' m²' : 'Sin resultado')}`;
+          return li;
+        }));
+        if (parciales.length) {
+          if (tipo === 'medicion') drawMedicion({vialidades: parciales});
+          else draw({vialidades: parciales});
+        }
+      }
+      await new Promise((resolver) => setTimeout(resolver, 350));
+    }
+  } finally {
+    loteActivo = null;
+    $('progresoLote').hidden = true;
+    $('parcialesLote').replaceChildren();
+  }
+}
+
+$('cancelarLote').onclick = async () => {
+  if (!loteActivo) return;
+  $('cancelarLote').disabled = true;
+  try { await api(`/api/lotes/${loteActivo}/cancelar`, {}); }
+  catch (err) { $('cancelarLote').disabled = false; setStatus(err.message, 'err'); }
+};
+
 async function run(withOverrides) {
+  if ($('go').disabled) return;
   const nombres = names();
   if (!nombres.length) { setStatus('Escriba al menos una vialidad.', 'err'); return; }
   if (nombres.length > 50) { setStatus('El lote admite máximo 50 vialidades.', 'err'); return; }
@@ -189,7 +241,13 @@ async function run(withOverrides) {
   $('modo').disabled = true;
   setStatus(withOverrides ? 'Recalculando con anchos corregidos…' : 'Consultando OpenStreetMap y calculando… puede tardar unos segundos.', 'load');
   try {
-    const res = await (await api('/api/analyze', body)).json();
+    const res = nombres.length > 1
+      ? await ejecutarLote('estimacion', body)
+      : await (await api('/api/analyze', body)).json();
+    if (!res) {
+      if (state.result) render(); else clearEstimacion();
+      return setStatus('Lote cancelado.');
+    }
     if (!withOverrides) { state.auto = res; state.overrides = {}; }
     else if (!state.auto) state.auto = null;
     state.params = params; state.result = res;
@@ -306,6 +364,7 @@ $('subirOrtofoto').addEventListener('submit', async (e) => {
 });
 
 async function medir() {
+  if ($('go').disabled) return;
   const nombres = names();
   const ortofoto_id = $('ortofoto').value;
   if (!nombres.length || nombres.length > 50) return setStatus('Escriba entre 1 y 50 vialidades.', 'err');
@@ -314,7 +373,15 @@ async function medir() {
   $('modo').disabled = true;
   setStatus('Midiendo la superficie en la ortofoto…', 'load');
   try {
-    state.medicion = await (await api('/api/medir', {nombres, ortofoto_id})).json();
+    const body = {nombres, ortofoto_id};
+    const resultado = nombres.length > 1
+      ? await ejecutarLote('medicion', body)
+      : await (await api('/api/medir', body)).json();
+    if (!resultado) {
+      if (state.medicion) renderMedicion(); else drawMedicion({vialidades: []});
+      return setStatus('Lote cancelado.');
+    }
+    state.medicion = resultado;
     actualizarBasesPrograma();
     renderMedicion();
     const correctas = state.medicion.vialidades.filter((v) => !v.error).length;

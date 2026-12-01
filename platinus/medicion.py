@@ -5,6 +5,7 @@ Etiqueta `tipo: "medicion_imagen"`: distinta de la estimación cartográfica (ca
 
 from __future__ import annotations
 
+import math
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -70,6 +71,8 @@ def medir(
     segmentador: Segmentador | None = None,
     *,
     fetch: Callable[[str], dict] | None = None,
+    max_pixeles: int | None = None,
+    incluir_utm: bool = False,
 ) -> dict:
     if segmentador is None:
         segmentador = crear_segmentador()
@@ -78,6 +81,16 @@ def medir(
 
     corredor = corridor.identificar(nombre, fetch=fetch) if fetch else corridor.identificar(nombre)
     zona, prior_geom = zona_y_calzadas(corredor)
+    if max_pixeles is not None:
+        xmin, ymin, xmax, ymax = zona.bounds
+        gsd = orto.gsd_m
+        if not math.isfinite(gsd) or gsd <= 0:
+            raise ValueError("GSD de ortofoto inválido")
+        pixeles = (math.ceil(xmax / gsd) - math.floor(xmin / gsd)) * (
+            math.ceil(ymax / gsd) - math.floor(ymin / gsd)
+        )
+        if pixeles > max_pixeles:
+            raise ValueError(f"El recorte supera el límite de {max_pixeles:,} píxeles por vialidad")
 
     with tempfile.TemporaryDirectory(prefix="platinus_") as tmp:
         tmp = Path(tmp)
@@ -136,6 +149,7 @@ def medir(
     if "concreto_no_separable" in banderas:
         advertencias.append("concreto no separable de asfalto en algunas teselas: concreto_m2 puede ser 0")
     return {
+        **({"_poligonos_utm": por_clase} if incluir_utm else {}),
         "tipo": "medicion_imagen",
         "nombre_osm": corredor.nombre_osm,
         "asfalto_m2": clasificada[ASFALTO],

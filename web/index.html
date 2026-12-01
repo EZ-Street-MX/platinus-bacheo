@@ -39,6 +39,12 @@
         </div>
         <button id="go" class="primary" type="submit">Calcular superficie</button>
       </form>
+      <div id="progresoLote" hidden>
+        <label for="barraLote" id="textoLote">Progreso del lote</label>
+        <progress id="barraLote" value="0" max="1"></progress>
+        <button id="cancelarLote" type="button">Cancelar lote</button>
+        <ul id="parcialesLote" class="small"></ul>
+      </div>
       <div id="status" role="status" aria-live="polite"></div>
     </section>
 

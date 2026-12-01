@@ -86,3 +86,7 @@ ul{padding-left:18px;margin:6px 0}
 #comparacionProyecto { overflow-wrap: anywhere; }
 .proyecto-archivos { margin-top: 12px; }
 .proyecto-enlace { align-self: center; padding: 8px; color: var(--blue); }
+
+#progresoLote { margin: 10px 0; }
+#barraLote { width: 100%; accent-color: var(--blue); }
+#parcialesLote { max-height: 130px; overflow: auto; padding-left: 20px; }
