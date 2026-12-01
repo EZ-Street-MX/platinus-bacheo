@@ -7,6 +7,7 @@
 - [x] Herramientas: RTK (OSS), Context7 (CLI+caché), skills de Superpowers y Anthropic seleccionadas.
 
 ## En curso
+- [ ] Revisar lotes en paralelo, progreso y deduplicación (#30).
 - [ ] Revisar exclusiones locales del índice OSM (#29).
 - [ ] Revisar integración ONNX (#27); el piloto Aachen queda para reproducibilidad.
 - [ ] Revisar herramienta de anotación de referencia (#28).

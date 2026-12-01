@@ -99,13 +99,35 @@ def _analizar_vialidad(
     ocupado: dict[str, BaseGeometry],
     fetch: Callable[[str], dict],
 ) -> dict:
+    preparada = preparar_vialidad(corr, seg_m, ancho_carril_m, overrides, consultar_exclusiones, fetch)
+    return finalizar_vialidad(preparada, ocupado)
+
+
+def preparar_vialidad(
+    corr, seg_m, ancho_carril_m, overrides, consultar_exclusiones=None, fetch=overpass.fetch,
+):
     segmentos = area.construir_segmentos(corr, seg_m, ancho_carril_m, overrides)
     bufs = {v: area.buffers(segmentos, v) for v in area.VARIANTES}
     bruto_nom = unary_union(bufs["nom"])
     avisos = list(corr.advertencias) + [AVISO_MODELADO]
     por_tipo = _exclusiones(bruto_nom, consultar_exclusiones, fetch, avisos)
     excl = unary_union(list(por_tipo.values())) if por_tipo else None
-    sup = {v: area.calcular_superficie(segmentos, bufs[v], excl, ocupado[v]) for v in area.VARIANTES}
+    return corr, ancho_carril_m, segmentos, bufs, avisos, por_tipo, excl
+
+
+def superficies_vialidad(preparada, ocupado, previas=None):
+    _, _, segmentos, bufs, _, _, excl = preparada
+    return {
+        v: previas[v] if previas is not None and not previas[v].bruto.intersects(ocupado[v])
+        else area.calcular_superficie(segmentos, bufs[v], excl, ocupado[v])
+        for v in area.VARIANTES
+    }
+
+
+def finalizar_vialidad(preparada, ocupado, previas=None) -> dict:
+    corr, ancho_carril_m, segmentos, bufs, avisos_base, por_tipo, _ = preparada
+    avisos = list(avisos_base)
+    sup = superficies_vialidad(preparada, ocupado, previas)
     nom = sup["nom"]
     excl_nom = nom.excluida.area
     avisos += _avisos_superficie(nom, excl_nom, nom.restante.area)
