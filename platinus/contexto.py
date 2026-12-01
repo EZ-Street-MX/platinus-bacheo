@@ -20,7 +20,9 @@ from .segmentacion import DESCONOCIDO, OTRO, textura_local
 
 
 # ------------------------------------------------------------------ detector de sombra (raster)
-def detectar_sombra(rgb: np.ndarray, clases: np.ndarray, asfalto: np.ndarray) -> np.ndarray:
+def detectar_sombra(
+    rgb: np.ndarray, clases: np.ndarray, asfalto: np.ndarray, gsd: float | None = None
+) -> np.ndarray:
     """Máscara de sombra: rgb (3,H,W) en 0-1, clases (H,W), asfalto (H,W) bool = asfalto soleado (referencia).
 
     Luminancia relativa baja respecto del asfalto vecino + cromaticidad conservada + textura compatible.
@@ -37,7 +39,7 @@ def detectar_sombra(rgb: np.ndarray, clases: np.ndarray, asfalto: np.ndarray) ->
     dist_c = np.abs(norm - ref_c[:, None, None]).max(0)
     # En luminancias muy bajas la cromaticidad es ruido: se acepta.
     croma_ok = (dist_c < config.SOMBRA_CROMA_TOL) | (lum < 0.08)
-    textura = textura_local(lum.astype(np.float32), config.SEG_VENTANA_TEXTURA_PX)
+    textura = textura_local(lum.astype(np.float32), config.px_gsd(config.SEG_VENTANA_TEXTURA_PX, gsd, 3))
     return (
         np.isin(clases, (DESCONOCIDO, OTRO))
         & (lum < config.SOMBRA_REL_MAX * ref_lum)
@@ -60,7 +62,7 @@ def _estaciones(linea, paso: float):
     return pos, t, np.column_stack([-t[:, 1], t[:, 0]]), paso_real
 
 
-def _borde_lado(w_vis, termina, paso: float, bloquea=None):
+def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = None):
     """Borde robusto por lado: (w_uso, estado, con_borde).
 
     w_uso = mediana móvil (VENTANA_ANCHO_M) de los anchos medidos, SIN recortar al ancho local: salta
@@ -76,7 +78,7 @@ def _borde_lado(w_vis, termina, paso: float, bloquea=None):
     )
     con_borde = np.isfinite(robusto)
     w_uso = np.where(con_borde, robusto, 0.0)
-    fiable = con_borde & (np.abs(w_vis - w_uso) <= config.TOLERANCIA_ANCHO_M) & termina
+    fiable = con_borde & (np.abs(w_vis - w_uso) <= config.m_gsd(config.TOLERANCIA_ANCHO_M, gsd)) & termina
     estado = np.where(fiable, 0, 1).astype(np.int8)
     bloq = bloquea(w_uso) if bloquea is not None else np.zeros(len(w_vis), bool)
     n, i = len(w_vis), 0
@@ -96,7 +98,7 @@ def _borde_lado(w_vis, termina, paso: float, bloquea=None):
     return w_uso, estado, con_borde
 
 
-def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio):
+def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float | None = None):
     """Estaciones + anchos visibles + terminadores de una vía."""
     paso = config.PASO_TRANSECTO_M
     pos, t, nor, paso_real = _estaciones(linea, paso)
@@ -108,8 +110,8 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio):
         cortes = shapely.intersection(shapely.linestrings(np.stack([pos, fin], axis=1)), asfalto_local)
         for i in range(n):
             tr = calzada._tramos_radiales(cortes[i], pos[i, 0], pos[i, 1])
-            w_vis[k, i] = min(calzada._longitud_contigua(tr, config.HUECO_MAX_M), cota)
-        sonda = pos + signo * nor * (w_vis[k] + config.SONDA_BORDE_M)[:, None]
+            w_vis[k, i] = min(calzada._longitud_contigua(tr, config.m_gsd(config.HUECO_MAX_M, gsd)), cota)
+        sonda = pos + signo * nor * (w_vis[k] + config.m_gsd(config.SONDA_BORDE_M, gsd))[:, None]
         ok = ~shapely.contains_xy(oscuro, sonda[:, 0], sonda[:, 1])
         if dominio is not None:
             ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
@@ -118,7 +120,7 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio):
 
 
 def _extender_cota(
-    linea, cota, asfalto, oscuro, dominio, envolvente, pos, nor, w_vis, termina, sat, topologia
+    linea, cota, asfalto, oscuro, dominio, envolvente, pos, nor, w_vis, termina, sat, topologia, gsd=None
 ):
     """Cota adaptativa: en lados saturados (`sat`, se actualiza in situ) retraza hasta CTX_COTA_MAX_M.
 
@@ -141,9 +143,9 @@ def _extender_cota(
         cortes = shapely.intersection(shapely.linestrings(np.stack([pos[idx], fin], axis=1)), local)
         for m, i in enumerate(idx):
             tr = calzada._tramos_radiales(cortes[m], pos[i, 0], pos[i, 1])
-            nuevo[k, i] = min(calzada._longitud_contigua(tr, config.HUECO_MAX_M), ext)
+            nuevo[k, i] = min(calzada._longitud_contigua(tr, config.m_gsd(config.HUECO_MAX_M, gsd)), ext)
         w = nuevo[k, idx]
-        sonda = pos[idx] + signo * nor[idx] * (w + config.SONDA_BORDE_M)[:, None]
+        sonda = pos[idx] + signo * nor[idx] * (w + config.m_gsd(config.SONDA_BORDE_M, gsd))[:, None]
         ok = ~shapely.contains_xy(oscuro, sonda[:, 0], sonda[:, 1])
         if dominio is not None:
             ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
@@ -162,7 +164,8 @@ def _extender_cota(
         nuevo[k, idx] = np.where(ok, w, 0.0)
     # techo: p90 de anchos fiables vecinos (estaciones no saturadas con terminador) + tolerancia
     ref = np.concatenate([w_vis[k][~sat[k] & termina[k] & (w_vis[k] > 0)] for k in (0, 1)])
-    techo = float(np.percentile(ref, 90)) + config.TOLERANCIA_ANCHO_M if ref.size else np.inf
+    tol = config.m_gsd(config.TOLERANCIA_ANCHO_M, gsd)
+    techo = float(np.percentile(ref, 90)) + tol if ref.size else np.inf
     sat0 = [x.copy() for x in sat]
     for k in (0, 1):
         ok = (nuevo[k] > 0) & (nuevo[k] <= max(techo, cota))
@@ -278,14 +281,15 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         local = asfalto.intersection(linea.buffer(cota + 1.0))
         if local.is_empty:
             continue
-        pos, t, nor, paso_real, w_vis, termina = _modelo_via(linea, cota, local, oscuro, dominio_ev)
+        pos, t, nor, paso_real, w_vis, termina = _modelo_via(linea, cota, local, oscuro, dominio_ev, gsd)
         # en un cruce la calle transversal continúa más allá de la cota: no es saturación
         lejos = np.ones(len(pos), bool)
         for pt in topologia or ():
             lejos &= np.hypot(pos[:, 0] - pt.x, pos[:, 1] - pt.y) > cota
         sat = []
         for k, sg in enumerate((1.0, -1.0)):
-            px, py = (pos + sg * nor * (cota + config.SONDA_BORDE_M)).T
+            sonda_m = config.m_gsd(config.SONDA_BORDE_M, gsd)
+            px, py = (pos + sg * nor * (cota + sonda_m)).T
             sat.append(
                 lejos
                 & (w_vis[k] >= cota - 0.1)
@@ -293,14 +297,15 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
                 & ~shapely.contains_xy(envolvente, px, py)  # otra calzada objetivo ya cubre ese asfalto
             )
         _extender_cota(
-            linea, cota, asfalto, oscuro, dominio_ev, envolvente, pos, nor, w_vis, termina, sat, topologia
+            linea, cota, asfalto, oscuro, dominio_ev, envolvente, pos, nor, w_vis, termina, sat,
+            topologia, gsd,
         )
         uso, estado, valido = {}, {}, {}
         for k in (0, 1):
             bloquea = _bloqueo_estaciones(
                 linea, pos, paso_real, topologia, nopav, (1.0, -1.0)[k], nor
             )
-            uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea)
+            uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea, gsd)
         hp = paso_real / 2
         tiras_via = []
         for i in range(len(pos)):
@@ -362,7 +367,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     dominio = ev.get("dominio")
     if dominio is not None:
         cand = cand.intersection(dominio)
-    cand = _poligonos(cand.buffer(-0.15).buffer(0.15))
+    cand = _poligonos(cand.buffer(-config.m_gsd(0.15, gsd, 0.5)).buffer(config.m_gsd(0.15, gsd, 0.5)))
     incierto = [saturado] if not saturado.is_empty else []
     # Corte de interpolación: incierto, salvo que una exclusión visible lo explique.
     for p in _partes(_poligonos(cand.intersection(inc))):

@@ -128,7 +128,7 @@ SONDA_BORDE_M = 0.5  # distancia tras el fin del asfalto donde se comprueba que 
 SOMBRA_REL_MAX = 0.75  # luminancia / luminancia de asfalto soleado bajo la cual hay sombra
 SOMBRA_CROMA_TOL = 0.07  # distancia máx. de cromaticidad (rgb normalizado) al asfalto de referencia
 SOMBRA_TEXTURA_MAX = 0.06  # desv. estándar local de luminancia máx. de sombra (el follaje es más rugoso)
-SOMBRA_MIN_PX = 20  # píxeles mínimos de un parche de sombra
+SOMBRA_MIN_PX = 20  # píxeles mínimos de un parche de sombra (a GSD_REF_M; a otro GSD se escala por área)
 VEH_LARGO_M = (2.5, 14.0)  # largo del rectángulo mínimo de un vehículo
 VEH_ANCHO_M = (1.2, 3.6)  # ancho del rectángulo mínimo de un vehículo
 VEH_ANGULO_MAX_GRADOS = 25.0  # desviación máx. respecto del eje
@@ -192,3 +192,28 @@ EST_SESGO_SEMILLA_PCT = -49.6
 EST_FACTOR_SUPERIOR = 1.0 / (1.0 - 0.496)
 EST_MIN_TRAMOS = 3  # por debajo de este nº de tramos medidos se mantiene EST_FACTOR_SUPERIOR como mínimo
 RUTA_CALIBRACION_ESTIMADO = DATA_DIR / "calibracion_estimado.json"
+
+
+# Escalado por GSD (#25 punto 3): los parámetros en px están calibrados a GSD_REF_M (6.5 cm); a otro GSD se
+# conserva su tamaño en metros. Los de metros tienen piso por GSD. GSD None = valores de referencia.
+GSD_REF_M = 0.065
+
+
+def px_gsd(px_ref: int, gsd: float | None, minimo: int = 1) -> int:
+    """Ventana impar en px con el mismo tamaño en metros que px_ref a GSD_REF_M."""
+    if not gsd or px_ref <= 1:
+        return int(px_ref)
+    n = int(round(px_ref * GSD_REF_M / gsd))
+    return max(minimo, n if n % 2 else n + 1)
+
+
+def px_area_gsd(px_ref: int, gsd: float | None, minimo: int = 2) -> int:
+    """Píxeles mínimos con la misma área en m² que px_ref a GSD_REF_M."""
+    if not gsd:
+        return int(px_ref)
+    return max(minimo, int(round(px_ref * (GSD_REF_M / gsd) ** 2)))
+
+
+def m_gsd(base_m: float, gsd: float | None, factor: float = 1.5) -> float:
+    """Metros con piso factor*gsd (no resoluble por debajo de 1 px)."""
+    return base_m if not gsd else max(base_m, factor * gsd)
