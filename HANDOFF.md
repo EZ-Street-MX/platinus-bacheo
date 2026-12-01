@@ -26,3 +26,13 @@ Borrador de solicitud a IMPLAN en issue #4. Prohibido extraer imágenes de Googl
 1. Con ortofoto: subir → anotar 5–10 tramos de referencia (`/anotar.html`) → `/api/medir` clásico y ONNX →
    `python3 -m platinus.validacion areas` → elegir segmentador por error medido → ajustar ONNX con etiquetas locales.
 2. Publicar en Hugging Face Spaces cuando el usuario tenga cuenta.
+
+## Robustez sintética del segmentador (2026-12-01, claude) — `tests/test_medicion_robustez.py`
+- `raster.recortar` usa la malla propia si la imagen ya está en EPSG:32612 sin rotación (antes −4.3 % a 0.3 m/px por remuestreo). Otro CRS sigue remuestreando (borde ±~1 px).
+- Mediana previa 5×5 (`SEG_MEDIANA_PX`) solo en saturación y confirmación de vegetación: σ=12 → −1 %, σ=20 → −5 % (antes −54 %/−98 %). Elementos <~3 px pueden perderse; con GSD ≥1 m bajar a 3 o 1.
+- Todo sintético; falta validar con JPEG/ortofoto real.
+
+## Verificación de entorno (2026-12-01, claude, Windows)
+- Hooks OK: `usage_log.py` y `rtk-rewrite.sh` corren sin error con Python 3.12; `rtk` no instalado (falta cargo) → hook inerte.
+- `ruff` limpio (se excluyó `.claude/skills` de terceros; 3 líneas largas y 1 variable sin uso corregidas). 140 pruebas pasan.
+- **Faltan en este equipo: `gh` y `codex`** → no se pueden abrir PRs/issues ni lanzar la cola Codex desde aquí.

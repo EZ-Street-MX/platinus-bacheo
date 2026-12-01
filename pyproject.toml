@@ -31,6 +31,7 @@ packages = ["platinus"]
 
 [tool.ruff]
 line-length = 110
+extend-exclude = [".claude/skills"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

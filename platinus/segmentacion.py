@@ -53,6 +53,17 @@ def textura_local(v: np.ndarray, n: int) -> np.ndarray:
     return np.sqrt(np.clip(m2 - m * m, 0.0, None))
 
 
+def filtro_mediana(a: np.ndarray, n: int) -> np.ndarray:
+    """Mediana n×n por canal (bordes replicados): quita ruido/JPEG conservando bordes rectos."""
+    if n <= 1:
+        return a
+    r = n // 2
+    h, w = a.shape[:2]
+    p = np.pad(a, ((r, r), (r, r), (0, 0)), mode="edge")
+    pila = np.stack([p[i : i + h, j : j + w] for i in range(n) for j in range(n)])
+    return np.median(pila, axis=0).astype(a.dtype)
+
+
 def filtro_moda(clases: np.ndarray, n: int) -> np.ndarray:
     """Moda n×n; empates a favor de la clase central."""
     r = n // 2
@@ -161,9 +172,12 @@ class SegmentadorClasico:
         if prior is None:
             banderas.append("sin_prior")
 
-        mx, mn = a.max(-1), a.min(-1)
-        v = mx
-        s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0.0)
+        v = a.max(-1)
+        # La saturación es lo que el ruido/JPEG rompe en pavimento oscuro: se mide en la imagen con mediana;
+        # vegetación, sombra y brillo usan la imagen original para no erosionar elementos estrechos.
+        af = filtro_mediana(a, c.SEG_MEDIANA_PX)
+        mxf, mnf = af.max(-1), af.min(-1)
+        s = np.where(mxf > 0, (mxf - mnf) / np.maximum(mxf, 1e-6), 0.0)
         suma = np.maximum(a.sum(-1), 1e-6)
         rn, gn, bn = a[..., 0] / suma, a[..., 1] / suma, a[..., 2] / suma
         exg = 2 * gn - rn - bn
@@ -171,6 +185,10 @@ class SegmentadorClasico:
 
         sombra = (v < c.SEG_V_SOMBRA) | nodata
         verde = (exg > c.SEG_EXG_VEGETACION) | ((exg > c.SEG_EXG_VEG_TEXTURA) & (tex > c.SEG_TEXTURA_ALTA))
+        # Confirmar con la imagen suavizada: el ruido genera ExG espurio, la vegetación real lo conserva.
+        sf = np.maximum(af.sum(-1), 1e-6)
+        exg_f = (2 * af[..., 1] - af[..., 0] - af[..., 2]) / sf
+        verde &= exg_f > c.SEG_EXG_VEG_TEXTURA
         veg = verde & ~sombra
         candidato = ~sombra & ~veg & (s < c.SEG_S_MAX_PAVIMENTO)
 

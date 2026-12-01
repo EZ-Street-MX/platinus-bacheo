@@ -59,6 +59,14 @@ def recortar(orto: Ortofoto, zona_utm: BaseGeometry, destino: Path) -> Path:
     gsd = orto.gsd_m
     minx, miny, maxx, maxy = zona_utm.bounds
     x0, y1 = np.floor(minx / gsd) * gsd, np.ceil(maxy / gsd) * gsd
+    with rasterio.open(orto.ruta) as src:
+        t = src.transform
+        if (  # ya en UTM sin rotación: usar la malla propia evita el remuestreo que difumina los bordes
+            src.crs == config.CRS_CALCULO and t.b == 0 and t.d == 0
+            and np.isclose(t.a, gsd) and np.isclose(-t.e, gsd)
+        ):
+            x0 = t.c + np.floor((minx - t.c) / gsd) * gsd
+            y1 = t.f - np.floor((t.f - maxy) / gsd) * gsd
     ancho = max(1, int(np.ceil((maxx - x0) / gsd)))
     alto = max(1, int(np.ceil((y1 - miny) / gsd)))
     transform = from_origin(x0, y1, gsd, gsd)
