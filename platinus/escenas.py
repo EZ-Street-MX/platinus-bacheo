@@ -29,6 +29,10 @@ CASOS = (
     "camellon",
     "ensanche_estacionamiento",
     "tonos_concreto",
+    "estacionamiento_sombra",
+    "paralelas_sombra",
+    "interseccion_hueco",
+    "isla_hueco",
 )
 
 
@@ -57,14 +61,11 @@ def _sombra(mascara, intensidad, gsd):
     return alfa * intensidad
 
 
-def _way(id_, eje, *, nombre=NOMBRE, ancho=12, oneway=False):
-    return {
+def _way(id_, eje, *, nombre=NOMBRE, ancho=12, oneway=False, nodos=None, geometria=True):
+    elemento = {
         "type": "way",
         "id": id_,
-        "nodes": [1000 * id_ + i for i in range(len(eje.coords))],
-        "geometry": [
-            {"lon": lon, "lat": lat} for lon, lat in (geo.punto_a_wgs84(x, y) for x, y in eje.coords)
-        ],
+        "nodes": nodos or [1000 * id_ + i for i in range(len(eje.coords))],
         "tags": {
             "name": nombre,
             "highway": "primary",
@@ -73,6 +74,11 @@ def _way(id_, eje, *, nombre=NOMBRE, ancho=12, oneway=False):
             **({"oneway": "yes"} if oneway else {}),
         },
     }
+    if geometria:  # sin geometría = way que solo comparte nodos (como devuelve la consulta de cruces)
+        elemento["geometry"] = [
+            {"lon": lon, "lat": lat} for lon, lat in (geo.punto_a_wgs84(x, y) for x, y in eje.coords)
+        ]
+    return elemento
 
 
 def generar(nombre: str, destino: Path, *, semilla: int = 67, gsd: float = 0.2) -> Escena:
@@ -105,6 +111,28 @@ def generar(nombre: str, destino: Path, *, semilla: int = 67, gsd: float = 0.2) 
         calzada = calzada.union(box(_X + 30, _Y + 6, _X + 57, _Y + 9))
         calzada = calzada.difference(box(_X + 69, _Y + 4, _X + 88, _Y + 6))
         externo.append(box(_X + 60, _Y - 19, _X + 88, _Y - 6))
+    elif nombre == "estacionamiento_sombra":
+        # Estacionamiento con el mismo asfalto pegado al borde sur; la sombra cubre el borde entre ambos.
+        externo.append(box(_X + 34, _Y - 22, _X + 66, _Y - 6))
+    elif nombre == "paralelas_sombra":
+        inferior = LineString([(_X + 8, _Y - 5), (_X + 88, _Y - 5)])
+        superior = LineString([(_X + 88, _Y + 5), (_X + 8, _Y + 5)])
+        calzada = unary_union([inferior.buffer(3, cap_style="flat"), superior.buffer(3, cap_style="flat")])
+        ejes = [_way(1, inferior, ancho=6, oneway=True), _way(2, superior, ancho=6, oneway=True)]
+    elif nombre == "interseccion_hueco":
+        # Calle transversal que cruza dentro del hueco de sombra; comparte el nodo con el eje.
+        eje = LineString([(_X + 8, _Y), (_X + 50, _Y), (_X + 88, _Y)])
+        calzada = eje.buffer(6, cap_style="flat")
+        transversal = LineString([(_X + 50, _Y - 25), (_X + 50, _Y + 29)])
+        externo.append(transversal.buffer(3, cap_style="flat"))
+        ejes = [
+            _way(1, eje, nodos=[1000, 1001, 1002]),
+            _way(2, transversal, nombre="Calle Transversal", ancho=6, nodos=[1001, 2001], geometria=False),
+        ]
+    elif nombre == "isla_hueco":
+        isla = box(_X + 44, _Y - 1.5, _X + 58, _Y + 1.5)
+        calzada = calzada.difference(isla)
+        cemento = cemento.union(isla)
     elif nombre == "tonos_concreto":
         tramo = box(_X + 64, _Y - 6, _X + 76, _Y + 6)
         cemento = cemento.union(tramo)
@@ -140,6 +168,10 @@ def generar(nombre: str, destino: Path, *, semilla: int = 67, gsd: float = 0.2) 
             0.2,
         ),
         "sombra_puente": (box(_X + 39, _Y - 12, _X + 56, _Y + 12), 0.8),
+        "estacionamiento_sombra": (Point(_X + 50, _Y - 6).buffer(6), 0.8),
+        "paralelas_sombra": (box(_X + 36, _Y - 9, _X + 56, _Y + 9), 0.8),
+        "interseccion_hueco": (box(_X + 45, _Y - 8, _X + 55, _Y + 8), 0.8),
+        "isla_hueco": (box(_X + 40, _Y - 8, _X + 50, _Y + 8), 0.8),
     }
     if nombre in sombras:
         forma_sombra, fuerza = sombras[nombre]

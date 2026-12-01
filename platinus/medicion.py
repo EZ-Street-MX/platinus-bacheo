@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from shapely import from_wkb, to_wkb
 from shapely.affinity import translate
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
 from . import area, cache_medicion, config, contexto, coregistro, corridor, geo
@@ -65,6 +65,22 @@ def cotas_calzada(corredor: corridor.Corredor) -> list[tuple[int, object, float]
         ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_MAX_M, (lmin, lmax)).nom_m
         out.append((via.id, via.linea, ancho / 2 + config.MARGEN_COTA_M))
     return out
+
+
+def puntos_topologia(corredor: corridor.Corredor) -> list:
+    """Puntos UTM donde cambia la topología: cruces con otras vías, extremos de *_link y nodos entre
+    ways con distinto número de carriles. La interpolación de bordes no cruza estos puntos."""
+    pts = [Point(c.xy) for c in corredor.cruces]
+    carriles: dict[int, set] = {}
+    xy_nodo: dict[int, tuple] = {}
+    for via in corredor.vias:
+        if via.es_enlace and via.linea is not None:
+            pts += [Point(via.xy[0]), Point(via.xy[-1])]
+        for n, xy in zip(via.nodos, via.xy, strict=False):
+            carriles.setdefault(n, set()).add(via.tags.get("lanes", ""))
+            xy_nodo[n] = xy
+    pts += [Point(xy_nodo[n]) for n, c in carriles.items() if len(c) > 1]
+    return pts
 
 
 def envolvente_calzada(corredor: corridor.Corredor):
@@ -194,6 +210,7 @@ def _medir(
                 "sombra": sombra, "follaje": _u(VEGETACION), "desconocido": _u(DESCONOCIDO),
                 "nopavimento": _u(CONCRETO, BANQUETA, CAMELLON), "otro": _u(OTRO),
                 "dominio": unary_union(list(por_clase.values())).buffer(0.1),
+                "topologia": puntos_topologia(corredor),
             },
         )  # fmt: skip
     else:  # línea base: asfalto visible tal cual, sin modelo de calzada ni inferencia
@@ -364,6 +381,13 @@ def _recuperar_multitemporal(
         if asf_b is None or asf_b.is_empty:
             continue
         visible = translate(asf_b, dx, dy).intersection(calzada)
+        # Desfase comparable al ancho local de calzada: lo que esta fecha aporta ahí no es directo.
+        desp = math.hypot(dx, dy)
+        anchos = {a["via_id"]: a["mediana_m"] for a in ctx.get("anchos", [])}
+        dudosa = unary_union([
+            z for v, z in ctx.get("zonas_via", {}).items()
+            if v in anchos and desp >= config.CTX_COREG_FRAC_ANCHO * anchos[v]
+        ]) if anchos else vacio  # fmt: skip
         nuevo = vacio
         for k in claves:
             if restante[k].is_empty:
@@ -372,6 +396,17 @@ def _recuperar_multitemporal(
             if ganado.is_empty:
                 continue
             restante[k] = contexto._poligonos(restante[k].difference(ganado))
+            if not dudosa.is_empty:
+                incierta = contexto._poligonos(ganado.intersection(dudosa))
+                if not incierta.is_empty:
+                    restante["incierto"] = contexto._poligonos(unary_union([restante["incierto"], incierta]))
+                    ganado = contexto._poligonos(ganado.difference(dudosa))
+                    msg = (
+                        f"Fecha {etiqueta}: desplazamiento {desp:.2f} m >= "
+                        f"{config.CTX_COREG_FRAC_ANCHO:.0%} del ancho local; área recuperada marcada incierta"
+                    )
+                    if msg not in avisos:
+                        avisos.append(msg)
             nuevo = unary_union([nuevo, ganado])
         if not nuevo.is_empty:
             recuperado = unary_union([recuperado, nuevo])
