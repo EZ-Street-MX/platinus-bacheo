@@ -35,3 +35,18 @@ Boulevard Francisco Serna,6998.8,123288.43,2062.13,65427.44,0.0,100.0,H12C49f2|H
 Avenida Doctor Paliza,1306.5,30527.0,98.55,4112.08,0.0,100.0,H12D41d1,23.44,,
 Boulevard Real del Arco,947.8,18860.95,0.0,1394.83,0.0,100.0,H12D41d1,19.9,,
 Calle Gastón Madrid,2207.8,32876.62,171.59,11773.68,0.0,100.0,H12D41d1|H12D41d2,14.97,,
+Boulevard Ignacio Salazar,,,,,,,,,,AssertionFailedException: Should never reach here: Unable to determine overlay result geometry dimension
+Avenida Mazatán,2396.7,31848.69,816.48,21752.42,0.0,100.0,H12D41a3,13.63,,
+Calle José Obregón,1661.5,26469.77,237.15,4028.63,0.0,100.0,H12D41d1,16.07,,
+Calle Gustavo Muñoz,2031.4,31555.56,178.45,4609.44,0.0,100.0,H12D41d1,15.62,,
+Arreola,,,,,,,,,,AssertionFailedException: Should never reach here: Unable to determine overlay result geometry dimension
+Calle Gándara,,,,,,,,,,AssertionFailedException: Should never reach here: Unable to determine overlay result geometry dimension
+Calle Américas,2782.5,36787.83,202.74,19046.84,0.0,100.0,H12D41a3|H12D41d1,13.29,,
+Calle 14 de Abril,2120.5,34738.3,132.47,3898.69,0.0,100.0,H12D41d1,16.44,,
+Calle General Piña,6518.6,148233.0,546.26,34365.27,0.0,100.0,H12D41a3|H12D41d1,22.82,,
+Calle Yáñez,4258.8,73277.67,346.23,20077.3,0.0,100.0,H12D41a3|H12D41d1,17.29,,
+Calle Garmendia,2657.0,53762.88,229.99,8725.51,0.0,100.0,H12D41d1|H12D41d3,20.32,,
+Avenida Quintana Roo,2448.6,37033.6,322.51,4909.49,0.0,100.0,H12D41d1,15.26,,
+Calle Quijada,2354.3,28409.92,1242.12,9141.76,0.0,100.0,H12C49f2|H12D41d1,12.59,,
+Avenida Luis Orci,,,,,,,,,,AssertionFailedException: Should never reach here: Unable to determine overlay result geometry dimension
+Boulevard Las Torres,1811.3,50047.56,125.87,3879.39,0.0,100.0,H12D41d1,27.7,,
