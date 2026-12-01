@@ -22,7 +22,7 @@
 ## Errores / limitaciones
 - v3: muescas por vehículos/sombras (subestimación local); calles transversales de otro nombre → contiguo.
 - Índice SQLite guarda nombres normalizados: reconstruir tras cambios en `names.py`.
-- Codex en pausa por el usuario; issues #46 cerrado vía #61.
+- #67 de Codex listo: 12 escenas y benchmark sintético del clásico. Ver docs/evaluacion/contexto.md.
 
 ## Siguiente IA debe
 Con la referencia: calibrar `HUECO_MAX_M`, `VENTANA_ANCHO_M`, `TOLERANCIA_ANCHO_M` minimizando error de área; reportar IoU.
