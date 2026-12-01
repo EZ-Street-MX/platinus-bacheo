@@ -53,7 +53,7 @@ Leyenda: `[ ]` libre Â· `[~] (agente, fecha)` en curso Â· `[x]` hecho Â· `
 - [x] (claude, 2026-12-01; #43; PR abierto) Ortofotos multi-tesela (VRT/ZIP); UI de carga múltiple hecha
 - [~] (codex, 2026-12-01; #44, P2; PR listo) Pruebas e2e Playwright en CI
 - [x] Despliegue con contraseÃ±a y persistencia â€” #45 (claude)
-- [~] (codex #46, P3) CachÃ© de mediciones y auditorÃ­a mÃ³vil/accesibilidad
+- [~] (codex, 2026-12-01; #46, P3; PR listo) CachÃ© de mediciones y auditorÃ­a mÃ³vil/accesibilidad
 
 ## Mantenimiento
 - [ ] P-OPT RevisiÃ³n mensual de herramientas de optimizaciÃ³n (prÃ³xima: 2027-01)

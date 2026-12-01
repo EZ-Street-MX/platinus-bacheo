@@ -10,6 +10,7 @@
 
 ## En curso
 - [ ] Revisar el job Playwright (#44).
+- [ ] Revisar la caché y los cambios de accesibilidad móvil (#46).
 - [ ] Revisar edición manual de superficies (#42).
 - [ ] Revisar el modelo preentrenado (#34) y validar separación de materiales con datos locales.
 - [ ] Revisar lotes en paralelo, progreso y deduplicación (#30).

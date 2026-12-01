@@ -90,3 +90,33 @@ ul{padding-left:18px;margin:6px 0}
 #progresoLote { margin: 10px 0; }
 #barraLote { width: 100%; accent-color: var(--blue); }
 #parcialesLote { max-height: 130px; overflow: auto; padding-left: 20px; }
+
+/* Acceso por teclado y controles táctiles en panel, mapa y editor. */
+:root { --mut: #526171; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.top :focus-visible { outline-color: #fff; }
+.saltar { position: fixed; z-index: 2000; top: 6px; left: 8px; background: white; padding: 12px; }
+.saltar:not(:focus) { transform: translateY(calc(-100% - 12px)); }
+#contenidoPanel { min-width: 0; }
+#contenidoPanel:focus { outline-offset: -2px; }
+#panel input:not([type=checkbox]), #panel select, #panel button,
+#panel .proyecto-enlace { min-height: 44px; }
+#panel .proyecto-enlace { display: inline-flex; align-items: center; }
+#panel details summary { min-height: 44px; padding: 12px 0; }
+#leyendaMedicion label { min-height: 44px; cursor: pointer; }
+#panel input[type=file] { max-width: 100%; }
+#results dd { overflow-wrap: anywhere; }
+.leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+.leaflet-touch .leaflet-control-layers-toggle { width: 44px; height: 44px; }
+
+@media (max-width: 820px) {
+  .top #togglePanel { min-height: 44px; }
+  #panel.min { transform: translateY(calc(100% - 50px)); }
+  #panel .handle { width: 60px; height: 44px; border: 0; margin: 0 auto; background: transparent; }
+  #panel .handle::before { content: ""; display: block; width: 36px; height: 4px; margin: auto;
+    border-radius: 2px; background: #667085; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #panel { transition: none; }
+  .spin { animation: none; }
+}

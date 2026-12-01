@@ -4,6 +4,7 @@
 
 ## Estado
 - #44 listo para revisión: job Chromium y cuatro pruebas de extremo a extremo con fixtures locales.
+- #46 listo para revisión: caché persistente de mediciones y correcciones; auditoría de teclado, contraste y controles táctiles en móvil/iPad.
 - #42 listo para revisión: edición geométrica manual con comparación de m² pavimentados, persistencia y exportación.
 - App completa en código: búsqueda por nombre (índice OSM local), estimación cartográfica, medición por ortofoto
   (clásico o ONNX), mapa con capas, correcciones, lotes paralelos ≤50, proyectos con historial, presupuesto de bacheo,

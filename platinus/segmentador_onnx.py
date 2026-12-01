@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config
+from . import cache_medicion, config
 from .segmentacion import (
     ASFALTO,
     CONCRETO,
@@ -83,6 +83,7 @@ class SegmentadorONNX:
         self.esquema = meta.get("platinus.clases", "platinus")
         if self.esquema not in {"platinus", "openearthmap"}:
             raise ValueError("Esquema ONNX desconocido")
+        self.firma_pesos = cache_medicion.firma(Path(ruta_modelo))
         self.version = meta.get("platinus.version", Path(ruta_modelo).stem)
         self.clasico = SegmentadorClasico()
 

@@ -9,13 +9,16 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<a class="saltar" href="#contenidoPanel">Saltar a los controles</a>
 <header class="top">
   <div class="brand"><span class="logo">P</span><div><b>PLATINUS</b><small>Carpeta asfáltica · Hermosillo, Sonora</small></div></div>
-  <button id="togglePanel" class="ghost only-mobile" aria-label="Mostrar u ocultar panel">Panel</button>
+  <button id="togglePanel" class="ghost only-mobile" aria-label="Mostrar u ocultar panel" aria-controls="contenidoPanel" aria-expanded="true">Panel</button>
 </header>
 <main>
-  <aside id="panel">
-    <div class="handle only-mobile" id="handle"></div>
+  <aside id="panel" aria-label="Controles de análisis">
+    <button type="button" class="handle only-mobile" id="handle" aria-label="Mostrar u ocultar controles"
+      aria-controls="contenidoPanel" aria-expanded="true"></button>
+    <div id="contenidoPanel" tabindex="-1">
     <section class="card">
       <h2>Consulta</h2>
       <label for="modo">Método</label>
@@ -165,6 +168,7 @@
     </section>
 
     <div id="results"></div>
+    </div>
   </aside>
   <div id="map" aria-label="Mapa"></div>
 </main>
