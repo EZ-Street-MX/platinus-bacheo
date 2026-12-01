@@ -33,6 +33,10 @@ Ventaja clave de (1): las cuadrillas ya recorren las vialidades; el mismo video 
 ## Pruebas de concepto
 | PoC | Estado |
 |---|---|
-| 4 Huellas de edificios (Overture) en Periférico Sur/Solidaridad vs imagen OAM | En curso (Claude) |
-| 5 Desmezcla Sentinel-2 en Periférico Sur vs imagen OAM | En curso (Claude) |
-| 1 Video de celular: calibración + perspectiva inversa | Requiere 1–2 min de video de prueba en el tramo OAM; prototipo con datos sintéticos (Codex) |
+| 4 Huellas de edificios (Overture) | **Negativo**: fachada a ambos lados en 36–41 % de estaciones; DdV supera calzada ~26 m (σ 23 m); correlación de cambios −0.05 → solo contexto (`poc-huellas-edificios.md`) |
+| 5 Desmezcla Sentinel-2 | **Negativo para medir**: MAE 5–6 m en anchos de ~30 m (mejor variante, en parte post hoc), r≈0.3; solo indicador grueso (`poc-sentinel2.md`) |
+| 1 Video de celular | Descartado por condición de automatización completa |
+| 10 INEGI WMS «Ortofotos 1:10 000» (público, automático) | **Negativo**: sobre Hermosillo la resolución efectiva servida es ≈6–7 m/px |
+| 11 Satellogic EarthView (CC BY 4.0, 1 m, AWS) | **Sin cobertura**: muestras más cercanas a ~160 km al sur (≈27.6°N) |
+| 12 Esri World Imagery | **Descartado (legal)**: Esri indica que no puede usarse como entrada directa de extracción automatizada; derivados solo dentro de ArcGIS, no comercial |
+| 13 Google Earth/Maps | **Descartado (legal)**: términos prohíben extracción automatizada y derivados; solo visor de KML |
