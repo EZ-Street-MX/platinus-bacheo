@@ -107,6 +107,14 @@ MAX_EXPANSIONES_ZONA = 3  # ampliaciones locales máximas de la zona de análisi
 PRIOR_FACTOR_ANCHO = 1.3  # prior = ancho estimado * factor + holgura; heurística, calibrar con validación
 PRIOR_HOLGURA_M = 3.0  # holgura total (m) del prior; heurística, calibrar con validación
 
+# Envolvente de calzada y corte de cuellos (asfalto contiguo ajeno: estacionamientos, patios).
+# Heurística, calibrar con validación: TODOS los valores de este bloque.
+ANCHO_CARRIL_MAX_M = 3.6  # carril máximo plausible (envolvente); heurística, calibrar con validación
+MARGEN_CALZADA_M = 3.5  # cordón/acotamiento (ancho total); heurística, calibrar con validación
+ANCHO_CUELLO_M = 4.0  # accesos más angostos separan asfalto ajeno; heurística, calibrar con validación
+# fracción mínima de un núcleo dentro del prior para ser calzada; heurística, calibrar con validación
+FRACCION_NUCLEO_EN_PRIOR = 0.25
+
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
 SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")
 RUTA_MODELO_ONNX = Path(os.getenv("PLATINUS_MODELO_ONNX", "models/segmentador.onnx"))

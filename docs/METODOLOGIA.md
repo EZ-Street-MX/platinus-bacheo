@@ -42,6 +42,21 @@ Incertidumbre reportada = resultado con ancho mínimo y máximo del rango (no es
 ## 5. Segmentación
 Cortar cada calzada cada N m (100 ó 500) → tabla: km inicial, sentido, carriles, ancho, fuente, material, área.
 
+## 5b. Medición por imagen: calzada vs. pavimento contiguo
+Heurística, calibrar con validación (parámetros en `config.py`). El segmentador marca como asfalto también
+estacionamientos y patios contiguos; `asfalto_m2` debe ser solo la calzada de la vialidad.
+1. **Envolvente de calzada** (`medicion.envolvente_calzada`): unión de buffers de cada vía OSM del corredor (incluye
+   `*_link` y cruces del mismo nombre) con ancho total = carriles × `ANCHO_CARRIL_MAX_M` (3.6; o `width`; sin `lanes`,
+   carriles por clase) + `MARGEN_CALZADA_M` (3.5, cordón/acotamiento). Asfalto fuera → `pavimento_contiguo_m2`.
+2. **Corte de cuellos** (`medicion.separar_calzada`): apertura morfológica con elemento `ANCHO_CUELLO_M` (4 m, en metros;
+   equivale a 4/GSD px). Solo se conservan núcleos con ≥ `FRACCION_NUCLEO_EN_PRIOR` dentro del prior de eje, más su
+   borde recuperado (radio del elemento) y lo que cae en el prior (rampas angostas). Lo demás → pavimento contiguo.
+3. `_contactos_anchos` se evalúa solo sobre asfalto dentro de la envolvente: el pavimento ajeno tocando el borde de
+   zona disparaba ampliaciones que añadían bultos semicirculares.
+`pavimento_contiguo_m2` NO suma a `asfalto_m2`; geometría en `geometrias_clases["pavimento_contiguo"]`. Limitaciones:
+una calzada real más ancha que lo declarado en OSM (`width`/`lanes` bajos) se recorta a la envolvente; calles
+transversales de otro nombre quedan como contiguo fuera de la envolvente. Sin error cuantificado aún.
+
 ## 6. Validación
 Sin mediciones de referencia no se reporta precisión. Plan: medir manualmente (ortofoto/campo) secciones de Solidaridad y
 comparar; registrar en `docs/VALIDACION.md`. Meta < 5 % solo si se demuestra.
