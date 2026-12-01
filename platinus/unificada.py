@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -134,6 +134,13 @@ def _grupos(imgs: list[dict]) -> list[list[dict]]:
     return grupos
 
 
+def _edad_anos(fecha: str | None) -> int | None:
+    try:
+        return date.today().year - int(str(fecha)[:4])
+    except (TypeError, ValueError):
+        return None
+
+
 def _referencia(grupo: list[dict]) -> tuple[dict, list[dict]]:
     ordenado = sorted(grupo, key=lambda i: (i["gsd_m"], -(int((i["fecha"] or "0000")[:4]))))
     return ordenado[0], ordenado[1:]
@@ -159,7 +166,7 @@ def medir_vialidad(
 
     imgs = [
         i for i in ciudad.imagenes(carpeta)
-        if i["gsd_m"] <= config.VIGIA_GSD_MAX_M or config.VIGIA_PERMITE_CONTEXTO_COMO_MEDICION
+        if i["gsd_m"] <= config.gsd_max(i["fuente"]) or config.VIGIA_PERMITE_CONTEXTO_COMO_MEDICION
     ]  # fmt: skip
     imgs = [i for i in imgs if from_wkb(i["huella"]).intersection(zona).area > 0]
     medidos, inferidos, inciertos, excluidos, bordes, fuentes_img, usadas = [], [], [], [], [], [], []
@@ -194,6 +201,12 @@ def medir_vialidad(
             + (f"; {len(extras)} fecha(s) adicional(es) multitemporal" if extras else "")
         )
         avisos += [a for a in r.get("advertencias", []) if a not in avisos]
+        edad = _edad_anos(ref["fecha"])
+        if edad is not None and edad > config.IMAGEN_ANTIGUA_ANOS:
+            avisos.append(
+                f"imagen de referencia {ref['fuente']} de {ref['fecha'][:4]} ({edad} años): obras "
+                "posteriores (ampliaciones, repavimentación, vías nuevas) no aparecen"
+            )
 
     directo = unary_union(medidos or [shapely.Polygon()])
     inferido = unary_union(inferidos or [shapely.Polygon()]).difference(directo)

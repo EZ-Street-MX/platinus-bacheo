@@ -164,7 +164,15 @@ VIGIA_GSD_MAX_M = 0.5  # solo imágenes con GSD <= esto se registran como medibl
 # GSD mayor (p. ej. Satellogic 1 m): solo «contexto», no medición, salvo que esto sea True
 VIGIA_PERMITE_CONTEXTO_COMO_MEDICION = False
 # prefijos sin distinguir mayúsculas; Maxar CC BY-NC se acepta aparte (uso no comercial)
-VIGIA_LICENCIAS_OK = ("CC-BY", "CC0", "ODBL", "CC BY")
+VIGIA_LICENCIAS_OK = ("CC-BY", "CC0", "ODBL", "CC BY", "INEGI")
+# GSD máx. medible por fuente (validado: INEGI 1 m vs OAM 6.5 cm = +2.5 %, docs/research/inegi-ortofotos.md)
+GSD_MAX_POR_FUENTE = {"inegi": 1.0}
+IMAGEN_ANTIGUA_ANOS = 5  # advertir si la imagen de referencia tiene más años que esto
+
+
+def gsd_max(fuente: str | None) -> float:
+    return GSD_MAX_POR_FUENTE.get((fuente or "").lower(), VIGIA_GSD_MAX_M)
+
 VIGIA_TIMEOUT_S = 60
 VIGIA_REINTENTOS = 3
 VIGIA_MAX_BYTES = 512 * 1024**2  # igual que el límite de la API de ortofotos
