@@ -11,6 +11,7 @@ Nunca se presenta una estimación como medición ni se afirma un porcentaje de p
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import unicodedata
 from datetime import UTC, date, datetime
@@ -146,6 +147,36 @@ def _referencia(grupo: list[dict]) -> tuple[dict, list[dict]]:
     return ordenado[0], ordenado[1:]
 
 
+def _campanas(grupo: list[dict]) -> list[list[dict]]:
+    """Agrupa por campaña (misma fuente y año, GSD ±5 %): hojas contiguas de un vuelo forman un mosaico,
+    no una «fecha adicional». La primera campaña es la referencia (menor GSD, más reciente)."""
+    ref, resto = _referencia(grupo)
+    campanas: list[list[dict]] = []
+    for im in [ref, *resto]:
+        for c in campanas:
+            c0 = c[0]
+            if (
+                im["fuente"] == c0["fuente"]
+                and (im["fecha"] or "")[:4] == (c0["fecha"] or "")[:4]
+                and abs(im["gsd_m"] - c0["gsd_m"]) <= 0.05 * c0["gsd_m"]
+            ):
+                c.append(im)
+                break
+        else:
+            campanas.append([im])
+    return campanas
+
+
+def _abrir_campana(c: list[dict]):
+    meta = dict(fuente=c[0]["fuente"], licencia=c[0]["licencia"], fecha=c[0]["fecha"])
+    if len(c) == 1:
+        return raster.abrir(Path(c[0]["ruta"]), **meta)
+    rutas = sorted(Path(i["ruta"]).resolve() for i in c)
+    clave = hashlib.sha1("|".join(map(str, rutas)).encode()).hexdigest()[:16]
+    # el VRT referencia las hojas por nombre relativo: va en su misma carpeta
+    return raster.abrir_conjunto(rutas, rutas[0].parent / f"_mosaico_{clave}.vrt", **meta)
+
+
 def medir_vialidad(
     nombre: str,
     *,
@@ -173,10 +204,10 @@ def medir_vialidad(
     fechas_img: list[str] = []
     huella = shapely.Polygon()
     for grupo in _grupos(imgs):
-        ref, extras = _referencia(grupo)
-        meta = lambda i: dict(fuente=i["fuente"], licencia=i["licencia"], fecha=i["fecha"])  # noqa: E731
-        orto = raster.abrir(Path(ref["ruta"]), **meta(ref))
-        adic = [raster.abrir(Path(e["ruta"]), **meta(e)) for e in extras]
+        campanas = _campanas(grupo)
+        ref, extras = campanas[0][0], [c[0] for c in campanas[1:]]
+        orto = _abrir_campana(campanas[0])
+        adic = [_abrir_campana(c) for c in campanas[1:]]
         try:
             r = medicion.medir(nombre, orto, **kw, **({"ortos_adicionales": adic} if adic else {}))
         except Exception as exc:  # noqa: BLE001 - una imagen defectuosa no tumba la vialidad
@@ -198,6 +229,7 @@ def medir_vialidad(
         fuentes_img.append(
             f"Imagen: {ref['fuente']} ({ref['licencia']}), fecha {ref['fecha'] or 's/f'}, "
             f"GSD {ref['gsd_m']:.3f} m"
+            + (f", mosaico de {len(campanas[0])} hojas" if len(campanas[0]) > 1 else "")
             + (f"; {len(extras)} fecha(s) adicional(es) multitemporal" if extras else "")
         )
         avisos += [a for a in r.get("advertencias", []) if a not in avisos]

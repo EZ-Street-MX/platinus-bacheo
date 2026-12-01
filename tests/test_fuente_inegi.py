@@ -123,3 +123,13 @@ def test_asegurar_vialidad_registra_una_vez(monkeypatch):
     assert r2["ya_registradas"] == ["H12D41d3"] and Falso.descargas == 1
     imgs = ciudad.imagenes()
     assert len(imgs) == 1 and imgs[0]["fuente"] == "inegi" and imgs[0]["gsd_m"] == 1.0
+
+
+def test_campanas_mosaico_vs_multitemporal():
+    from platinus import unificada as u
+
+    im = lambda r, f, fe, g: {"ruta": r, "fuente": f, "fecha": fe, "gsd_m": g, "licencia": "x"}  # noqa: E731
+    grupo = [im("a", "inegi", "2010-08-01", 1.0), im("b", "inegi", "2010-07-01", 1.0),
+             im("c", "oam", "2020-01-01", 0.065), im("d", "inegi", "2004-09-01", 1.0)]  # fmt: skip
+    c = u._campanas(grupo)
+    assert [[i["ruta"] for i in x] for x in c] == [["c"], ["a", "b"], ["d"]]
