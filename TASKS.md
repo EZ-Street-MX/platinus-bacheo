@@ -5,7 +5,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` = 
 ## Etapa 1 — Motor (OSM + ancho por segmento)
 - [x] E1-0 Arquitectura y metodología (`docs/DECISIONS.md` #7–10, `docs/METODOLOGIA.md`)
 - [x] E1-1 Motor `platinus/`: identificación, trayectoria, sentidos, cruces, anchos, superficie, segmentación, CLI, pruebas
-- [~] (codex) E1-2 Exportación KML — #3
+- [~] (codex, 2026-12-01) E1-2 Exportación KML — #3
 - [~] (chatgpt) E1-3 Anchos normativos con citas — #5
 - [ ] E1-4 Validación inicial Solidaridad: medición manual de secciones de referencia → `docs/VALIDACION.md`
 
