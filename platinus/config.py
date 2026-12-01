@@ -7,8 +7,10 @@ CRS_CALCULO = "EPSG:32612"  # UTM 12N
 CRS_GEO = "EPSG:4326"
 
 # Ancho de carril: SUPUESTO configurable (no es una medición). Rango = sensibilidad, no intervalo estadístico.
-ANCHO_CARRIL_M = 3.25
-RANGO_ANCHO_CARRIL_M = (3.00, 3.50)
+# NOM-004-SEDATU-2023 (DOF 12/04/2024), tablas 4–7, 52, 58: carriles 2.70–3.00 m (vías principales/bulevares),
+# hasta 3.30–3.50 m en carril exclusivo de transporte. Fuente: issue #5 (ChatGPT), pendiente de calibración de campo.
+ANCHO_CARRIL_M = 3.10
+RANGO_ANCHO_CARRIL_M = (2.70, 3.50)
 
 # Carriles por sentido por clase de highway cuando OSM no trae `lanes`: SUPUESTO.
 CARRILES_POR_SENTIDO = {

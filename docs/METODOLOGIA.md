@@ -25,7 +25,7 @@ Prioridad de fuente (se registra cuál se usó en cada segmento):
 1. `width` (m) de OSM → confianza **media**.
 2. `lanes` × ancho de carril → confianza **baja** (ancho de carril es supuesto).
 3. Sin `lanes`: carriles por defecto según clase (primary/trunk 3 por sentido... ver `config.py`) → confianza **muy baja**.
-Ancho de carril: parámetro `ancho_carril_m` (defecto 3.25 m) con rango de sensibilidad [3.00, 3.50] m.
+Ancho de carril: parámetro `ancho_carril_m` (defecto 3.10 m) con rango de sensibilidad [2.70, 3.50] m, basado en NOM-004-SEDATU-2023 (ver issue #5 y `config.py`).
 **Estos valores son supuestos configurables, no mediciones**; deben calibrarse con medición de campo/ortofoto.
 Incertidumbre reportada = resultado con ancho mínimo y máximo del rango (no es un intervalo estadístico).
 

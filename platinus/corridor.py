@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from shapely.geometry import LineString
+from shapely.ops import unary_union
 
 from . import config, geo, names, overpass
 
@@ -243,19 +244,13 @@ def extremos(vias: list[Via], eje: Eje) -> tuple[tuple[float, float], tuple[floa
     return min(pts, key=lambda p: eje.t(*p)), max(pts, key=lambda p: eje.t(*p))
 
 
-def _componentes(vias: list[Via]) -> int:
-    padre: dict[int, int] = {}
-
-    def raiz(a: int) -> int:
-        while padre.setdefault(a, a) != a:
-            padre[a] = padre[padre[a]]
-            a = padre[a]
-        return a
-
-    for v in vias:
-        for n in v.nodos[1:]:
-            padre[raiz(n)] = raiz(v.nodos[0])
-    return len({raiz(v.nodos[0]) for v in vias if v.nodos})
+def _componentes(vias: list[Via], tolerancia_m: float = 40.0) -> int:
+    """Tramos separados por más de `tolerancia_m` (calzadas paralelas con camellón no comparten nodos)."""
+    lineas = [v.linea for v in vias if v.linea is not None]
+    if not lineas:
+        return 0
+    union = unary_union(lineas).buffer(tolerancia_m)
+    return len(getattr(union, "geoms", [union]))
 
 
 def _advertencias(cand: Candidato, por_sentido: dict[str, float], vias: list[Via]) -> list[str]:

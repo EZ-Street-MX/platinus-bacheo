@@ -52,6 +52,10 @@ function draw(res) {
       const l = L.geoJSON(v.geometria, {style: {color: '#0a4da2', weight: 1, fillColor: '#0a4da2', fillOpacity: .22}, interactive: false});
       l.addTo(gNeta); bounds.addLayer(l);
     }
+    if (v.geometria_no_confirmado) {
+      const l = L.geoJSON(v.geometria_no_confirmado, {style: {color: '#555', weight: 1, dashArray: '5 4', fillColor: '#8a8f98', fillOpacity: .5}, interactive: false});
+      l.addTo(gNeta); bounds.addLayer(l);
+    }
     (v.segmentos || []).forEach((s) => {
       if (!s.geometry) return;
       const l = L.geoJSON(s.geometry, {style: () => segStyle(s.material, false)});
@@ -147,7 +151,9 @@ function vialHtml(v, i) {
   const alt = (v.alternativas || []).map((a) => esc(typeof a === 'string' ? a : (a.nombre || a.name || JSON.stringify(a))));
   const rg = v.rango_neta_m2;
   const rango = Array.isArray(rg) ? `${fmt(rg[0])} – ${fmt(rg[1])} m²` : (rg && typeof rg === 'object' ? `${fmt(rg.min ?? rg.minimo)} – ${fmt(rg.max ?? rg.maximo)} m²` : null);
-  const confs = [...new Set((v.segmentos || []).map((s) => s.confianza).filter(Boolean))];
+  const confs = v.confianza_pct_longitud
+    ? Object.entries(v.confianza_pct_longitud).map(([k, x]) => `${k} ${fmt(x, 0)} %`)
+    : [...new Set((v.segmentos || []).map((s) => s.confianza).filter(Boolean))];
   const fuentes = v.fuentes ? (Array.isArray(v.fuentes) ? v.fuentes : Object.values(v.fuentes)).map((f) => esc(typeof f === 'string' ? f : JSON.stringify(f))) : [];
   const a = autoOf(v);
   let cmp = '';
@@ -163,7 +169,7 @@ function vialHtml(v, i) {
     ${row('Superficie bruta', v.superficie_bruta_m2, 'm²')}${row('Excluidas', v.excluidas_m2, 'm²')}
     ${row('Neta asfalto', v.neta_asfalto_m2, 'm²', true)}${row('No confirmado', v.no_confirmado_m2, 'm²')}${row('Concreto', v.concreto_m2, 'm²')}
     ${rango ? `<dt>Rango neta (sensibilidad)</dt><dd>${rango}</dd>` : ''}
-    ${confs.length ? `<dt>Confianza</dt><dd>${confs.map((c) => `<span class="conf">${esc(c)}</span>`).join(' ')}</dd>` : ''}
+    ${confs.length ? `<dt>Confianza (% longitud)</dt><dd>${confs.map((c) => `<span class="conf">${esc(c)}</span>`).join(' ')}</dd>` : ''}
   </dl>
   ${(v.advertencias || []).map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
   ${fuentes.length ? `<details><summary>Fuentes</summary><ul>${fuentes.map((f) => `<li>${f}</li>`).join('')}</ul></details>` : ''}

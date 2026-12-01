@@ -2,11 +2,11 @@
 
 import json
 
+import numpy as np
 import shapely
 from pyproj import Transformer
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import transform
 
 from . import config
 
@@ -28,7 +28,9 @@ def a_geojson(geom: BaseGeometry | None) -> dict | None:
     """Geometría UTM -> GeoJSON WGS84 (6 decimales); None si está vacía."""
     if geom is None or geom.is_empty:
         return None
-    wgs = shapely.set_precision(transform(_VUELTA.transform, geom), 1e-6)
+    wgs = shapely.set_precision(
+        shapely.transform(geom, lambda c: np.column_stack(_VUELTA.transform(c[:, 0], c[:, 1]))), 1e-6
+    )
     return json.loads(shapely.to_geojson(wgs))
 
 
