@@ -21,6 +21,8 @@ Docker: `docs/PUBLICACION.md`.
 ## Entorno local Windows (2026-12-01, claude, rama `claude/entorno-local-docker`)
 - `Iniciar PLATINUS.bat` → pull + build + `docker run` (contenedor `platinus-app`, datos en `datos-usuario/datos` → `/data`).
 - `scripts/probar.ps1` = pytest en Docker (`Dockerfile.test`; 131 OK). `scripts/sync-platinus.ps1 antes|publicar`.
+- Windows: "Git Bash was not found" → Git instalado en `C:\Program Files\Git`; variable de usuario `CLAUDE_CODE_GIT_BASH_PATH`
+  apunta a `...\Git\bin\bash.exe`. Hay que **reiniciar Claude Code** (el proceso viejo no ve el PATH nuevo).
 - Hook Stop: usa `python3` solo si es real (en Windows es el stub de la Store, daba exit 9009); sin Python no registra uso.
 - `publicar` rechaza .sqlite/.tif/.onnx/.env/data; el lanzador no detiene contenedores ajenos en :7860.
 - Dockerfile: añadido `libexpat1` (rasterio fallaba en la imagen slim). Mapa 403 ya resuelto en main (CARTO + Referrer-Policy).
