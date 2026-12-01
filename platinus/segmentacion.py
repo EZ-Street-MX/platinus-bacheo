@@ -151,6 +151,7 @@ class SegmentadorClasico:
 
     def __init__(self) -> None:
         self.diagnosticos: list[dict] = []
+        self.gsd_m: float | None = None  # GSD de la imagen (lo fija medicion); None = calibración de 6.5 cm
 
     def predecir(self, rgb: np.ndarray, prior: np.ndarray | None) -> np.ndarray:
         probs, diag = self.predecir_con_diagnostico(rgb, prior)
@@ -175,13 +176,13 @@ class SegmentadorClasico:
         v = a.max(-1)
         # La saturación es lo que el ruido/JPEG rompe en pavimento oscuro: se mide en la imagen con mediana;
         # vegetación, sombra y brillo usan la imagen original para no erosionar elementos estrechos.
-        af = filtro_mediana(a, c.SEG_MEDIANA_PX)
+        af = filtro_mediana(a, c.px_gsd(c.SEG_MEDIANA_PX, self.gsd_m, 3))
         mxf, mnf = af.max(-1), af.min(-1)
         s = np.where(mxf > 0, (mxf - mnf) / np.maximum(mxf, 1e-6), 0.0)
         suma = np.maximum(a.sum(-1), 1e-6)
         rn, gn, bn = a[..., 0] / suma, a[..., 1] / suma, a[..., 2] / suma
         exg = 2 * gn - rn - bn
-        tex = textura_local(v, c.SEG_VENTANA_TEXTURA_PX)
+        tex = textura_local(v, c.px_gsd(c.SEG_VENTANA_TEXTURA_PX, self.gsd_m, 3))
 
         sombra = (v < c.SEG_V_SOMBRA) | nodata
         verde = (exg > c.SEG_EXG_VEGETACION) | ((exg > c.SEG_EXG_VEG_TEXTURA) & (tex > c.SEG_TEXTURA_ALTA))
@@ -247,7 +248,7 @@ class SegmentadorClasico:
         clases[veg] = VEGETACION
         clases[pav_oscuro] = ASFALTO
         clases[pav_claro] = CONCRETO
-        clases = filtro_moda(clases, c.SEG_MODA_PX)
+        clases = filtro_moda(clases, c.px_gsd(c.SEG_MODA_PX, self.gsd_m))
         clases[nodata] = DESCONOCIDO
 
         # Conectividad: asfalto/concreto solo si el componente toca el prior de eje.

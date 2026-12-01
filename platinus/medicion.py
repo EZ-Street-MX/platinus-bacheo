@@ -392,7 +392,8 @@ def _recuperar_multitemporal(
         for k in claves:
             if restante[k].is_empty:
                 continue
-            ganado = contexto._poligonos(restante[k].intersection(visible).buffer(-0.15).buffer(0.15))
+            ap = config.m_gsd(0.15, orto.gsd_m, 0.5)
+            ganado = contexto._poligonos(restante[k].intersection(visible).buffer(-ap).buffer(ap))
             if ganado.is_empty:
                 continue
             restante[k] = contexto._poligonos(restante[k].difference(ganado))
@@ -482,6 +483,8 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
         tmp = Path(tmp)
         recorte = raster.recortar(orto, zona, tmp / "recorte.tif")
         diagnosticos: list[dict] = []
+        if hasattr(segmentador, "gsd_m"):
+            segmentador.gsd_m = orto.gsd_m
 
         def con_probs():
             respaldo = None
@@ -532,21 +535,21 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
         if k != sin_imagen
     }
 
-    por_clase[SOMBRA_CLASE] = _parches_sombra(rgb, clases, transform, zona)
+    por_clase[SOMBRA_CLASE] = _parches_sombra(rgb, clases, transform, zona, gsd)
     return zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd
 
 
-def _parches_sombra(rgb, clases, transform, zona):
+def _parches_sombra(rgb, clases, transform, zona, gsd=None):
     """Polígonos de sombra (contexto.detectar_sombra) dentro de la zona; None si no hay."""
     from rasterio import features
     from shapely.geometry import shape
 
-    mask = contexto.detectar_sombra(rgb, clases, clases == ASFALTO)
+    mask = contexto.detectar_sombra(rgb, clases, clases == ASFALTO, gsd)
     if not mask.any():
         return None
     etiquetas, n = componentes_conectados(mask)
     tam = np.bincount(etiquetas.ravel(), minlength=n + 1)
-    mask &= (tam >= config.SOMBRA_MIN_PX)[etiquetas] & (etiquetas > 0)
+    mask &= (tam >= config.px_area_gsd(config.SOMBRA_MIN_PX, gsd))[etiquetas] & (etiquetas > 0)
     formas = features.shapes(mask.astype(np.uint8), mask=mask, transform=transform)
     polis = [shape(g) for g, v in formas if v == 1]
     return geo.solo_poligonos(unary_union(polis).intersection(zona)) if polis else None
