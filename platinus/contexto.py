@@ -170,7 +170,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             "incierto",
         )
     }
-    res |= {"bordes": [], "anchos": []}
+    res |= {"bordes": [], "anchos": [], "calzada": vacio}
     if asfalto is None or asfalto.is_empty:
         return res
     oscuro = unary_union([sombra, g("desconocido")])
@@ -226,6 +226,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         res["excluido"] = asfalto
         return res
     zona = unary_union(tiras).buffer(0.05)
+    res["calzada"] = zona  # dentro de los bordes de la referencia (límite de la recuperación multitemporal)
     inc = unary_union(tiras_inc).buffer(0.05) if tiras_inc else vacio
     directo = _poligonos(asfalto.intersection(zona))
     excluido = [_poligonos(asfalto.difference(zona))]

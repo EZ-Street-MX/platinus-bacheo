@@ -117,13 +117,76 @@ def escribir(filas, destino, *, semilla, gsd):
     destino.write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
 
+def evaluar_multitemporal(semilla, gsd, destino):
+    """Referencia con oclusor + otra fecha con otro oclusor (y desplazamiento conocido) → métricas."""
+    filas = []
+    seg = SegmentadorClasico()
+    with TemporaryDirectory() as temporal:
+        tmp = Path(temporal)
+        otra = escenas.generar("vehiculos", tmp / "otra", semilla=semilla, gsd=gsd)
+        for caso in ("follaje", "sombra_puente", "vehiculos"):
+            ref = escenas.generar(caso, tmp / caso, semilla=semilla, gsd=gsd)
+            orto_ref = raster.abrir(ref.imagen, fuente="Escena sintética", licencia="Fixture", fecha="T0")
+            with rasterio.open(ref.verdad) as v, rasterio.open(ref.oclusiones) as occ:
+                verdad, oculto, forma = v.read(1) != 0, occ.read(1), v
+                for dx, dy in ((0.0, 0.0), (0.4, -0.3), (2.0, 0.0)):
+                    p = tmp / f"{caso}_{dx}_{dy}.tif"
+                    with rasterio.open(otra.imagen) as src:
+                        datos, perfil, t = src.read(), src.profile, src.transform
+                    perfil["transform"] = t * t.translation(dx / t.a, -dy / t.a)
+                    with rasterio.open(p, "w", **perfil) as dst:
+                        dst.write(datos)
+                    orto_b = raster.abrir(p, fuente="Escena sintética", licencia="Fixture", fecha="T1")
+                    for nombre, extras in (("una fecha", None), ("dos fechas", [orto_b])):
+                        osm = ref.ejes_osm
+                        r = medicion.medir(
+                            escenas.NOMBRE, orto_ref, seg, fetch=lambda _, e=osm: e, ortos_adicionales=extras,
+                        )  # fmt: skip
+                        c = r["geometrias_clases"]
+                        m = metricas(
+                            verdad, oculto, _mascara(c["directo"], forma), _mascara(c["inferido"], forma),
+                            _mascara(c["incierto"], forma), gsd**2,
+                        )  # fmt: skip
+                        filas.append({
+                            "caso": caso, "desp_m": float(np.hypot(dx, dy)), "modo": nombre,
+                            "recuperado_m2": r.get("recuperado_multitemporal_m2", 0.0),
+                            "combinada": bool(r.get("fechas_multitemporal")), **m,
+                        })  # fmt: skip
+    lineas = [
+        "", "## Multitemporal (sintético)", "",
+        f"Semilla {semilla}; GSD {gsd:g} m. Segunda fecha: escena `vehiculos` (otros oclusores),",
+        "desplazada (dx, dy) conocido. Verdad = máscara de la escena de referencia.",
+        "Ambas fechas comparten semilla de ruido (con ruido independiente la fase no fija el registro",
+        "en escenas sin textura). 'Fecha usada' = aportó píxeles; con 2 m de desplazamiento no se combina.",
+        "El caso `vehiculos` repite los mismos oclusores en ambas fechas: nada que recuperar.",
+        "No hay segunda fecha real disponible: son cifras sintéticas, no precisión de campo.",
+        "",
+        "| Caso | Desp. (m) | Modo | Fecha usada | Recuperado | Directo | Inferido | Incierto | Total "
+        "| Error % | IoU |",
+        "|---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]  # fmt: skip
+    for f in filas:
+        lineas.append(
+            f"| {f['caso']} | {f['desp_m']:.2f} | {f['modo']} | {'sí' if f['combinada'] else 'no'} | "
+            f"{f['recuperado_m2']:.1f} | {f['directo_m2']:.1f} | {f['inferido_m2']:.1f} | "
+            f"{f['incierto_m2']:.1f} | {f['total_m2']:.1f} | {f['error_pct']:.2f} | {f['iou']:.4f} |"
+        )
+    marca = "\n## Multitemporal (sintético)"
+    previo = destino.read_text(encoding="utf-8") if destino.exists() else ""
+    previo = previo.split(marca)[0].rstrip("\n") + "\n"
+    destino.write_text(previo + "\n".join(lineas) + "\n", encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--semilla", type=int, default=67)
     parser.add_argument("--gsd", type=float, default=0.2)
     parser.add_argument("--salida", type=Path, default=Path("docs/evaluacion/contexto.md"))
     parser.add_argument("--contextual", help="fábrica explícita módulo:función, si está disponible")
+    parser.add_argument("--multitemporal", action="store_true", help="solo añade la sección multitemporal")
     args = parser.parse_args()
+    if args.multitemporal:
+        return evaluar_multitemporal(args.semilla, args.gsd, args.salida)
     def base():  # línea base: segmentador clásico sin reconstrucción contextual
         seg = SegmentadorClasico()
         seg.contexto = False

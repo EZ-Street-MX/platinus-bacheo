@@ -22,6 +22,26 @@ indiscriminadamente ni usar anchos constantes. Todo determinista y local; los mo
    sin doble conteo (`vectorizar.deduplicar`).
 5. **Multitemporal** (opcional): varias ortofotos co-registradas (desplazamiento estimado por correlación de fase;
    > 1 m → advertencia, no se combinan). Un píxel oculto en una fecha y visible en otra pasa a **directo** (fecha anotada).
+   **Implementado** (`medicion.medir(..., ortos_adicionales=[Ortofoto])`, `medicion._recuperar_multitemporal`):
+   - Por fecha adicional: `coregistro.estimar_desplazamiento` sobre la zona final; si > `COREG_MAX_M` o calidad baja
+     → no se combina y se añade advertencia con fecha y desplazamiento. Si es compatible, se segmenta con el mismo
+     segmentador en la zona trasladada y los polígonos de asfalto visible se devuelven al marco de la referencia
+     (traslación vectorial exacta, sin re-muestreo de la imagen de salida).
+   - Solo píxeles **dentro de los bordes de la referencia** (`contexto.reconstruir` ahora devuelve `calzada`) que
+     eran inferido (sombra/vehículo/follaje) o incierto y son asfalto visible en alguna fecha → **directo**.
+     Los bordes nunca se amplían con otras fechas; excluido/no-vial de la referencia no cambia (una obra nueva entre
+     fechas no se cuenta). Clases disjuntas: sin doble conteo; el primer aporte por píxel gana.
+   - Salida (solo si se pasan fechas adicionales; sin ellas el resultado es idéntico al anterior):
+     `recuperado_multitemporal_m2` (ya incluido en `asfalto_directo_m2`), `fechas_multitemporal` (fechas que
+     aportaron píxeles) y `cobertura_otras_fechas_pct`. `por_multitemporal` del desglose inferido sigue en 0
+     (lo recuperado es directo, no inferido).
+   - Sin dato en la referencia: **no se mide** con otra fecha en esta versión; `cobertura_otras_fechas_pct` solo
+     informa qué % de lo no cubierto por la referencia sí cubre alguna otra fecha. Trabajo futuro: extender la medición.
+   - API: `/api/medir` y `/api/lotes` aceptan `ortofoto_ids` (la primera es la referencia; `ortofoto_id` se mantiene).
+     UI: selector múltiple "Fechas adicionales" y fila de recuperado/fechas; Excel: columnas nuevas.
+   - Validación: solo sintética (`tests/test_multitemporal.py`, `scripts/evaluar_contexto.py --multitemporal`,
+     `docs/evaluacion/contexto.md`). **No hay segunda fecha real disponible** (solo `data/oam/akiwik.tif`); con una
+     sola imagen el resultado es el mismo que antes (regresión comprobada, ver informe de la tarea).
 
 ## Detectores (deterministas, parámetros en `config.py`, marcados "heurística, calibrar")
 - **Sombra**: luminancia baja relativa al asfalto soleado vecino + cromaticidad conservada (rgb normalizado / c1c2c3 y
