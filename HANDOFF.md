@@ -3,6 +3,7 @@
 **Agente:** Claude (nube, dirección) · **Fecha:** 2026-12-01 · **Base:** `main`
 
 ## Qué se realizó
+- #83 listo para revisión: 5 216 vialidades del catálogo OSM y 17 con medición parcial. Ver docs/evaluacion/hermosillo-completo.md.
 - **Medición contextual v5.1** (`docs/CONTEXTO_IA.md`, `platinus/contexto.py`): bordes de calzada por ancho robusto medido
   en imagen; clases disjuntas directo / inferido (sombra, vehículo, follaje) / excluido / incierto; caché con hash de código.
 - Codex integró #67 banco sintético (`platinus/escenas.py`, `scripts/evaluar_contexto.py`), #68 mapa 4 colores y Excel/PDF,

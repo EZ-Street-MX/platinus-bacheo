@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLATINUS · Hermosillo completo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top"><b>PLATINUS · Hermosillo completo</b><a href="/">Volver al análisis</a></header>
+<main>
+  <aside id="panel" aria-label="Configuración y resultados de la ciudad">
+    <section class="card">
+      <h2>Catálogo vial</h2>
+      <label for="claseCiudad">Clase</label>
+      <select id="claseCiudad"><option value="">Todas las clases</option></select>
+      <p id="catalogoCiudad" class="small" role="status"></p>
+      <div class="btns">
+        <button id="zonaCiudad">Dibujar zona</button><button id="borrarZona">Quitar zona</button>
+        <button id="runCiudad">Calcular ciudad</button>
+      </div>
+      <p class="small">Dibuja una zona para limitar el cálculo. Sin zona, se usa el catálogo urbano del índice OSM.</p>
+      <progress id="progresoCiudad" aria-label="Progreso del cálculo" hidden></progress>
+      <p id="estadoCiudad" role="status"></p>
+      <a id="excelCiudad" hidden>Descargar Excel por clase</a>
+    </section>
+    <section class="card" id="resumenCiudad" hidden>
+      <h2>Superficie por clase</h2>
+      <p class="small">El rodamiento modelado incluye material sin confirmar. El área medida corresponde solo a imágenes registradas.</p>
+      <p id="huellaCiudad" class="small"></p>
+      <div id="totalesCiudad" class="tablewrap" tabindex="0" aria-label="Totales por clase" role="region"></div>
+    </section>
+    <section class="card" id="detalleCiudad" hidden>
+      <h2>Vialidades</h2>
+      <label for="ordenCiudad">Ordenar por</label>
+      <select id="ordenCiudad"><option value="nombre">Nombre</option><option value="rodamiento_modelado_m2">Rodamiento modelado</option>
+      <option value="medido_asfalto_m2">Asfalto medido</option><option value="longitud_ejes_m">Longitud</option></select>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Detalle de vialidades" id="tablaCiudad"></div>
+      <div class="btns"><button id="prevCiudad">Anterior</button><button id="nextCiudad">Siguiente</button></div>
+    </section>
+  </aside>
+  <div id="map" aria-label="Huella de imágenes registradas y zona de cálculo"></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script src="ciudad.js"></script>
+</body>
+</html>
