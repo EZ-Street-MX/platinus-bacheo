@@ -94,3 +94,29 @@ def test_rasteriza_geojson_wgs84_sobre_ortofoto(tmp_path):
     rgb, mascara = leer({"rgb": ruta, "geojson": etiquetas}, "platinus")
     assert rgb.shape == (8, 8, 3)
     assert np.count_nonzero(mascara == ASFALTO) == 16
+
+
+def test_evaluacion_registra_matriz_iou_y_latencia(tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from scripts.evaluar_segmentador import evaluar
+
+    Image.fromarray(np.full((512, 512, 3), 80, dtype=np.uint8)).save(tmp_path / "rgb.png")
+    Image.fromarray(np.full((512, 512), 4, dtype=np.uint8)).save(tmp_path / "mask.png")
+    manifiesto = tmp_path / "val.jsonl"
+    manifiesto.write_text(json.dumps({"rgb": "rgb.png", "mascara": "mask.png"}) + "\n")
+
+    def predecir(imagen):
+        probs = np.zeros((9, *imagen.shape[:2]), dtype=np.float32)
+        probs[4] = 1
+        return probs
+
+    modelo = SimpleNamespace(esquema="openearthmap", version="simulada", probabilidades_origen=predecir)
+    met = evaluar(modelo, manifiesto)
+    assert met["confusion_filas_reales_columnas_predichas"][4][4] == 512**2
+    assert met["iou_por_clase"]["vialidad"] == 1
+    assert met["iou_por_clase"]["pavimento"] is None
+    assert met["latencia_cpu_512_ms"]["teselas"] == 1

@@ -63,3 +63,93 @@ No hay validación de Hermosillo ni métricas supervisadas de asfalto, concreto,
 
 El piloto solo acertó píxeles de cultivo y no sirve para medir pavimento. Mantener el método clásico como
 predeterminado. El siguiente entrenamiento necesita más regiones y ejemplos etiquetados de las clases viales.
+
+## Modelo con transferencia ImageNet (#34)
+
+El codificador usa las primeras etapas de ResNet-18, con los pesos `IMAGENET1K_V1` oficiales de
+[TorchVision](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html).
+Se conservan capas congeladas y se entrena un decodificador con conexión de salto y salida de nueve clases.
+El entrenamiento usa 512 px, rotaciones de 90°, volteo y variación de brillo/contraste, entropía cruzada
+ponderada por frecuencia de clase y Dice auxiliar sobre vialidad. El modelo recibe RGB en [0,1] y normaliza
+con estadísticas ImageNet dentro del ONNX.
+
+### Selección y licencias
+
+El espejo y la revisión de OpenEarthMap son los mismos del piloto. En esta ejecución se usaron pares JPG/PNG
+de cinco regiones para entrenamiento y se reservaron dos regiones completas para evaluación.
+
+| Partición | Región, fuente y licencia de imagen | Sufijos de los pares |
+|---|---|---|
+| Entrenamiento | Aachen, GeoNRW / Renania del Norte-Westfalia, DL-DE/BY-2.0 | 1, 6, 11, 16, 24, 30, 36, 46, 53, 63 |
+| Entrenamiento | Austin, Inria / USGS, dominio público | 1, 9, 17, 20, 24, 27, 31, 35, 42, 46 |
+| Entrenamiento | Buenos Aires, Municipalidad de Pergamino, CC BY 4.0 | 1, 6, 12, 20, 27, 34, 43, 50, 56, 61 |
+| Entrenamiento | Christchurch, AIRS / Land Information New Zealand, CC BY 4.0 | 1, 5, 12, 18, 26, 32, 37, 45, 56, 65 |
+| Entrenamiento | Al Qurnah (sur de Irak), OpenAerialMap / Bilal Koç, CC BY 4.0 | 2, 11, 18, 25, 36, 43, 52, 58 |
+| Evaluación | Chicago, Inria / USGS, dominio público | 2, 13, 25, 38 |
+| Evaluación | Bogotá, OpenAerialMap / Maptime Bogota, CC BY 4.0 | 1, 2, 3, 4 |
+
+OpenEarthMap distribuye etiquetas bajo la licencia de la imagen, con CC BY-NC-SA 4.0 cuando la imagen es
+de dominio público o la licencia no se especifica. La atribución de todas las regiones y el uso personal
+no comercial aplican al experimento. Las imágenes, máscaras y pesos permanecen fuera de git.
+
+Construye `train.jsonl` y `val.jsonl` con el formato anterior usando los sufijos de la tabla.
+Los prefijos de archivo son `aachen`, `austin`, `buenos_aires`, `christchurch`, `al_qurnah`, `chicago` y `bogota`.
+Para reproducir el experimento:
+
+```sh
+pip install -e '.[entrenamiento]'
+mkdir -p models
+curl -fL https://download.pytorch.org/models/resnet18-f37072fd.pth -o models/resnet18-f37072fd.pth
+python -m scripts.entrenar_segmentador data/oem/train.jsonl models/oem-resnet18.onnx \
+  --version oem-resnet18-0.1 --pesos-resnet18 models/resnet18-f37072fd.pth --aumentar \
+  --epocas 4 --recortes 2 --tam 512 --hilos 3 --semilla 2701
+python -m scripts.evaluar_segmentador models/oem-resnet18.onnx data/oem/val.jsonl --comparar-clasico
+```
+
+SHA-256 de los pesos iniciales de TorchVision:
+`f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec`.
+
+### Resultados medidos
+
+Entrenamiento y exportación: **66 s** de reloj en CPU AMD EPYC 9V74, con cuota de dos CPU. 48 imágenes,
+4 épocas, dos recortes de 512 px por imagen y época, semilla 2701 y tres hilos de PyTorch. La validación
+usó las ocho imágenes completas reservadas de Chicago y Bogotá, divididas en teselas sin solape.
+En ONNX Runtime con un hilo, 20 teselas completas de 512 × 512 dieron mediana de
+**121,0 ms** y p95 de **138,6 ms** incluyendo preprocesado y argmáx.
+
+| Clase OEM | IoU |
+|---|---:|
+| desconocido | 0,0000 |
+| suelo | 0,0000 |
+| césped | 0,3508 |
+| pavimento | 0,3106 |
+| vialidad | 0,3158 |
+| árbol | 0,4294 |
+| agua | 0,0000 |
+| cultivo | 0,0000 |
+| edificio | 0,2809 |
+
+Matriz de confusión en píxeles. Filas reales y columnas predichas, en el mismo orden de esta tabla.
+
+| Real / predicha | desconocido | suelo | césped | pavimento | vialidad | árbol | agua | cultivo | edificio |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| desconocido | 0 | 0 | 2162 | 7444 | 5348 | 2241 | 0 | 129 | 151 |
+| suelo | 0 | 0 | 298847 | 26183 | 13757 | 1634 | 0 | 0 | 275 |
+| césped | 0 | 0 | 670263 | 328045 | 49615 | 409792 | 0 | 31445 | 4066 |
+| pavimento | 0 | 0 | 28728 | 1287807 | 438093 | 97274 | 0 | 2961 | 185095 |
+| vialidad | 0 | 0 | 16775 | 308543 | 608368 | 20057 | 0 | 2585 | 44257 |
+| árbol | 0 | 0 | 64030 | 161522 | 22124 | 599914 | 0 | 777 | 1163 |
+| agua | 0 | 0 | 0 | 1932 | 1 | 31 | 0 | 0 | 399 |
+| cultivo | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| edificio | 0 | 0 | 7073 | 1272234 | 396955 | 16690 | 0 | 3095 | 754424 |
+
+| Comparación sobre las mismas imágenes | ONNX | Clásico |
+|---|---:|---:|
+| Vialidad (clase Road) | 0,3158 | 0,1886 |
+| Vialidad o pavimento (Road ∪ Pavement) | 0,4962 | 0,4102 |
+
+El clásico recibe un prior uniforme sin usar las etiquetas de referencia y se evalúa por su máscara
+asfalto ∪ concreto. Esto compara cobertura, sin replicar el prior OSM de una vialidad real. Aunque el ONNX
+mejora la detección de cobertura vial en este conjunto, la evaluación no distingue materiales ni valida
+Hermosillo. El clásico sigue siendo el predeterminado. El ONNX experimental queda fuera de git;
+SHA-256 de la exportación medida: `b52e8606e16433fefafab3893807c5082aee0d2b518f8146d3d470790d21d8e6`.

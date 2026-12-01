@@ -3,6 +3,7 @@
 **Agente:** Codex · **Fecha:** 2026-12-01 · **Rama:** `codex/lotes-paralelos`
 
 ## Qué se realizó
+- #34 listo para revisión: transferencia ResNet-18, IoU vialidad 0,3158; pavimento 0,3106. Métricas, datos y reproducción en docs/MODELO.md. El clásico sigue como predeterminado.
 - #30 listo para revisión: lotes con progreso, cancelación y deduplicación final. Nueve vialidades: 4,03 s secuencial, 4,59 s en frío y 3,58–3,70 s con procesos ya iniciados.
 - #29 listo para revisión: el índice guarda 698 exclusiones OSM; reconstrucción Sonora 6,49 s, nueve vialidades en 4,04 s sin red. Ver el PR para áreas por vialidad.
 - #27 listo para revisión. Inferencia ONNX en CPU, entrenamiento y evaluación reproducibles; piloto Aachen con IoU vialidad 0. Ver docs/MODELO.md. 31 pruebas específicas.

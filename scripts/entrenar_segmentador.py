@@ -75,6 +75,17 @@ def leer(par, esquema, rng=None, tam=256):
     return rgb, mascara.astype(np.int64)
 
 
+def aumentar(rgb, mascara, rng):
+    giro = int(rng.integers(0, 4))
+    rgb, mascara = np.rot90(rgb, giro), np.rot90(mascara, giro)
+    if rng.random() < 0.5:
+        rgb, mascara = rgb[:, ::-1], mascara[:, ::-1]
+    if rgb.dtype == np.uint8:
+        contraste, brillo = rng.uniform(0.85, 1.15), rng.uniform(-12, 12)
+        rgb = np.clip((rgb.astype(np.float32) - 127.5) * contraste + 127.5 + brillo, 0, 255).astype(np.uint8)
+    return rgb, np.ascontiguousarray(mascara)
+
+
 def entrenar(args):
     import onnx
     import torch
@@ -99,6 +110,29 @@ def entrenar(args):
             arriba = f.interpolate(bajo, size=alto.shape[-2:], mode="nearest")
             return self.decoder(torch.cat((alto, arriba), dim=1))
 
+    class UNetResNet18(nn.Module):
+        def __init__(self, k, ruta_pesos):
+            from torchvision.models import resnet18
+
+            super().__init__()
+            base = resnet18()
+            base.load_state_dict(torch.load(ruta_pesos, map_location="cpu", weights_only=True))
+            self.encoder = nn.Sequential(base.conv1, base.bn1, base.relu, base.maxpool, base.layer1)
+            self.contexto = base.layer2
+            for modulo in (self.encoder, self.contexto):
+                modulo.requires_grad_(False).eval()
+            self.proyeccion = nn.Conv2d(128, 32, 1)
+            self.decoder = nn.Sequential(nn.Conv2d(96, 48, 3, padding=1), nn.ReLU(), nn.Conv2d(48, k, 1))
+            self.register_buffer("media", torch.tensor([0.485, 0.456, 0.406]).reshape(1, 3, 1, 1))
+            self.register_buffer("desviacion", torch.tensor([0.229, 0.224, 0.225]).reshape(1, 3, 1, 1))
+
+        def forward(self, imagen):
+            detalle = self.encoder((imagen - self.media) / self.desviacion)
+            contexto = self.proyeccion(self.contexto(detalle))
+            contexto = f.interpolate(contexto, size=detalle.shape[-2:], mode="bilinear", align_corners=False)
+            logits = self.decoder(torch.cat((detalle, contexto), dim=1))
+            return f.interpolate(logits, size=imagen.shape[-2:], mode="bilinear", align_corners=False)
+
     torch.set_num_threads(args.hilos)
     torch.manual_seed(args.semilla)
     rng = np.random.default_rng(args.semilla)
@@ -109,17 +143,26 @@ def entrenar(args):
         _, mascara = leer(par, args.esquema)
         conteos += np.bincount(mascara.ravel(), minlength=k)
     pesos = torch.from_numpy(np.sqrt(conteos.max() / np.maximum(conteos, 1)).clip(1, 12).astype(np.float32))
-    modelo = UNetMini(k)
-    optim = torch.optim.Adam(modelo.parameters(), lr=0.002)
+    modelo = UNetResNet18(k, args.pesos_resnet18) if args.pesos_resnet18 else UNetMini(k)
+    optim = torch.optim.Adam((p for p in modelo.parameters() if p.requires_grad), lr=0.002)
     for epoca in range(args.epocas):
         perdidas = []
         for indice in rng.permutation(len(datos)):
             for _ in range(args.recortes):
                 rgb, mascara = leer(datos[indice], args.esquema, rng, args.tam)
+                if args.aumentar:
+                    rgb, mascara = aumentar(rgb, mascara, rng)
                 x = torch.from_numpy(entrada_rgb(rgb))
                 y = torch.from_numpy(mascara[None])
                 optim.zero_grad()
-                perdida = f.cross_entropy(modelo(x), y, weight=pesos)
+                logits = modelo(x)
+                perdida = f.cross_entropy(logits, y, weight=pesos)
+                if args.pesos_resnet18 and args.esquema == "openearthmap":
+                    clase_vial = (y == 4).float()
+                    if clase_vial.any():
+                        p = logits.softmax(dim=1)[:, 4]
+                        dice = (2 * (p * clase_vial).sum() + 1) / (p.sum() + clase_vial.sum() + 1)
+                        perdida = perdida + 0.5 * (1 - dice)
                 perdida.backward()
                 optim.step()
                 perdidas.append(perdida.item())
@@ -143,6 +186,7 @@ def entrenar(args):
             "platinus.clases": args.esquema,
             "platinus.version": args.version,
             "platinus.semilla": str(args.semilla),
+            "platinus.encoder": "resnet18-imagenet" if args.pesos_resnet18 else "unet-mini",
         },
     )
     onnx.checker.check_model(exportado)
@@ -160,6 +204,8 @@ def main():
     p.add_argument("--tam", type=int, default=256)
     p.add_argument("--semilla", type=int, default=2701)
     p.add_argument("--hilos", type=int, default=2)
+    p.add_argument("--aumentar", action="store_true")
+    p.add_argument("--pesos-resnet18", type=Path, help="pesos ImageNet de TorchVision guardados en el equipo")
     args = p.parse_args()
     if min(args.epocas, args.recortes, args.tam, args.hilos) < 1:
         p.error("épocas, recortes, tamaño e hilos deben ser positivos")

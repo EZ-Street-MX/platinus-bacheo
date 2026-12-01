@@ -1,48 +1,97 @@
-"""Mide IoU por clase en un manifiesto de validación independiente."""
+"""Mide IoU y latencia CPU en un manifiesto de validación independiente."""
 
 import argparse
 import json
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 
-from platinus.segmentacion import NOMBRES_CLASE
+from platinus.segmentacion import ASFALTO, CONCRETO, NOMBRES_CLASE, SegmentadorClasico
 from platinus.segmentador_onnx import OEM_CLASES, SegmentadorONNX
 
 from .entrenar_segmentador import leer, pares
 
 
-def evaluar(modelo, manifiesto):
+def evaluar(modelo, manifiesto, *, comparar_clasico=False):
     clases = OEM_CLASES if modelo.esquema == "openearthmap" else tuple(NOMBRES_CLASE.values())
     k = len(clases)
     matriz = np.zeros((k, k), np.int64)
     muestras = pares(manifiesto)
+    tiempos = []
+    comparacion = np.zeros((2, 2), np.int64)
+    comparacion_vial = np.zeros((2, 2), np.int64)
+    clasico = SegmentadorClasico() if comparar_clasico else None
+    clases_viales = (3, 4) if modelo.esquema == "openearthmap" else (ASFALTO, CONCRETO)
     for par in muestras:
         rgb, verdad = leer(par, modelo.esquema)
         for y in range(0, rgb.shape[0], 512):
             for x in range(0, rgb.shape[1], 512):
                 region = np.s_[y : y + 512, x : x + 512]
-                pred = modelo.probabilidades_origen(rgb[region]).argmax(axis=0)
+                imagen = rgb[region]
+                inicio = perf_counter()
+                pred = modelo.probabilidades_origen(imagen).argmax(axis=0)
+                if imagen.shape[:2] == (512, 512):
+                    tiempos.append((perf_counter() - inicio) * 1000)
                 ids = verdad[region] * k + pred
                 matriz += np.bincount(ids.ravel(), minlength=k * k).reshape((k, k))
+                if clasico is not None:
+                    # Prior uniforme. La verdad de referencia se usa solo para contabilizar IoU.
+                    salida, _ = clasico.clasificar(imagen, np.ones(imagen.shape[:2], np.uint8))
+                    pavimento_clasico = np.isin(salida, (ASFALTO, CONCRETO))
+                    objetivo = np.isin(verdad[region], clases_viales)
+                    for fila, predicho in enumerate(
+                        (
+                            np.isin(pred, clases_viales),
+                            pavimento_clasico,
+                        )
+                    ):
+                        comparacion[fila, 0] += np.count_nonzero(predicho & objetivo)
+                        comparacion[fila, 1] += np.count_nonzero(predicho | objetivo)
+                    if modelo.esquema == "openearthmap":
+                        vialidad = verdad[region] == 4
+                        for fila, predicho in enumerate((pred == 4, pavimento_clasico)):
+                            comparacion_vial[fila, 0] += np.count_nonzero(predicho & vialidad)
+                            comparacion_vial[fila, 1] += np.count_nonzero(predicho | vialidad)
     interseccion = matriz.diagonal()
     union = matriz.sum(axis=0) + matriz.sum(axis=1) - interseccion
-    return {
+    metricas = {
         "imagenes": len(muestras),
         "modelo": modelo.version,
         "esquema": modelo.esquema,
+        "clases": clases,
+        "confusion_filas_reales_columnas_predichas": matriz.tolist(),
         "iou_por_clase": {
             n: float(i / u) if u else None for n, i, u in zip(clases, interseccion, union, strict=True)
         },
     }
+    if tiempos:
+        metricas["latencia_cpu_512_ms"] = {
+            "teselas": len(tiempos),
+            "mediana": float(np.median(tiempos)),
+            "p95": float(np.percentile(tiempos, 95)),
+        }
+    if clasico is not None:
+        metricas["iou_union_clases_viales"] = {
+            nombre: float(i / u) if u else None
+            for nombre, (i, u) in zip(("onnx", "clasico_prior_uniforme"), comparacion, strict=True)
+        }
+        if modelo.esquema == "openearthmap":
+            metricas["iou_vialidad_vs_clasico"] = {
+                nombre: float(i / u) if u else None
+                for nombre, (i, u) in zip(("onnx", "clasico_prior_uniforme"), comparacion_vial, strict=True)
+            }
+    return metricas
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("modelo", type=Path)
     p.add_argument("manifiesto", type=Path)
+    p.add_argument("--comparar-clasico", action="store_true")
     args = p.parse_args()
-    print(json.dumps(evaluar(SegmentadorONNX(args.modelo), args.manifiesto), ensure_ascii=False, indent=2))
+    metricas = evaluar(SegmentadorONNX(args.modelo), args.manifiesto, comparar_clasico=args.comparar_clasico)
+    print(json.dumps(metricas, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
