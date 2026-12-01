@@ -21,7 +21,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "pypdf>=6"]
+onnx = ["onnxruntime>=1.20"]
+entrenamiento = ["onnx>=1.16", "onnxruntime>=1.20", "torch>=2.5"]
+dev = ["pytest>=8", "ruff>=0.5", "pypdf>=6", "onnx>=1.16", "onnxruntime>=1.20"]
 
 [tool.setuptools]
 packages = ["platinus"]

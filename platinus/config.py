@@ -1,5 +1,6 @@
 """Parámetros y supuestos del cálculo. Todo supuesto vive aquí y se etiqueta en la salida."""
 
+import os
 from pathlib import Path
 
 CIUDAD = "Hermosillo"
@@ -97,3 +98,7 @@ SEG_MIN_SOLAPE_PRIOR_PX = 5  # mín. píxeles de componente en el prior; heurís
 MARGEN_ZONA_M = 25.0  # margen alrededor de las calzadas para recortar; heurística, calibrar con validación
 PRIOR_FACTOR_ANCHO = 1.3  # prior = ancho estimado * factor + holgura; heurística, calibrar con validación
 PRIOR_HOLGURA_M = 3.0  # holgura total (m) del prior; heurística, calibrar con validación
+
+# Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
+SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")
+RUTA_MODELO_ONNX = Path(os.getenv("PLATINUS_MODELO_ONNX", "models/segmentador.onnx"))

@@ -26,3 +26,8 @@ El plazo total se redondea una vez sobre el área total. Las cuadrillas pueden c
 SQLite conserva una instantánea por guardado y registra la restauración como una versión nueva. Los cambios se
 comparan por modalidad y por vialidad, sin sumar medición y estimación. ReportLab (BSD) genera tablas paginadas
 en PDF directamente en Python. pypdf se usa solo en pruebas para verificar el contenido.
+
+## Segmentación ONNX (#27)
+
+El modelo exporta logits con forma dinámica NCHW. El manifiesto ONNX identifica el esquema de etiquetas.
+OpenEarthMap aporta clases de cobertura y vialidad, con separación experimental de pavimentos por el método clásico.
