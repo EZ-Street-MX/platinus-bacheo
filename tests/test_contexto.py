@@ -13,14 +13,14 @@ L = 400.0
 GSD = 0.1
 
 
-def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None):
+def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, topologia=None):
     """road: calzada real; ocultos: partes no visibles; el fondo 'otro' rodea la calzada."""
     visible = road
     for o in ocultos:
         visible = visible.difference(o)
     fondo = box(X0 - 50, Y0 - 150, X0 + L + 50, Y0 + 150).difference(road)
     otro = fondo.difference(follaje or Point())
-    ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro}
+    ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro, "topologia": topologia}
     vias = [(i + 1, e, 20.0) for i, e in enumerate(ejes)]
     return contexto.reconstruir(visible, vias, GSD, ev)
 
@@ -77,9 +77,26 @@ def test_curva_con_sombra():
 def test_interseccion_en_cruz_no_cuenta_la_calle_transversal():
     eje, road = _recta()
     cruz = box(X0 + 200, Y0 - 100, X0 + 212, Y0 + 100)  # calle transversal de 12 m
-    r = _escena(road.union(cruz), [eje])
+    r = _escena(road.union(cruz), [eje], topologia=[Point(X0 + 206, Y0)])  # nodo de cruce OSM
     assert r["directo"].area == pytest.approx(12 * L, rel=0.02)
     assert r["excluido"].area > 1500  # brazos de la calle transversal
+
+
+def test_cruce_sin_nodo_osm_es_incierto_no_medido():
+    """Asfalto que sigue más allá de la cota sin nodo que lo explique: borde desconocido -> incierto."""
+    eje, road = _recta()
+    cruz = box(X0 + 200, Y0 - 100, X0 + 212, Y0 + 100)
+    r = _escena(road.union(cruz), [eje])
+    assert r["directo"].area + r["incierto"].area == pytest.approx(12 * L, rel=0.02)
+    assert 0 < r["incierto"].area <= 12 * 12 + 2 * 12 * 5  # solo las estaciones del cruce
+
+
+def test_calzada_mas_ancha_que_la_cota_va_a_incierto():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 30, X0 + L, Y0 + 30)  # 60 m reales, cota 20 m por lado
+    r = _escena(road, [eje])
+    assert r["directo"].area < 0.05 * 40 * L
+    assert r["incierto"].area == pytest.approx(40 * L, rel=0.05)
 
 
 def test_camellon_vegetado_no_se_infiere():

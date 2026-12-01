@@ -7,7 +7,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 - [x] Integrar INEGI al vigía y a `unificada` (prioridad menor GSD/más reciente; advertencia de fecha > 5 años)
 - [x] Medir Solidaridad y Periférico Sur (HANDOFF) · [ ] resto de bulevares con INEGI; documentar en `docs/VALIDACION.md`
 - [ ] Detectar obras posteriores a 2010 → Codex #118 · lotes → Codex #119 · referencia → ChatGPT #117
-- [ ] DECISIONS #25: cota saturada → incierto; parámetros px escalados por GSD
+- [x] DECISIONS #25: cota saturada → incierto · [ ] parámetros px escalados por GSD
 
 ## Prioridad 2 — validación y calibración
 - [ ] Referencia independiente (campo o trazado humano) para medir error real — bloqueado por condición de cero trabajo manual

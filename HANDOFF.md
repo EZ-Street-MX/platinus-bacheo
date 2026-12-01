@@ -18,12 +18,13 @@
 `data/inegi_catalogo.json`) → ZIP → BIL→GeoTIFF → registro. `unificada` descarga sola las hojas faltantes (`AUTO_INEGI`,
 apagado en CI) y une hojas contiguas como mosaico VRT (`_campanas`). CLI: `python -m platinus.fuente_inegi "<vía>"`.
 Segmentación corregida (DECISIONS #25): sin 2 grupos, asfalto = cercano a la referencia del eje en V y r−b.
+Cota saturada (asfalto sigue más allá de la cota OSM, fuera de otra calzada y de nodos de cruce) → `incierto`.
 
 ## Resultados reales actuales (INEGI 2010, sin validación de campo)
 | Vialidad | Medido | Incierto | Estimado | Cobertura | Corredor |
 |---|---|---|---|---|---|
-| Periférico Sur | 49,426 | 2,756 | 0 | 100 % | 1.5 km |
-| Bulevar Solidaridad | 794,700 | 33,952 | 5,484 | 98.9 % | 20.1 km |
+| Periférico Sur | 41,672 | 10,518 | 0 | 100 % | 1.5 km |
+| Bulevar Solidaridad | 521,459 | 307,188 | 5,484 | 98.9 % | 20.1 km |
 INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibración n=1). Imagen de 2010: obras posteriores no aparecen.
 
 ## Descartado con prueba (no repetir; detalle en `docs/research/`)
@@ -37,6 +38,6 @@ Video y captura manual: excluidos por el usuario.
 - Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
-1. Auditoría #25 pendiente: lados que saturan la cota de `cotas_calzada` → `incierto`; escalar parámetros px por GSD.
+1. Reducir incierto de Solidaridad (307k): ampliar la cota donde el borde visible es claro; escalar parámetros px por GSD (#25).
 2. Revisar PRs de Codex #118 (posteriores a 2010) y #119 (lotes); integrar #117 en `docs/VALIDACION.md`.
 3. Recalibrar estimado con más tramos (`unificada.calibrar_estimado`).

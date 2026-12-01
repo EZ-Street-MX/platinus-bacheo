@@ -209,7 +209,8 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     shapely.prepare(oscuro)
     if dominio_ev is not None:
         shapely.prepare(dominio_ev)
-    tiras, tiras_inc, zonas_via = [], [], {}
+    tiras, tiras_inc, tiras_sat, zonas_via = [], [], [], {}
+    envolvente = unary_union([ln.buffer(ct) for _, ln, ct in vias if ln is not None and ln.length > 0])
     topologia = ev.get("topologia")
     for via_id, linea, cota in vias:
         if linea is None or linea.length <= 0:
@@ -226,6 +227,20 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea)
         hp = paso_real / 2
         tiras_via = []
+        # saturada: el asfalto sigue más allá de la cota OSM (borde real desconocido)
+        sat = []
+        # en un cruce la calle transversal continúa más allá de la cota: no es saturación
+        lejos = np.ones(len(pos), bool)
+        for pt in topologia or ():
+            lejos &= np.hypot(pos[:, 0] - pt.x, pos[:, 1] - pt.y) > cota
+        for sg in (1.0, -1.0):
+            px, py = (pos + sg * nor * (cota + config.SONDA_BORDE_M)).T
+            sat.append(
+                lejos
+                & (w_vis[len(sat)] >= cota - 0.1)
+                & shapely.contains_xy(local, px, py)
+                & ~shapely.contains_xy(envolvente, px, py)  # otra calzada objetivo ya cubre ese asfalto
+            )
         for i in range(len(pos)):
             if uso[0][i] + uso[1][i] <= 0:
                 continue
@@ -238,6 +253,13 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             tiras_via.append(q)
             if estado[0][i] == 2 or estado[1][i] == 2:
                 tiras_inc.append(q)
+            # Cota saturada (DECISIONS #25): el asfalto visible llega a la cota OSM -> borde real desconocido
+            for k, sg in ((0, 1.0), (1, -1.0)):
+                if sat[k][i] and uso[k][i] > 0:
+                    m = Polygon([pi - ti * hp, pi + ti * hp, pi + sg * ni * uso[k][i] + ti * hp,
+                                 pi + sg * ni * uso[k][i] - ti * hp])  # fmt: skip
+                    if m.is_valid and m.area > 0:
+                        tiras_sat.append(m)
         if tiras_via:
             zonas_via[via_id] = unary_union(tiras_via).buffer(0.05)
         for k, signo in ((0, 1.0), (1, -1.0)):
@@ -269,13 +291,17 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     res["calzada"] = zona  # dentro de los bordes de la referencia (límite de la recuperación multitemporal)
     inc = unary_union(tiras_inc).buffer(0.05) if tiras_inc else vacio
     directo = _poligonos(asfalto.intersection(zona))
+    saturado = vacio
+    if tiras_sat:
+        saturado = _poligonos(directo.intersection(unary_union(tiras_sat).buffer(0.05)))
+        directo = _poligonos(directo.difference(saturado))
     excluido = [_poligonos(asfalto.difference(zona))]
     cand = zona.difference(asfalto)
     dominio = ev.get("dominio")
     if dominio is not None:
         cand = cand.intersection(dominio)
     cand = _poligonos(cand.buffer(-0.15).buffer(0.15))
-    incierto = []
+    incierto = [saturado] if not saturado.is_empty else []
     # Corte de interpolación: incierto, salvo que una exclusión visible lo explique.
     for p in _partes(_poligonos(cand.intersection(inc))):
         if p.area >= config.INCIERTO_MIN_M2:
