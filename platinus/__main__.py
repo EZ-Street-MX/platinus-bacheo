@@ -16,7 +16,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--seg", type=float, default=config.SEGMENTO_M, help="longitud de segmento en m (100)")
     p.add_argument("--ancho-carril", type=float, default=None, help=f"m (supuesto {config.ANCHO_CARRIL_M})")
     p.add_argument(
-        "--con-exclusiones", action="store_true", help="forzar exclusiones OSM (por defecto: automáticas con índice)"
+        "--con-exclusiones", action="store_true", help="forzar exclusiones OSM (defecto: auto)"
     )
     p.add_argument("--json", metavar="ARCHIVO")
     p.add_argument("--csv", metavar="ARCHIVO")
