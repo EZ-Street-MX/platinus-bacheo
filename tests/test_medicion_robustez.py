@@ -20,9 +20,9 @@ from platinus.segmentacion import SegmentadorClasico  # noqa: E402
 from .sintetico import X0, Y0, fetch_falso  # noqa: E402
 
 
-def _geotiff(ruta, gsd, *, ruido=0.0, x_corte=None, semilla=0):
+def _geotiff(ruta, gsd, *, ruido=0.0, x_corte=None, semilla=0, desfase=0.0):
     """Devuelve (ruta, m² pintados). Dos calzadas de ~1000 × 7 m; `ruido` = sigma; `x_corte` = X final (m)."""
-    x_min, y_max = X0 - 100.0, Y0 + 100.0
+    x_min, y_max = X0 - 100.0 + desfase, Y0 + 100.0 + desfase  # desfase: malla no alineada a múltiplos del GSD
     ancho_m = 1200.0 if x_corte is None else x_corte - x_min
     w, h = int(round(ancho_m / gsd)), int(round(200 / gsd))
     rgb = np.empty((h, w, 3), np.float32)
@@ -51,7 +51,7 @@ def _medir(ruta):
 @pytest.mark.parametrize("gsd", [0.3, 0.5, 1.0])
 def test_error_por_resolucion(tmp_path, gsd):
     ruta, verdad = _geotiff(tmp_path / "o.tif", gsd)
-    assert _medir(ruta)["asfalto_m2"] == pytest.approx(verdad, rel=0.05)  # 0.3 m/px mide -4.3 % (sesgo sin diagnosticar, ver HANDOFF)
+    assert _medir(ruta)["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
 
 
 def test_error_con_ruido_moderado(tmp_path):
@@ -75,3 +75,10 @@ def test_cobertura_parcial_se_reporta(tmp_path):
     assert r["cobertura_imagen_pct"] < 80.0
     assert r["fuera_de_imagen_m2"] > 0
     assert any("cubre" in a for a in r["advertencias"])
+
+
+@pytest.mark.parametrize("gsd,desfase", [(0.3, 0.0), (0.5, 0.2), (0.25, 0.07)])
+def test_malla_no_alineada_no_difumina_bordes(tmp_path, gsd, desfase):
+    """Regresión: el recorte remuestreaba a una malla absoluta y los píxeles de borde se perdían (−4 % a 0.3 m)."""
+    ruta, verdad = _geotiff(tmp_path / "o.tif", gsd, desfase=desfase)
+    assert _medir(ruta)["asfalto_m2"] == pytest.approx(verdad, rel=0.01)
