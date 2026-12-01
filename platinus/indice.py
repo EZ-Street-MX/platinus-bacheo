@@ -9,9 +9,10 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
+import shapely
 from pyproj import Transformer
 from shapely.geometry import LineString, box, shape
-from shapely.ops import transform as reproyectar
 
 from . import alias, config, exclusiones, names, overpass
 
@@ -98,7 +99,7 @@ def _leer_pbf(ruta, bbox):
                 except (RuntimeError, osmium.InvalidLocationError):
                     continue
                 if g.intersects(zona):
-                    g = reproyectar(transformar, g).buffer(0)
+                    g = shapely.transform(g, lambda a: np.column_stack(transformar(*a.T))).buffer(0)
                     if not g.is_empty:
                         poligonos[via.id] = exclusiones.tipo_de(via.tags), g
             continue

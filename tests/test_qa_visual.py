@@ -4,10 +4,10 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+import shapely
 from pyproj import Transformer
 from rasterio.transform import from_origin
 from shapely.geometry import box, mapping
-from shapely.ops import transform
 
 _spec = importlib.util.spec_from_file_location(
     "qa_visual", Path(__file__).resolve().parent.parent / "scripts" / "qa_visual.py"
@@ -17,7 +17,8 @@ _spec.loader.exec_module(qa)
 
 
 def _wgs(g):
-    return mapping(transform(Transformer.from_crs(32612, 4326, always_xy=True).transform, g))
+    t = Transformer.from_crs(32612, 4326, always_xy=True).transform
+    return mapping(shapely.transform(g, lambda a: np.column_stack(t(a[:, 0], a[:, 1]))))
 
 
 def test_qa_visual_sintetico(tmp_path):

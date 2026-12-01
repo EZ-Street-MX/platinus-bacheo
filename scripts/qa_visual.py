@@ -15,13 +15,14 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+import shapely
 from PIL import Image
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject, transform_bounds
 from shapely.geometry import box, shape
-from shapely.ops import transform, unary_union
+from shapely.ops import unary_union
 
 RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
@@ -45,7 +46,7 @@ def geometrias_utm(vialidad: dict) -> dict:
     out = {}
     for k, v in (vialidad.get("geometrias_categorias") or {}).items():
         if v:
-            g = transform(t, shape(v.get("geometry", v)))
+            g = shapely.transform(shape(v.get("geometry", v)), lambda a: np.column_stack(t(a[:, 0], a[:, 1])))
             if not g.is_empty:
                 out[k] = g
     return out

@@ -488,6 +488,22 @@ def api_medir_auto_kmz(nombre: str) -> Response:
     )
 
 
+@app.get("/api/prioritarias")
+def api_prioritarias() -> dict:
+    import csv
+
+    from platinus.prioritarias import PRIORITARIAS
+
+    filas: list[dict] = []
+    ruta = Path(__file__).resolve().parent.parent / "docs" / "evaluacion" / "prioritarias_inegi.csv"
+    try:
+        with ruta.open(encoding="utf-8", errors="replace", newline="") as f:
+            filas = [dict(r) for r in csv.DictReader(f)]
+    except (OSError, csv.Error):
+        pass
+    return {"prioritarias": list(PRIORITARIAS), "inegi": filas}
+
+
 @app.on_event("startup")
 def _arrancar_vigia() -> None:
     """Con PLATINUS_VIGIA=1 busca imágenes abiertas nuevas en segundo plano (no bloquea el arranque)."""
