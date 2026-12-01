@@ -22,6 +22,7 @@ from .segmentacion import (
     OTRO,
     VEGETACION,
     Segmentador,
+    SegmentadorClasico,
 )
 
 
@@ -53,13 +54,25 @@ def _rasterizar(geom, transform, shape) -> np.ndarray:
     return features.rasterize([(geom, 1)], out_shape=shape, transform=transform, fill=0, dtype="uint8")
 
 
+def crear_segmentador() -> Segmentador:
+    if config.SEGMENTADOR == "clasico":
+        return SegmentadorClasico()
+    if config.SEGMENTADOR == "onnx":
+        from .segmentador_onnx import SegmentadorONNX
+
+        return SegmentadorONNX(config.RUTA_MODELO_ONNX)
+    raise ValueError("PLATINUS_SEGMENTADOR debe ser clasico u onnx")
+
+
 def medir(
     nombre: str,
     orto,
-    segmentador: Segmentador,
+    segmentador: Segmentador | None = None,
     *,
     fetch: Callable[[str], dict] | None = None,
 ) -> dict:
+    if segmentador is None:
+        segmentador = crear_segmentador()
     raster, vectorizar = _modulos()
     import rasterio
 

@@ -296,7 +296,7 @@ def api_medir(req: MedirRequest) -> dict:
     from platinus.overpass import OverpassError
 
     medir = _find("platinus.medicion", ("medir",))
-    segmentador = _find("platinus.segmentacion", ("SegmentadorClasico",))
+    segmentador = _find("platinus.medicion", ("crear_segmentador",))
     if medir is None or segmentador is None:
         raise HTTPException(501, "Motor de medición por imagen no disponible")
     abrir = _abrir_ortofoto()
