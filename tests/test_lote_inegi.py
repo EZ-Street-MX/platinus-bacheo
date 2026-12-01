@@ -21,10 +21,22 @@ def test_lote_reanuda_sin_repetir_y_marca_anomalias(tmp_path, monkeypatch):
             "cobertura_imagen_pct": 70,
         }],
     })
-    assert lote.main(["--csv", str(ruta)]) == 0
-    assert lote.main(["--csv", str(ruta)]) == 0
+    assert lote.main(["--catalogo", "--csv", str(ruta)]) == 0
+    assert lote.main(["--catalogo", "--csv", str(ruta)]) == 0
     assert llamadas == ["Boulevard Sol"]
     fila, = lote.leer_csv(ruta)
     assert fila["m2_por_m"] == "3.2"
     assert fila["anomalias"] == "cobertura<90%|m2/m fuera de [6,60]"
     assert fila["hojas"] == "H12D41"
+
+
+def test_lote_por_defecto_usa_prioritarias(tmp_path, monkeypatch):
+    import scripts.medir_bulevares_inegi as lote
+    from platinus.prioritarias import PRIORITARIAS
+
+    vistas = []
+    monkeypatch.setattr(lote, "Http", lambda: None)
+    fila = lambda n, http: vistas.append(n) or {"vialidad": n, "errores": ""}  # noqa: E731
+    monkeypatch.setattr(lote, "fila_vialidad", fila)
+    assert lote.main(["--csv", str(tmp_path / "x.csv")]) == 0
+    assert vistas == list(PRIORITARIAS)

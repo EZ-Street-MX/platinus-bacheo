@@ -180,6 +180,11 @@ def gsd_max(fuente: str | None) -> float:
 VIGIA_DESCARGA_INEGI = os.environ.get("VIGIA_DESCARGA_INEGI", "0" if os.environ.get("CI") else "1") == "1"
 # unificada descarga sola las hojas INEGI que falten para la vialidad pedida (cobertura de toda la ciudad)
 AUTO_INEGI = os.environ.get("PLATINUS_AUTO_INEGI", "0" if os.environ.get("CI") else "1") == "1"
+# Tramos sin respaldo en imagen histórica (#118, unificada): heurística, criterio de revisión
+EVID_TRAMO_M = 25.0
+EVID_FRANJA_M = 3.0  # semiancho de la franja sobre el eje
+EVID_DATOS_MIN = 0.9  # fracción mínima de la franja con datos de imagen
+EVID_PAVIMENTO_MIN = 0.2  # bajo esto, la vía OSM no se ve pavimentada en la imagen
 VIGIA_TIMEOUT_S = 60
 VIGIA_REINTENTOS = 3
 VIGIA_MAX_BYTES = 512 * 1024**2  # igual que el límite de la API de ortofotos

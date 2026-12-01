@@ -204,11 +204,11 @@ def _tramos_sin_evidencia(corr, zona_estimada, resultado):
     for via in corr.vias:
         doble = corr.sentidos[via.id] == corridor.SENT_AMBOS
         ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_M, config.RANGO_ANCHO_CARRIL_M)
-        for eje in area.cortar(via.linea, 25.0):
-            franja = eje.buffer(3.0, cap_style="flat")
-            if franja.area == 0 or datos.intersection(franja).area < 0.9 * franja.area:
+        for eje in area.cortar(via.linea, config.EVID_TRAMO_M):
+            franja = eje.buffer(config.EVID_FRANJA_M, cap_style="flat")
+            if franja.area == 0 or datos.intersection(franja).area < config.EVID_DATOS_MIN * franja.area:
                 continue
-            if pavimento.intersection(franja).area < 0.2 * franja.area:
+            if pavimento.intersection(franja).area < config.EVID_PAVIMENTO_MIN * franja.area:
                 candidatos.append(area.buffer_linea(eje, ancho.nom_m).intersection(zona_estimada))
     return unary_union(candidatos)
 

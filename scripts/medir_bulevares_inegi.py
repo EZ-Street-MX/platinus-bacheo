@@ -52,7 +52,7 @@ def fila_vialidad(nombre, http):
     alertas = []
     if cobertura < 90:
         alertas.append("cobertura<90%")
-    if razon is None or not 6 <= razon <= 60:
+    if razon is None or not 6 <= razon <= 60:  # provisional: criterio de revisión sin fuente
         alertas.append("m2/m fuera de [6,60]")
     return {
         "vialidad": nombre,
@@ -70,10 +70,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("vialidades", nargs="*", help="selección exacta de nombres del catálogo")
     parser.add_argument("--limite", type=int, default=10)
+    parser.add_argument("--catalogo", action="store_true", help="usar catálogo, no PRIORITARIAS")
     parser.add_argument("--csv", type=Path, default=Path("docs/evaluacion/inegi_bulevares.csv"))
     args = parser.parse_args(argv)
     if args.limite < 1:
         parser.error("--limite debe ser positivo")
+    if not args.vialidades and not args.catalogo:  # por defecto: las vialidades obligatorias del usuario
+        from platinus.prioritarias import PRIORITARIAS
+
+        return _medir_lista(list(PRIORITARIAS), args.csv)
     catalogo, _ = ciudad.catalogo(clases=["troncal", "primaria", "secundaria"])
     catalogo.sort(key=lambda v: (-v["longitud_ejes_m"], v["id"]))
     candidatos = {v["id"]: v["nombre"] for v in catalogo}
@@ -100,6 +105,26 @@ def main(argv=None):
         guardar_csv(args.csv, filas)
         print(f"{nombre}: cobertura {nueva.get('cobertura_pct', 'n/d')} %, {nueva['errores']}", flush=True)
     return int(any(fila["errores"] for fila in filas if names.normalize(fila["vialidad"]) in seleccion))
+
+
+
+
+def _medir_lista(nombres: list[str], ruta: Path) -> int:
+    filas = leer_csv(ruta)
+    completas = {names.normalize(f["vialidad"]) for f in filas if not f["errores"]}
+    http = Http()
+    for nombre in nombres:
+        clave = names.normalize(nombre)
+        if clave in completas:
+            continue
+        try:
+            nueva = fila_vialidad(nombre, http)
+        except Exception as exc:  # noqa: BLE001 - una vialidad fallida no detiene el lote
+            print(f"{nombre}: {exc}", file=sys.stderr, flush=True)
+            nueva = {"vialidad": nombre, "errores": str(exc)}
+        filas = [f for f in filas if names.normalize(f["vialidad"]) != clave] + [nueva]
+        guardar_csv(ruta, filas)
+    return 0
 
 
 if __name__ == "__main__":
