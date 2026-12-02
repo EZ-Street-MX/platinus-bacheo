@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLATINUS · Mapa de diagnóstico</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+#mapas{flex:1;min-width:0;display:grid;grid-template-columns:1fr;gap:2px}
+#mapas.lado{grid-template-columns:1fr 1fr}
+#mapas>div{min-height:0}
+#mapas .rot{position:absolute;z-index:500;background:#fffc;padding:2px 8px;margin:8px 8px 0 48px;border-radius:4px;font-size:12px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid #0004}
+#leyenda td,#leyenda th{text-align:left}#leyenda td:not(:first-child),#leyenda th:not(:first-child){text-align:right}
+#diag dd{text-align:left;overflow-wrap:anywhere}#diag dl{grid-template-columns:auto 1fr}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><span class="logo">P</span><div><b>PLATINUS</b><small>Mapa de diagnóstico</small></div></div><a href="/" style="color:#fff">Volver al análisis</a></header>
+<main>
+  <aside id="panel" aria-label="Controles del mapa de diagnóstico">
+    <section class="card">
+      <h2>Vialidad y motor</h2>
+      <label for="via">Vialidad</label>
+      <input id="via" list="vias" maxlength="120" autocomplete="off"><datalist id="vias"></datalist>
+      <div class="row">
+        <div><label for="motorA">Motor A</label><select id="motorA"></select></div>
+        <div><label for="motorB">Motor B (comparar)</label><select id="motorB"><option value="">— ninguno —</option></select></div>
+      </div>
+      <label for="modo">Comparación</label>
+      <select id="modo"><option value="sup">Superpuesto (B en contorno azul)</option><option value="lado">Lado a lado</option></select>
+      <div class="btns" style="margin-top:10px"><button id="cargar" class="primary" style="margin:0;flex:1">Cargar resultado guardado</button>
+        <button id="calcular" title="Solo si no hay resultado guardado; puede tardar">Calcular y guardar</button></div>
+      <div id="status" role="status" aria-live="polite"></div>
+    </section>
+    <section class="card" id="leyenda" aria-label="Leyenda y áreas"></section>
+    <section class="card" id="diag" aria-live="polite"><h2>Diagnóstico</h2><p class="small">Haga clic en un polígono del mapa.</p></section>
+  </aside>
+  <div id="mapas"><div id="mapA" aria-label="Mapa de diagnóstico"></div></div>
+</main>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="mapa.js"></script>
+</body>
+</html>

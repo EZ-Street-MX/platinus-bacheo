@@ -853,5 +853,9 @@ def api_ciudad_excel(id_: UUID) -> Response:
                     headers={"Content-Disposition": 'attachment; filename="hermosillo.xlsx"'})
 
 
+from . import mapa as _mapa  # noqa: E402
+
+app.include_router(_mapa.router)
+
 if WEB_DIR.is_dir():
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
