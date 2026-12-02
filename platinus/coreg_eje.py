@@ -9,6 +9,7 @@ dentro de la banda. Un tramo se mueve solo si el pico es alto, único y supera a
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from rasterio.transform import from_origin
 from shapely import affinity
 from shapely.geometry import LineString
@@ -271,4 +272,6 @@ def alinear_prior(lineas: list[LineString], prior, ruta_imagen, gsd: float | Non
         return prior, [{"movido": False, "motivo": f"error: {e}"}]
     if not partes or not any(i["movido"] for i in info):
         return prior, info
-    return unary_union([*partes, _poligonos(prior.difference(unary_union(regiones)))]), info
+    union = unary_union([*partes, _poligonos(prior.difference(unary_union(regiones)))])
+    # rejilla de 1 cm: los desplazamientos distintos entre tramos vecinos dejan astillas/huecos degenerados
+    return shapely.set_precision(union.buffer(0), 0.01), info

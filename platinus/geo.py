@@ -28,11 +28,18 @@ def a_geojson(geom: BaseGeometry | None) -> dict | None:
     """Geometría UTM -> GeoJSON WGS84 (6 decimales); None si está vacía."""
     if geom is None or geom.is_empty:
         return None
+    if geom.geom_type == "GeometryCollection":  # líneas/puntos residuales rompen make_valid (mixed-dimension)
+        geom = solo_poligonos(geom)
+        if geom.is_empty:
+            return None
     wgs = shapely.transform(geom, lambda c: np.column_stack(_VUELTA.transform(c[:, 0], c[:, 1])))
     try:
         wgs = shapely.set_precision(wgs, 1e-6)
     except shapely.errors.GEOSException:  # geometría casi degenerada (p. ej. imagen muy ruidosa)
-        wgs = shapely.make_valid(shapely.set_precision(wgs, 1e-6, mode="pointwise"))
+        try:
+            wgs = shapely.make_valid(shapely.set_precision(wgs, 1e-6, mode="pointwise"))
+        except shapely.errors.GEOSException:  # ni así: se conserva la geometría válida sin redondear
+            pass  # to_geojson redondea a 6 decimales
     return json.loads(shapely.to_geojson(wgs))
 
 
