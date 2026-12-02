@@ -137,7 +137,8 @@ def estimar_tramo(tramo: LineString, prior, rgb, valida, transform, gsd: float) 
 
     Perfil transversal de oscuridad + croma (mediana a lo largo del tramo) -> pavimento candidato (grupo
     oscuro y poco cromático) -> se busca el desplazamiento t (|t| <= COREG_EJE_MAX_M) que cubre la banda del
-    prior con pavimento. Si el prior ya cae en el pavimento no se mueve; entre posiciones equivalentes se elige
+    prior con pavimento. Si el prior ya cae en el pavimento no se mueve;
+    entre posiciones equivalentes se elige
     el centro de la meseta. Sin dos grupos separados (sin evidencia), pico ambiguo (varias mesetas) o pico en
     el borde de la búsqueda, no se mueve y el motivo queda en el resultado.
     """
