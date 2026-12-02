@@ -103,6 +103,120 @@ def api_resultado(
     return res
 
 
+# --- Ancho actual por fotos de calle Mapillary 2023+ (contrato: docs/contrato-diagnostico.md) ---
+_METODOS = {"imagen": "{slug}.geojson", "sfm": "{slug}_3d.geojson"}
+_RADIO_COMPARA_M = 30.0  # medio ancho de la ventana (barra de extremos planos) que mide el ancho del motor
+
+
+def _dir_mly() -> Path:
+    return _raiz() / "mapillary"
+
+
+def _cobertura_csv() -> list[dict]:
+    import csv
+
+    try:
+        ruta = Path(__file__).resolve().parent.parent / "docs" / "evaluacion" / "mapillary_cobertura.csv"
+        with ruta.open(encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+    except OSError:
+        return []
+
+
+def listar_mapillary() -> dict:
+    vias: dict[str, dict] = {}
+    for m, patron in _METODOS.items():
+        sufijo = patron.format(slug="")
+        for f in sorted(_dir_mly().glob("*" + sufijo)):
+            if (m == "sfm") != f.name.endswith("_3d.geojson"):
+                continue
+            slug = f.name[: -len(sufijo)]
+            vias.setdefault(slug, {"via": slug, "metodos": []})["metodos"].append(m)
+    return {"vias": list(vias.values()), "cobertura": _cobertura_csv()}
+
+
+def _ancho_motor(tramo: dict, asfalto, f_utm) -> dict:
+    """Ancho 2010 del motor en el tramo = área de asfalto en una ventana de extremos planos / longitud."""
+    from shapely.geometry import shape
+    from shapely.ops import transform
+
+    g = transform(f_utm, shape(tramo["geometry"]))
+    if g.geom_type != "LineString" or g.length < 1:
+        return {}
+    a = asfalto.intersection(g.buffer(_RADIO_COMPARA_M, cap_style="flat")).area
+    return {"ancho_motor_2010_m": round(a / g.length, 2)} if a > 0 else {}
+
+
+def _asfalto_motor(nombre: str):
+    """Unión (UTM 32612) de medido+inferido del motor guardado, 'anterior' primero; None si no hay."""
+    from pyproj import Transformer
+    from shapely.geometry import shape
+    from shapely.ops import transform, unary_union
+
+    for motor in ("anterior", None):
+        res = cargar(nombre, motor)
+        if not res:
+            continue
+        gc = (res.get("vialidades") or [{}])[0].get("geometrias_categorias") or {}
+        t = Transformer.from_crs(4326, 32612, always_xy=True).transform
+        partes = []
+        for cat in ("medido", "inferido"):
+            g = gc.get(cat)
+            if not g:
+                continue
+            geoms = [x["geometry"] for x in g["features"]] if g.get("type") == "FeatureCollection" else [g]
+            partes += [transform(t, shape(x)) for x in geoms if x]
+        if partes:
+            return unary_union(partes), t, motor or version_motor()
+    return None
+
+
+def cargar_mapillary(via: str, metodo: str = "imagen", comparar: bool = True) -> dict | None:
+    slug = _etiqueta(via)
+    ruta = _dir_mly() / _METODOS[metodo].format(slug=slug)
+    try:
+        fc = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    fc["metodo_capa"] = metodo
+    if comparar:
+        try:
+            ref = _asfalto_motor(via) or _asfalto_motor(slug.replace("-", " "))
+            if ref:
+                asf, t, motor = ref
+                for f in fc.get("features", []):
+                    p = f.setdefault("properties", {})
+                    try:
+                        m = _ancho_motor(f, asf, t)
+                    except Exception:  # noqa: BLE001 - un tramo malo no tumba la capa
+                        continue
+                    if m and p.get("ancho_m") is not None:
+                        d = p["ancho_m"] - m["ancho_motor_2010_m"]
+                        pct = round(100 * d / m["ancho_motor_2010_m"], 1)
+                        m.update(motor_comparado=motor, dif_m=round(d, 2), dif_pct=pct)
+                    p.update(m)
+        except Exception:  # noqa: BLE001 - comparación opcional
+            pass
+    return fc
+
+
+@router.get("/mapillary/vias")
+def api_mly_vias() -> dict:
+    return listar_mapillary()
+
+
+@router.get("/mapillary")
+def api_mly(
+    via: Annotated[str, Query(min_length=1, max_length=120)],
+    metodo: Annotated[str, Query(pattern="^(imagen|sfm)$")] = "imagen",
+    comparar: bool = True,
+) -> dict:
+    fc = cargar_mapillary(via, metodo, comparar)
+    if fc is None:
+        raise HTTPException(404, "Sin datos de fotos de calle para esa vialidad y método")
+    return fc
+
+
 def importar(nombre: str, ruta_json: Path, motor: str | None = None) -> Path:
     """Registra un JSON unificado ya calculado como versión `motor` (p. ej. el motor anterior)."""
     res = json.loads(Path(ruta_json).read_text(encoding="utf-8"))

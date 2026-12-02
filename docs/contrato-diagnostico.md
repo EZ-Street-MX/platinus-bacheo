@@ -24,3 +24,14 @@ Todas son opcionales. Ausente en un polígono incierto se muestra «sin diagnós
   caché (404 si falta; solo `calcular=true` recalcula y guarda). Para fijar el «motor anterior» antes de cambiar el código:
   `python -m platinus.mapa "Nombre" resultado.json --motor anterior`. Demo sintética: `python -m scripts.demo_mapa`.
 - Comparación: `/mapa.html?via=Nombre&a=anterior&b=nuevo` (superpuesto o lado a lado).
+
+## Ancho actual por fotos de calle (Mapillary 2023+)
+- Entrada: `DATA_DIR/resultados/mapillary/<slug-via>.geojson` (`metodo:"imagen"`) y `<slug-via>_3d.geojson` (`metodo:"sfm"`); `<slug>` = `mapa._etiqueta(nombre)`.
+  `FeatureCollection` WGS84, un Feature `LineString` por tramo de 50 m con `ancho_m`, `ancho_min_m`, `ancho_max_m`, `fecha_mas_reciente`,
+  `n_fotos`, `metodo`, `confianza` (0–1), `material` (opcional). Tramo sin foto reciente: `n_fotos` 0 o `ancho_m` nulo (se pinta en la capa de cobertura).
+- `docs/evaluacion/mapillary_cobertura.csv`: cobertura por vía (columnas libres; la API las devuelve tal cual).
+- `GET /api/mapa/mapillary/vias` → `{vias:[{via,metodos}], cobertura:[...]}`; `GET /api/mapa/mapillary?via=&metodo=imagen|sfm[&comparar=false]`
+  → el GeoJSON; 404 si no existe.
+- Comparación: si hay resultado del motor en caché (`anterior`, si no el vigente) se añaden `ancho_motor_2010_m` (área medido+inferido en
+  ventana de ±30 m con extremos planos ÷ longitud del tramo), `dif_m`, `dif_pct` y `motor_comparado`. Es solo comparación de dos fuentes, no validación.
+- El mapa avisa la fecha de cada fuente (motor: imagen ~2010; fotos: 2023+). Sintético ≠ real: marque `modo`/`SINTÉTICO` en las propiedades.

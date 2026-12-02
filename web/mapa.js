@@ -79,7 +79,7 @@ function leyenda() {
   $('leyenda').innerHTML = h + '</table>' + (va?.advertencias || []).map((a) => `<p class="warn">${esc(a)}</p>`).join('');
 }
 
-function render() {
+var render = function () {
   const lado = $('modo').value === 'lado' && datos.B;
   $('mapas').classList.toggle('lado', !!lado);
   if (lado && !mapas.B) {
@@ -95,7 +95,7 @@ function render() {
   const caja = mapas.A.grupo.getLayers().map((l) => l.getBounds?.()).filter((b) => b && b.isValid());
   if (caja.length) mapas.A.fitBounds(caja.reduce((a, b) => a.extend(b)), {padding: [30, 30], maxZoom: 19});
   leyenda();
-}
+};
 
 async function pedir(nombre, motor, calcular) {
   const q = new URLSearchParams({nombre}); if (motor) q.set('motor', motor); if (calcular) q.set('calcular', 'true');
@@ -135,4 +135,84 @@ $('cargar').onclick = () => cargar(false);
 $('calcular').onclick = () => cargar(true);
 $('modo').onchange = () => datos.A && render();
 $('motorB').onchange = () => $('via').value && cargar();
-iniciar();
+
+// --- Capas de fotos de calle Mapillary 2023+ (contrato: docs/contrato-diagnostico.md) ---
+const RANGOS = [[0, 4, '#4575b4'], [4, 6, '#74add1'], [6, 8, '#fee090'], [8, 10, '#fdae61'], [10, 14, '#f46d43'], [14, 99, '#a50026']];
+const colorAncho = (w) => (RANGOS.find((r) => w >= r[0] && w < r[1]) || RANGOS[RANGOS.length - 1])[2];
+const ANIO_MIN = 2023;
+let mly = null, capaAncho = null, capaCob = null;
+const signo = (n) => (n > 0 ? '+' : '') + fmt(n);
+
+function popupMly(p) {
+  const iv = p.ancho_min_m != null && p.ancho_max_m != null ? ` (${fmt(p.ancho_min_m)}–${fmt(p.ancho_max_m)})` : '';
+  let h = `<b>Ancho ${fmt(p.ancho_m)} m</b>${iv}<br>Fecha más reciente: ${esc(p.fecha_mas_reciente || '—')}<br>Fotos: ${esc(p.n_fotos ?? '—')} · Método: ${esc(p.metodo || '—')}` +
+    `<br>Confianza: ${p.confianza != null ? fmt(p.confianza * 100) + ' %' : '—'}<br>Material: ${esc(p.material || '—')}`;
+  if (p.ancho_motor_2010_m != null) {
+    h += `<hr style="margin:4px 0">Motor (imagen ~2010${p.motor_comparado ? ', ' + esc(p.motor_comparado) : ''}): ${fmt(p.ancho_motor_2010_m)} m` +
+      (p.dif_m != null ? `<br>Diferencia: ${signo(p.dif_m)} m (${signo(p.dif_pct)} %)` : '');
+  }
+  return h + (/sint[ée]tic/i.test(JSON.stringify(p)) ? '<br><b>SINTÉTICO (no es medición real)</b>' : '');
+}
+const reciente = (p) => p.ancho_m != null && (p.n_fotos || 0) > 0 && parseInt(String(p.fecha_mas_reciente || '').slice(0, 4), 10) >= ANIO_MIN;
+
+function dibujarMly(fitMly = false) {
+  const m = mapas.A;
+  [capaAncho, capaCob].forEach((c) => c && m.removeLayer(c));
+  capaAncho = capaCob = null;
+  if (!mly) return;
+  if ($('mlyAncho').checked) {
+    capaAncho = L.geoJSON(mly, {
+      filter: (f) => f.properties.ancho_m != null,
+      style: (f) => ({color: colorAncho(f.properties.ancho_m), weight: 6, opacity: .25 + .75 * Math.min(1, Math.max(0, f.properties.confianza ?? .5)), lineCap: 'butt'}),
+      onEachFeature: (f, l) => l.bindPopup(popupMly(f.properties)),
+    }).addTo(m);
+  }
+  if ($('mlyCob').checked) {
+    capaCob = L.geoJSON(mly, {
+      style: (f) => ({color: reciente(f.properties) ? '#2e9e4f' : '#d63a3a', weight: 4, opacity: .85, dashArray: reciente(f.properties) ? null : '4 4'}),
+      onEachFeature: (f, l) => l.bindTooltip(reciente(f.properties) ? 'Con foto reciente (' + esc(f.properties.fecha_mas_reciente) + ')' : 'Sin foto reciente', {sticky: true}),
+    }).addTo(m);
+  }
+  const hay = [capaAncho, capaCob].find(Boolean);
+  if (hay && hay.getBounds().isValid() && fitMly) { m.invalidateSize(); m.fitBounds(hay.getBounds(), {padding: [30, 30], maxZoom: 19}); }
+  let l = '';
+  if (capaAncho) l += '<b>Ancho (m)</b> · opacidad = confianza<br>' + RANGOS.map((r) => `<span class="sw" style="background:${r[2]}"></span>${r[0]}–${r[1] === 99 ? '+' : r[1]} `).join('');
+  if (capaCob) l += '<br><span class="sw" style="background:#2e9e4f"></span>con foto 2023+ <span class="sw" style="background:#d63a3a"></span>sin foto reciente';
+  $('mlyLeyenda').innerHTML = l;
+  avisoFecha();
+}
+
+function avisoFecha() {
+  const f = (mly?.features || []).map((x) => x.properties.fecha_mas_reciente).filter(Boolean).sort();
+  const partes = [];
+  if (datos.A) partes.push('Polígonos del motor: imagen aérea ~2010');
+  if (capaAncho || capaCob) partes.push('Fotos de calle: ' + (f.length ? `${f[0]} a ${f[f.length - 1]}` : '2023+') + (mly?.features?.some((x) => /sint[ée]tic/i.test(JSON.stringify(x.properties))) ? ' (SINTÉTICO)' : ''));
+  $('aviso').textContent = partes.length ? 'Fecha de la información → ' + partes.join(' · ') : '';
+  $('aviso').style.display = partes.length ? '' : 'none';
+}
+
+async function cargarMly() {
+  const via = $('via').value.trim(); mly = null;
+  if (!via || !($('mlyAncho').checked || $('mlyCob').checked)) { dibujarMly(); return; }
+  try {
+    const r = await fetch('/api/mapa/mapillary?' + new URLSearchParams({via, metodo: $('mlyMetodo').value}));
+    if (!r.ok) throw new Error(r.status === 404 ? 'Sin datos de fotos de calle para esta vialidad' : 'Error ' + r.status);
+    mly = await r.json();
+    $('mlyInfo').textContent = `${mly.features.length} tramos de 50 m`;
+  } catch (e) { $('mlyInfo').textContent = e.message; }
+  dibujarMly(true);
+}
+['mlyAncho', 'mlyCob', 'mlyMetodo'].forEach((id) => { $(id).onchange = cargarMly; });
+$('via').addEventListener('change', () => { if ($('mlyAncho').checked || $('mlyCob').checked) cargarMly(); });
+const _render = render; render = function () { _render(); dibujarMly(); };
+
+async function iniciarMly() {
+  try {
+    const info = await (await fetch('/api/mapa/mapillary/vias')).json();
+    $('vias').innerHTML += info.vias.map((v) => `<option value="${esc(v.via)}">`).join('');
+    $('mlyInfo').textContent = info.vias.length ? `${info.vias.length} vías con datos` : 'Aún no hay vías con fotos de calle';
+    const sel = new URLSearchParams(location.search);
+    if (sel.get('mly')) { $('mlyAncho').checked = sel.get('mly') !== 'cob'; $('mlyCob').checked = sel.get('mly') !== 'ancho'; await cargarMly(); }
+  } catch (e) { $('mlyInfo').textContent = 'API de fotos de calle no disponible'; }
+}
+iniciar().then(iniciarMly);
