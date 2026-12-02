@@ -140,3 +140,11 @@ imágenes (rerun reanuda y no recalcula filas existentes).
 Cuando haya filas, el resumen se reporta como consistencia entre imágenes,
 no verdad de campo: dos clasificaciones de imágenes de fechas y resolución
 distintas pueden diferir por cambios reales de la vía entre 2010 y 2020.
+
+## Lote INEGI prioritarias + Periférico Sur (issue #126, motor 45634f6, 2026-12-02)
+- 52 vialidades, 0 errores del motor. Tiempo total de cómputo: 1831 s (suma de `tiempo_s`).
+- m2 medido 5 105 819; inferido 45 999; incierto 1 050 096; estimado 253 599 (`docs/evaluacion/prioritarias_inegi.csv`).
+- Cobertura de imagen 0 % (sin ortofoto INEGI): Calle Nayarit, Calle José Carmelo, Paseo Río Sonora Norte/Sur,
+  Camino del Seri, Boulevard Francisco Serna, Avenida Mazatán, Avenida Quintana Roo.
+- m2/m fuera de [6,60] (criterio provisional): Calle Leandro P. Gaxiola 5.78, Vado del Río 4.69 y las de cobertura 0 con 0.0.
+- Sin referencia independiente: son cifras del motor, no validación de precisión.
