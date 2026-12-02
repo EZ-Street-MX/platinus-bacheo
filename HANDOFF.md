@@ -33,6 +33,11 @@ solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,98
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
 Video y captura manual: excluidos por el usuario.
 
+## Mapa completo (2026-12-02)
+51/51 vías con motor «nuevo» (causa por zona incierta; m² = anterior; incierto medio 18.8 %; 42 fallo_algoritmo, 8 cambio_historico):
+docs/evaluacion/comparacion_motores.csv. Capas: fotos 2023+ (19 vías con ancho), cambio Sentinel-2 2017→2025 en 51 vías
+(scripts/cambio_sentinel2.py, docs/research/cambio-sentinel2.md; indicio, no medición). Codex: #141 export GPKG/KML ciudad.
+
 ## Bloqueos
 - Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
 - Hugging Face Space sin cupo; la app corre local con Docker.
@@ -40,8 +45,8 @@ Video y captura manual: excluidos por el usuario.
 ## Siguiente IA debe
 1. PRIORIDAD: imagen/medición reciente (2023+). Buscado y sin fuente libre VHR (docs/research/recientes-*.md, alt-*.md):
    OAM solo 0.3 km² (2020); Maxar Open/Umbra/Capella/PC/Copernicus 0; gobierno MX no publica (Catastro tiene vuelo interno).
-   Pendiente del usuario (cuentas gratuitas, una vez): Earthdata (CSDA: 62 escenas WV3 0.31 m 2020–2023, acceso por nivel
-   sin confirmar) y token Mapillary (fotos de calle → ancho por foto, PoC SegFormer en scripts/poc/calle_ancho.py).
+   CSDA WV3 (62 escenas 0.31 m): EULA solo investigadores con fondos NASA → NO usar (rehusado; recientes-catalogos.md).
+   Pendiente: token Mapillary nuevo para ~10 vías con 20–47 % cobertura (scripts/calle_lote.py --min-pct 20).
    Mapillary (token del usuario, solo env MLY): 51 vías ≥80 % cobertura en 10; ancho 2D por calzada ≈ +21 % vs 2010 (n=12),
    3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
    Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.

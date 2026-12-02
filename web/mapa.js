@@ -143,6 +143,7 @@ function dibujarMly() {
   const fuenteCob = cob || mly;
   if (fuenteCob && $('mlyCob').checked) {
     capaCob = L.geoJSON(fuenteCob, {
+      pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 3}),
       style: (f) => ({color: reciente(f.properties, !cob) ? '#2e9e4f' : '#d63a3a', weight: 4, opacity: .85, dashArray: reciente(f.properties, !cob) ? null : '4 4'}),
       onEachFeature: (f, l) => l.bindTooltip(reciente(f.properties, !cob) ? 'Con foto reciente (' + esc(f.properties.fecha_mas_reciente) + ')' : 'Sin foto reciente', {sticky: true}),
     }).addTo(m);
