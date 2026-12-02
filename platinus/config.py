@@ -251,3 +251,37 @@ FUND_IOU_MIN = 0.5  # iou predicho mínimo de SAM
 FUND_DINO_ESCALA = 3  # re-escalado previo a DINOv2 (parche ~4.7 m a 1 m/px)
 FUND_AUC_MIN = 0.9  # AUC de validación cruzada espacial mínima del clasificador auto-supervisado
 FUND_CHI2_ASFALTO = 16.27  # chi2(3, 0.999): color Lab compatible con el núcleo ajustado (borde)
+
+
+# Motor híbrido de visión por tramo (hibrido_vision.py): apagado; pesos en FUND_MODELOS_DIR. docs/research/motor-hibrido.md
+HIBV_ACTIVO = os.getenv("PLATINUS_HIBRIDO", "0") == "1"
+HIBV_UPERNET = (
+    os.getenv("PLATINUS_HIBV_UPERNET", "0") == "1"
+)  # voto opcional UperNet OpenEarthMap (models/oss)
+HIBV_UPERNET_DIR = os.getenv(
+    "PLATINUS_HIBV_UPERNET_DIR", "models/oss/hf_upernet-swin-openearthmap-road-segmentation"
+)
+HIBV_CELDA_M = 40.0  # longitud del tramo que se clasifica como fácil/difícil (m)
+HIBV_CORREDOR_M = 18.0  # semiancho del corredor que se asigna a cada tramo (m)
+HIBV_PRIOR_ANCHO_M = 8.0  # ancho del prior de entrada (búfer ±4 m) para estimar la longitud de eje
+HIBV_MIN_PRIOR_PX = 20  # tramos con menos píxeles de prior se dejan con el clásico (sin clasificar)
+HIBV_PRESUPUESTO_S_KM2 = (
+    150.0  # tiempo máx. de modelos pesados por km² de imagen; el resto de difíciles -> incierto
+)
+HIBV_COSTO_S_KM2 = 200.0  # costo estimado SAM2+DINOv2 (CPU 2 hilos, ver vision-fundacional.md)
+HIBV_MARGEN_M = 30.0  # margen del recorte alrededor de los tramos difíciles (m)
+HIBV_CROP_MIN_M = 200.0  # lado mínimo del recorte (DINOv2 necesita píxeles de eje y anillo)
+HIBV_VOTOS_MIN = 2  # métodos que deben marcar asfalto para "medido"; 1 voto = incierto
+HIBV_SOMBRA_REL = 0.6  # píxel en sombra si L < esta fracción de la mediana del corredor
+# Umbrales de dificultad (tramo difícil si cualquiera se cruza); calibrados con ventanas de ajuste (ver motor-hibrido.md)
+HIBV_CONTRASTE_MIN = 12.0  # niveles 0-255 (franja oscura vs flancos); menos = difícil
+HIBV_SOMBRA_MAX = 0.15
+HIBV_VEG_MAX = 0.15
+HIBV_TECHOS_MAX = 0.05  # fracción del corredor sobre huellas de edificios (solo si el llamador las entrega)
+HIBV_CAMELLON_MAX = 0.10  # fracción del corredor que el clásico marca camellón/banqueta
+HIBV_ACUERDO_MIN = 0.6  # fracción del eje que el clásico marca asfalto; menos = difícil
+HIBV_ANCHO_MAX_M = 16.0  # ancho de asfalto clásico (área/longitud de eje) sospechoso por sobredetección
+HIBV_ANCHO_MIN_M = 3.0
+HIBV_DESFASE_MAX_M = (
+    5.0  # desfase lateral eje-pavimento (ajustar_tramos) a partir del cual el clásico es dudoso
+)
