@@ -68,3 +68,8 @@ código no confirmado), SemanticDepth (segmentación + profundidad → ancho de 
 ## Siguiente paso (si se aprueba)
 Permitir hosts Mapillary + token → contar imágenes 2023+ por vía (≈1 h) → PoC sobre Solidaridad vs OAM 2020 (comparar_inegi_oam.py)
 con calibración de `h`. Prioridad: **solo si la cobertura 2023+ ≥ 1 foto/50 m** en las vías objetivo; si no, descartar.
+
+## Cobertura real Mapillary 2023+ (2026-12-02, API Graph con token del usuario)
+Fotos en bbox Hermosillo: ≥19,011 (2023), 1,885 (2025); 11/100 celdas saturadas (límite 2000) → cifras mínimas.
+% de estaciones cada 50 m con foto 2023+ a ≤ 25 m del eje: Morelos 100, Navarrete 97, Colosio 96, Periférico Sur 95,
+Solidaridad ≥ 37 (consulta saturada), Quiroga 4, Francisco Serna 4.
