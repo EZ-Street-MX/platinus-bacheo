@@ -35,7 +35,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from rasterio.windows import Window
 from scipy import ndimage as ndi
-from shapely.geometry import Polygon, box, shape
+from shapely.geometry import box, shape
 from shapely.ops import transform as sh_transform
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -48,19 +48,48 @@ CORREDOR_M, PRIOR_M, ENTORNO_M = 18.0, 4.0, 40.0  # ENTORNO: banda donde se eval
 EDIF_EROSION_M = 1.5  # negativos conservadores: absorbe desfase de registro/inclinación de fachadas
 # (nombre de búsqueda en el índice OSM, grupo, ventanas máx.)
 CALLES = [
-    ("Solidaridad", "bulevar", 4), ("Quiroga", "bulevar", 4), ("Navarrete", "bulevar", 3),
-    ("Colosio", "bulevar", 4), ("Morelos", "bulevar", 3), ("Luis Encinas", "bulevar", 4),
-    ("Monteverde", "bulevar", 2), ("Lázaro Cárdenas", "bulevar", 4), ("Francisco Serna", "bulevar", 3),
-    ("Periférico Sur", "bulevar", 2), ("Paseo Río Sonora", "cero_historico", 3),
-    ("Nayarit", "cero_historico", 2), ("José Carmelo", "cero_historico", 2),
-    ("Camino del Seri", "cero_historico", 3), ("Mazatán", "cero_historico", 2),
+    ("Solidaridad", "bulevar", 4),
+    ("Quiroga", "bulevar", 4),
+    ("Navarrete", "bulevar", 3),
+    ("Colosio", "bulevar", 4),
+    ("Morelos", "bulevar", 3),
+    ("Luis Encinas", "bulevar", 4),
+    ("Monteverde", "bulevar", 2),
+    ("Lázaro Cárdenas", "bulevar", 4),
+    ("Francisco Serna", "bulevar", 3),
+    ("Periférico Sur", "bulevar", 2),
+    ("Paseo Río Sonora", "cero_historico", 3),
+    ("Nayarit", "cero_historico", 2),
+    ("José Carmelo", "cero_historico", 2),
+    ("Camino del Seri", "cero_historico", 3),
+    ("Mazatán", "cero_historico", 2),
     ("Quintana Roo", "cero_historico", 2),
 ]  # "cero_historico": vías con 0 % medido en el lote #126 (bug TopologyException ya corregido)
 CAMPOS = (
-    "ventana", "calle", "grupo", "particion", "referencia", "ambito", "pos_ref_m2", "neg_ref_m2", "area_pred_m2",
-    "error_sup_m2", "error_sup_pct", "iou", "precision", "recall", "fp_m2", "fn_m2", "borde_m",
-    "fp_en_negativos_m2", "fp_en_negativos_pct", "contradice_inferido_m2", "incierto_pct",
-    "no_asfalto_color_pct", "tiempo_s", "ram_pico_mb",
+    "ventana",
+    "calle",
+    "grupo",
+    "particion",
+    "referencia",
+    "ambito",
+    "pos_ref_m2",
+    "neg_ref_m2",
+    "area_pred_m2",
+    "error_sup_m2",
+    "error_sup_pct",
+    "iou",
+    "precision",
+    "recall",
+    "fp_m2",
+    "fn_m2",
+    "borde_m",
+    "fp_en_negativos_m2",
+    "fp_en_negativos_pct",
+    "contradice_inferido_m2",
+    "incierto_pct",
+    "no_asfalto_color_pct",
+    "tiempo_s",
+    "ram_pico_mb",
 )
 _T = Transformer.from_crs(4326, 32612, always_xy=True).transform
 _T_inv = Transformer.from_crs(32612, 4326, always_xy=True).transform
@@ -121,18 +150,29 @@ def definir_ventanas() -> dict:
     todas, ocupadas = {}, ([(oam.x0, oam.y0)] if oam else [])
     for nombre, grupo, k in CALLES:
         cand = []
-        for ln in sorted(_lineas(box(480000, 3190000, 525000, 3245000), nombre), key=lambda x: (-x.length, x.wkt)):
+        for ln in sorted(
+            _lineas(box(480000, 3190000, 525000, 3245000), nombre), key=lambda x: (-x.length, x.wkt)
+        ):
             for d in np.arange(100.0, max(ln.length - 100.0, 101.0), 200.0):
                 p = ln.interpolate(d)
                 x0, y0 = round(p.x / 50) * 50 - LADO_M // 2, round(p.y / 50) * 50 - LADO_M // 2
-                hoja = next((h for h, b in hojas.items() if b[0] <= x0 and x0 + LADO_M <= b[2] and b[1] <= y0 and y0 + LADO_M <= b[3]), None)
+                hoja = next(
+                    (
+                        h
+                        for h, b in hojas.items()
+                        if b[0] <= x0 and x0 + LADO_M <= b[2] and b[1] <= y0 and y0 + LADO_M <= b[3]
+                    ),
+                    None,
+                )
                 if hoja:
                     cand.append((x0, y0, hoja))
         cand = sorted(set(cand))
         random.Random(SEMILLA ^ zlib.crc32(nombre.encode())).shuffle(cand)
         elegidas = []
         for x0, y0, hoja in cand:
-            if all(max(abs(x0 - a), abs(y0 - b)) >= LADO_M for a, b in ocupadas):  # sin traslape ni entre calles
+            if all(
+                max(abs(x0 - a), abs(y0 - b)) >= LADO_M for a, b in ocupadas
+            ):  # sin traslape ni entre calles
                 # presencia real de la vía en la ventana (>= 150 m)
                 caja = box(x0, y0, x0 + LADO_M, y0 + LADO_M)
                 if sum(l.intersection(caja).length for l in _lineas(caja, nombre)) >= 150:
@@ -147,12 +187,26 @@ def definir_ventanas() -> dict:
     vent = []
     for nombre, (grupo, el) in todas.items():
         for i, (x0, y0, hoja) in enumerate(el):
-            slug = nombre.lower().replace(" ", "_").replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u")
-            vent.append(Ventana(f"{slug}_{i}", nombre, grupo, "ajuste" if nombre in ajuste else "evaluacion", hoja, x0, y0))
+            slug = (
+                nombre.lower()
+                .replace(" ", "_")
+                .replace("á", "a")
+                .replace("é", "e")
+                .replace("í", "i")
+                .replace("ó", "o")
+                .replace("ú", "u")
+            )
+            vent.append(
+                Ventana(
+                    f"{slug}_{i}", nombre, grupo, "ajuste" if nombre in ajuste else "evaluacion", hoja, x0, y0
+                )
+            )
     if oam:
         vent.append(oam)
     return {
-        "semilla": SEMILLA, "lado_m": LADO_M, "crs": "EPSG:32612",
+        "semilla": SEMILLA,
+        "lado_m": LADO_M,
+        "crs": "EPSG:32612",
         "criterio": "partición por calle (hash con semilla); ventana OAM siempre en evaluación; ajuste = solo para calibrar métodos",
         "ventanas": [v.__dict__ for v in vent],
     }
@@ -168,7 +222,14 @@ def _ventana_oam(hojas) -> Ventana | None:
         (x0, y0), (x1, y1) = _T(w, s), _T(e, n)
         cx, cy = round((x0 + x1) / 2 / 50) * 50, round((y0 + y1) / 2 / 50) * 50
         vx, vy = cx - LADO_M // 2, cy - LADO_M // 2
-        hoja = next((h for h, b in hojas.items() if b[0] <= vx and vx + LADO_M <= b[2] and b[1] <= vy and vy + LADO_M <= b[3]), None)
+        hoja = next(
+            (
+                h
+                for h, b in hojas.items()
+                if b[0] <= vx and vx + LADO_M <= b[2] and b[1] <= vy and vy + LADO_M <= b[3]
+            ),
+            None,
+        )
         if hoja and x1 - x0 >= LADO_M and y1 - y0 >= LADO_M:
             return Ventana("oam_2020_0", "(zona OAM 2020)", "oam", "evaluacion", hoja, vx, vy)
     return None
@@ -182,13 +243,18 @@ def cargar_particion(ruta: Path = PARTICION) -> list[Ventana]:
 def _mascara(lineas, buf, v: Ventana):
     if not lineas:
         return np.zeros(v.shape, bool)
-    return rasterize([ln.buffer(buf) for ln in lineas], out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool)
+    return rasterize(
+        [ln.buffer(buf) for ln in lineas], out_shape=v.shape, transform=v.transform, dtype="uint8"
+    ).astype(bool)
 
 
 def leer_ventana(v: Ventana):
     """(rgb HWC uint8, prior, corredor, entorno) de la ventana; eje OSM de la calle con búfer 4/18/40 m."""
     with rasterio.open(_data() / "ortofotos" / f"{v.hoja}.tif") as r:
-        col, fila = round((v.x0 - r.transform.c) / r.transform.a), round((r.transform.f - (v.y0 + v.lado_m)) / -r.transform.e)
+        col, fila = (
+            round((v.x0 - r.transform.c) / r.transform.a),
+            round((r.transform.f - (v.y0 + v.lado_m)) / -r.transform.e),
+        )
         rgb = np.moveaxis(r.read([1, 2, 3], window=Window(col, fila, v.lado_m, v.lado_m)), 0, -1)
     nombre = None if v.grupo == "oam" else v.calle
     lin = _lineas(v.caja, nombre)
@@ -224,8 +290,17 @@ def _edificios():
                     crudo.append(fab.create_multipolygon(a))
 
         H().apply_file(str(_data() / "sonora.osm.pbf"), locations=True)
-        geos = [shapely.transform(shapely.from_wkb(bytes.fromhex(w)), lambda c: np.column_stack(_T(c[:, 0], c[:, 1]))) for w in crudo]
-        geos = [g for g in geos if g.is_valid and 480000 < g.centroid.x < 525000 and 3190000 < g.centroid.y < 3245000]
+        geos = [
+            shapely.transform(
+                shapely.from_wkb(bytes.fromhex(w)), lambda c: np.column_stack(_T(c[:, 0], c[:, 1]))
+            )
+            for w in crudo
+        ]
+        geos = [
+            g
+            for g in geos
+            if g.is_valid and 480000 < g.centroid.x < 525000 and 3190000 < g.centroid.y < 3245000
+        ]
         _EDIF = (geos, STRtree(geos))
     return _EDIF
 
@@ -237,7 +312,11 @@ def ref_edificios(v: Ventana) -> Referencia | None:
         p = geos[i].buffer(-EDIF_EROSION_M)
         if not p.is_empty:
             polis.append(p)
-    m = rasterize(polis, out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool) if polis else np.zeros(v.shape, bool)
+    m = (
+        rasterize(polis, out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool)
+        if polis
+        else np.zeros(v.shape, bool)
+    )
     return Referencia("edificios_osm", "entorno_40m", m, np.zeros(v.shape, bool), False)
 
 
@@ -255,11 +334,23 @@ def ref_oam(v: Ventana, gsd_trabajo=0.325) -> Referencia | None:
     rgb = np.zeros((3, n, n), np.uint8)
     with rasterio.open(tifs[0]) as r:
         for b in range(3):
-            reproject(rasterio.band(r, b + 1), rgb[b], dst_transform=tr, dst_crs="EPSG:32612", resampling=Resampling.average)
+            reproject(
+                rasterio.band(r, b + 1),
+                rgb[b],
+                dst_transform=tr,
+                dst_crs="EPSG:32612",
+                resampling=Resampling.average,
+            )
     rgb = np.moveaxis(rgb, 0, -1)
     nodata = (rgb == 0).all(-1)
     lin = _lineas(v.caja, None)
-    prior = rasterize([ln.buffer(PRIOR_M) for ln in lin], out_shape=(n, n), transform=tr, dtype="uint8").astype(bool) if lin else np.zeros((n, n), bool)
+    prior = (
+        rasterize([ln.buffer(PRIOR_M) for ln in lin], out_shape=(n, n), transform=tr, dtype="uint8").astype(
+            bool
+        )
+        if lin
+        else np.zeros((n, n), bool)
+    )
     s = SegmentadorClasico()
     s.gsd_m = gsd_trabajo
     c = s.clasificar(rgb, prior)[0]
@@ -280,7 +371,11 @@ def ref_geojson(v: Ventana, ruta: Path) -> Referencia | None:
             (pos if f["properties"].get("clase") == "asfalto" else neg).append(g)
     if not pos and not neg:
         return None
-    r = lambda gs: rasterize(gs, out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool) if gs else np.zeros(v.shape, bool)  # noqa: E731
+    r = lambda gs: (
+        rasterize(gs, out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool)
+        if gs
+        else np.zeros(v.shape, bool)
+    )  # noqa: E731
     p, n = r(pos), r(neg)
     return Referencia(f"geojson:{ruta.name}", "ventana", p | n, p, bool(pos))
 
@@ -308,7 +403,11 @@ def metodo_geojson(ruta: Path):
     geos = {k: sh_transform(lambda x, y, z=None: _T(x, y), shape(g)) for k, g in d.items() if g}
 
     def f(v: Ventana):
-        r = lambda k: rasterize([geos[k]], out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool) if k in geos and geos[k].intersects(v.caja) else np.zeros(v.shape, bool)  # noqa: E731
+        r = lambda k: (
+            rasterize([geos[k]], out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool)
+            if k in geos and geos[k].intersects(v.caja)
+            else np.zeros(v.shape, bool)
+        )  # noqa: E731
         inf = r("inferido")
         cl = np.full(v.shape, 6, np.uint8)  # OTRO
         cl[r("medido") | inf] = _ASF
@@ -329,7 +428,9 @@ def _dist_borde(a, b):
     ba, bb = _borde(a), _borde(b)
     if not ba.any() or not bb.any():
         return float("nan")
-    return float((ndi.distance_transform_edt(~bb)[ba].mean() + ndi.distance_transform_edt(~ba)[bb].mean()) / 2)
+    return float(
+        (ndi.distance_transform_edt(~bb)[ba].mean() + ndi.distance_transform_edt(~ba)[bb].mean()) / 2
+    )
 
 
 def no_asfalto_color_pct(rgb, prior, asf):
@@ -352,19 +453,29 @@ def metricas(clases, inferido, ref: Referencia, cor, gsd=1.0, ent=None) -> dict:
     val = ref.valida & amb
     pr, rf = asf & val, ref.pos & val
     neg = val & ~ref.pos
-    m = {"ambito": ref.ambito, "pos_ref_m2": round(rf.sum() * px, 1), "neg_ref_m2": round(neg.sum() * px, 1),
-         "area_pred_m2": round((asf & cor).sum() * px, 1),
-         "fp_en_negativos_m2": round((asf & neg).sum() * px, 1),
-         "fp_en_negativos_pct": round(100 * (asf & neg).sum() / max(neg.sum(), 1), 2) if neg.any() else "",
-         "contradice_inferido_m2": round((inferido & neg).sum() * px, 1) if inferido is not None else "",
-         "incierto_pct": round(100 * ((clases == _DESC) & cor).sum() / max(cor.sum(), 1), 2)}
+    m = {
+        "ambito": ref.ambito,
+        "pos_ref_m2": round(rf.sum() * px, 1),
+        "neg_ref_m2": round(neg.sum() * px, 1),
+        "area_pred_m2": round((asf & cor).sum() * px, 1),
+        "fp_en_negativos_m2": round((asf & neg).sum() * px, 1),
+        "fp_en_negativos_pct": round(100 * (asf & neg).sum() / max(neg.sum(), 1), 2) if neg.any() else "",
+        "contradice_inferido_m2": round((inferido & neg).sum() * px, 1) if inferido is not None else "",
+        "incierto_pct": round(100 * ((clases == _DESC) & cor).sum() / max(cor.sum(), 1), 2),
+    }
     if ref.tiene_positivos and rf.any():
         tp = (pr & rf).sum()
         u = (pr | rf).sum()
-        m.update(error_sup_m2=round((pr.sum() - rf.sum()) * px, 1), error_sup_pct=round(100 * (pr.sum() - rf.sum()) / rf.sum(), 2),
-                 iou=round(tp / u, 4) if u else "", precision=round(tp / pr.sum(), 4) if pr.any() else "",
-                 recall=round(tp / rf.sum(), 4), fp_m2=round((pr & ~rf).sum() * px, 1), fn_m2=round((~pr & rf).sum() * px, 1),
-                 borde_m=round(_dist_borde(pr, rf) * gsd, 2))
+        m.update(
+            error_sup_m2=round((pr.sum() - rf.sum()) * px, 1),
+            error_sup_pct=round(100 * (pr.sum() - rf.sum()) / rf.sum(), 2),
+            iou=round(tp / u, 4) if u else "",
+            precision=round(tp / pr.sum(), 4) if pr.any() else "",
+            recall=round(tp / rf.sum(), 4),
+            fp_m2=round((pr & ~rf).sum() * px, 1),
+            fn_m2=round((~pr & rf).sum() * px, 1),
+            borde_m=round(_dist_borde(pr, rf) * gsd, 2),
+        )
     return m
 
 
@@ -384,10 +495,30 @@ def evaluar_metodo(f, ventanas: list[Ventana], extra_ref: Path | None = None, gs
         tracemalloc.stop()
         clases, inf = out if isinstance(out, tuple) else (out, None)
         col = round(no_asfalto_color_pct(rgb, prior, (clases == _ASF) & cor), 2)
-        base = {"ventana": v.id, "calle": v.calle, "grupo": v.grupo, "particion": v.particion,
-                "tiempo_s": round(seg_t, 2), "ram_pico_mb": round(pico, 1), "no_asfalto_color_pct": col}
+        base = {
+            "ventana": v.id,
+            "calle": v.calle,
+            "grupo": v.grupo,
+            "particion": v.particion,
+            "tiempo_s": round(seg_t, 2),
+            "ram_pico_mb": round(pico, 1),
+            "no_asfalto_color_pct": col,
+        }
         if not refs:
-            filas.append({**base, "referencia": "ninguna", **metricas(clases, inf, Referencia("-", "corredor", np.zeros_like(cor), np.zeros_like(cor), False), cor, gsd, ent)})
+            filas.append(
+                {
+                    **base,
+                    "referencia": "ninguna",
+                    **metricas(
+                        clases,
+                        inf,
+                        Referencia("-", "corredor", np.zeros_like(cor), np.zeros_like(cor), False),
+                        cor,
+                        gsd,
+                        ent,
+                    ),
+                }
+            )
         for r in refs:
             filas.append({**base, "referencia": r.nombre, **metricas(clases, inf, r, cor, gsd, ent)})
     return filas
@@ -413,11 +544,19 @@ def resumen(filas, reps=2000) -> dict:
     for part, ref in claves:
         fs = [f for f in filas if f["particion"] == part and f["referencia"] == ref]
         calles = sorted({f["calle"] for f in fs})
+
         def razon(sub, num, den):
-            n_, d_ = sum(_num(f[num]) for f in sub if f[num] != ""), sum(_num(f[den]) for f in sub if f[den] != "")
+            n_, d_ = (
+                sum(_num(f[num]) for f in sub if f[num] != ""),
+                sum(_num(f[den]) for f in sub if f[den] != ""),
+            )
             return n_ / d_ if d_ else float("nan")
+
         res = {"n_ventanas": len(fs), "n_calles": len(calles)}
-        for nombre, num, den in [("fp_neg", "fp_en_negativos_m2", "neg_ref_m2"), ("error_sup_pct", "error_sup_m2", "pos_ref_m2")]:
+        for nombre, num, den in [
+            ("fp_neg", "fp_en_negativos_m2", "neg_ref_m2"),
+            ("error_sup_pct", "error_sup_m2", "pos_ref_m2"),
+        ]:
             pt = razon(fs, num, den)
             if pt != pt:
                 continue
@@ -427,7 +566,10 @@ def resumen(filas, reps=2000) -> dict:
                 sub = [f for i in sel for f in fs if f["calle"] == calles[i]]
                 bs.append(razon(sub, num, den))
             lo, hi = np.nanpercentile(bs, [2.5, 97.5])
-            res[nombre] = {"valor_pct": round(100 * pt, 2), "ic95_pct": [round(100 * lo, 2), round(100 * hi, 2)]}
+            res[nombre] = {
+                "valor_pct": round(100 * pt, 2),
+                "ic95_pct": [round(100 * lo, 2), round(100 * hi, 2)],
+            }
         for c in ("iou", "incierto_pct", "no_asfalto_color_pct", "tiempo_s"):
             v = [_num(f[c]) for f in fs if f.get(c, "") != ""]
             if v:
@@ -468,7 +610,13 @@ def main(argv=None) -> int:
     f = metodo_clasico() if a.metodo == "clasico" else metodo_geojson(Path(a.metodo.split(":", 1)[1]))
     filas = evaluar_metodo(f, vs, a.ref_geojson)
     guardar(filas, a.csv)
-    print(len(filas), "filas ->", a.csv, "| ru_maxrss MB", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
+    print(
+        len(filas),
+        "filas ->",
+        a.csv,
+        "| ru_maxrss MB",
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
+    )
     return 0
 
 
