@@ -42,6 +42,8 @@ Video y captura manual: excluidos por el usuario.
    OAM solo 0.3 km² (2020); Maxar Open/Umbra/Capella/PC/Copernicus 0; gobierno MX no publica (Catastro tiene vuelo interno).
    Pendiente del usuario (cuentas gratuitas, una vez): Earthdata (CSDA: 62 escenas WV3 0.31 m 2020–2023, acceso por nivel
    sin confirmar) y token Mapillary (fotos de calle → ancho por foto, PoC SegFormer en scripts/poc/calle_ancho.py).
+   Mapillary (token del usuario, solo env MLY): 51 vías ≥80 % cobertura en 10; ancho 2D por calzada ≈ +21 % vs 2010 (n=12),
+   3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
    Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
 2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
 3. Proyecto escolar (uso educativo); Google/Bing/Esri/Mapbox siguen prohibidos para extracción.
