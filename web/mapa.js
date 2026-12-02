@@ -197,6 +197,9 @@ function pintarResumen() {
 }
 
 // --- Carga de una vía ---
+// Motor por defecto: «nuevo» (causa de cada zona incierta) si existe, luego «anterior».
+const preferido = (ms) => ['nuevo', 'anterior'].find((m) => ms.includes(m)) || ms[0];
+
 async function pedir(nombre, motor, calcular) {
   const q = new URLSearchParams({nombre}); if (motor) q.set('motor', motor); if (calcular) q.set('calcular', 'true');
   try { return await get('/api/mapa/resultado?' + q); } catch (e) {
@@ -234,7 +237,7 @@ function elegirVia(nombre) {
   $('via').value = nombre; cerrarSug();
   const v = vias.find((x) => norm(x.nombre) === norm(nombre));
   const ms = v?.motores || [];
-  if (ms.length && !ms.includes($('motorA').value)) $('motorA').value = ms.includes('anterior') ? 'anterior' : ms[0];
+  if (ms.length && !ms.includes($('motorA').value)) $('motorA').value = preferido(ms);
   if (!ms.length) $('motorA').value = $('motorA').options[0]?.value || '';
   $('motorB').value = '';
   mostrar('via');
@@ -347,7 +350,7 @@ async function iniciar() {
   if (v0) {
     $('via').value = v0;
     const m0 = vias.find((v) => norm(v.nombre) === norm(v0))?.motores || [];
-    if (sel.get('a') || m0.length) $('motorA').value = sel.get('a') || (m0.includes('anterior') ? 'anterior' : m0[0]);
+    if (sel.get('a') || m0.length) $('motorA').value = sel.get('a') || preferido(m0);
     if (sel.get('b')) $('motorB').value = sel.get('b');
     await cargar();
   }
