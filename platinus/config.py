@@ -268,19 +268,19 @@ HIBV_MIN_PRIOR_PX = 20  # tramos con menos píxeles de prior se dejan con el cl�
 HIBV_PRESUPUESTO_S_KM2 = (
     150.0  # tiempo máx. de modelos pesados por km² de imagen; el resto de difíciles -> incierto
 )
-HIBV_COSTO_S_KM2 = 200.0  # costo estimado SAM2+DINOv2 (CPU 2 hilos, ver vision-fundacional.md)
+HIBV_COSTO_S_KM2 = 250.0  # costo SAM2+DINOv2 (mediana medida 226 s/km², CPU 2 hilos compartida, n=14)
 HIBV_MARGEN_M = 30.0  # margen del recorte alrededor de los tramos difíciles (m)
 HIBV_CROP_MIN_M = 200.0  # lado mínimo del recorte (DINOv2 necesita píxeles de eje y anillo)
 HIBV_VOTOS_MIN = 2  # métodos que deben marcar asfalto para "medido"; 1 voto = incierto
 HIBV_SOMBRA_REL = 0.6  # píxel en sombra si L < esta fracción de la mediana del corredor
 # Umbrales de dificultad (difícil si alguno se cruza); calibrados con ventanas de ajuste (motor-hibrido.md)
-HIBV_CONTRASTE_MIN = 12.0  # niveles 0-255 (franja oscura vs flancos); menos = difícil
+HIBV_CONTRASTE_MIN = 6.0  # niveles 0-255 (franja vs flancos); menos = vía no visible (= FUND_CONTRASTE_MIN)
 HIBV_SOMBRA_MAX = 0.15
 HIBV_VEG_MAX = 0.15
 HIBV_TECHOS_MAX = 0.05  # fracción del corredor sobre huellas de edificios (solo si el llamador las entrega)
 HIBV_CAMELLON_MAX = 0.10  # fracción del corredor que el clásico marca camellón/banqueta
 HIBV_ACUERDO_MIN = 0.6  # fracción del eje que el clásico marca asfalto; menos = difícil
-HIBV_ANCHO_MAX_M = 16.0  # ancho de asfalto clásico (área/longitud de eje) sospechoso por sobredetección
+HIBV_ANCHO_MAX_M = 24.0  # ancho de asfalto clásico (área/longitud de eje; corredor ±18 m): sobredetección
 HIBV_ANCHO_MIN_M = 3.0
 HIBV_DESFASE_MAX_M = (
     5.0  # desfase lateral eje-pavimento (ajustar_tramos) a partir del cual el clásico es dudoso

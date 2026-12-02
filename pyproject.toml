@@ -38,6 +38,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/banco_comun.py" = ["E501", "E731", "E741"]  # script de auditoría (A8)
+"scripts/eval_hibrido.py" = ["E501"]  # script de evaluación del híbrido
 "tests/test_banco_comun.py" = ["E501", "E731"]
 
 [tool.pytest.ini_options]
