@@ -40,6 +40,16 @@ def _modulos():
     return raster, vectorizar
 
 
+def _prior_alineado(corredor, prior_geom, orto):
+    """Desplaza el prior por tramo al pavimento de la imagen (|d| <= 8 m); sin evidencia fiable, no mueve."""
+    if not config.COREG_EJE_ACTIVO or getattr(orto, "ruta", None) is None:
+        return prior_geom
+    from . import coreg_eje
+
+    lineas = [v.linea for v in corredor.vias if v.linea is not None]
+    return coreg_eje.alinear_prior(lineas, prior_geom, orto.ruta, orto.gsd_m)[0]
+
+
 def zona_y_calzadas(corredor: corridor.Corredor):
     """(zona de análisis, prior de calzada) en UTM; los anchos son supuestos usados solo para zona/prior."""
     lmin, lmax = config.RANGO_ANCHO_CARRIL_M
@@ -194,6 +204,7 @@ def _medir(
     raster, vectorizar = _modulos()
     corredor = corridor.identificar(nombre, fetch=fetch) if fetch else corridor.identificar(nombre)
     zona, prior_geom = zona_y_calzadas(corredor)
+    prior_geom = _prior_alineado(corredor, prior_geom, orto)
     extremos = unary_union([v.linea.boundary for v in corredor.vias if v.linea is not None])
     envolvente = envolvente_calzada(corredor)
     expansiones = 0

@@ -13,6 +13,7 @@ DATA_DIR = Path(os.getenv("PLATINUS_DATA_DIR") or Path(__file__).resolve().paren
 _INDICE_PREDETERMINADO = Path(__file__).resolve().parent.parent / "data" / "indice_hermosillo.sqlite"
 RUTA_INDICE = Path(os.getenv("PLATINUS_INDICE_OSM") or _INDICE_PREDETERMINADO)
 CRS_CALCULO = "EPSG:32612"  # UTM 12N
+COREG_EJE_ACTIVO = os.getenv("PLATINUS_COREG_EJE", "1") != "0"  # alinear prior OSM a la imagen (coreg_eje.py)
 COREG_MAX_M = 1.0  # desplazamiento máximo para combinar ortofotos
 CRS_GEO = "EPSG:4326"
 
