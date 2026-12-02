@@ -1,0 +1,463 @@
+via,calzada,desde_m,hasta_m,razon,lon,lat
+Boulevard Quiroga,A→B,50,950,solo fotos anteriores a 2020,-111.02086,29.06775
+Boulevard Quiroga,A→B,0,3500,ninguna foto a menos de 50 m,-111.03243,29.03032
+Boulevard Quiroga,A→B,0,18,ninguna foto a menos de 50 m,-111.03226,29.03005
+Boulevard Quiroga,A→B,0,1100,ninguna foto a menos de 50 m,-111.02664,29.02138
+Boulevard Quiroga,A→B,0,36,foto 2020+ a 25-50 m (fuera de umbral),-111.0208,29.06698
+Boulevard Quiroga,A→B,50,1093,foto 2020+ a 25-50 m (fuera de umbral),-111.01967,29.05679
+Boulevard Quiroga,A→B,0,450,ninguna foto a menos de 50 m,-111.02436,29.14159
+Boulevard Quiroga,A→B,0,80,ninguna foto a menos de 50 m,-111.02469,29.14568
+Boulevard Quiroga,A→B,0,1050,ninguna foto a menos de 50 m,-111.02344,29.13136
+Boulevard Quiroga,A→B,50,600,solo fotos anteriores a 2020,-111.02233,29.08233
+Boulevard Quiroga,A→B,700,1000,solo fotos anteriores a 2020,-111.02193,29.08813
+Boulevard Quiroga,A→B,1050,1200,solo fotos anteriores a 2020,-111.0221,29.09126
+Boulevard Quiroga,A→B,0,78,ninguna foto a menos de 50 m,-111.02432,29.14089
+Boulevard Quiroga,A→B,0,533,solo fotos anteriores a 2020,-111.02158,29.07593
+Boulevard Quiroga,A→B,0,100,solo fotos anteriores a 2020,-111.02226,29.08068
+Boulevard Quiroga,A→B,0,50,ninguna foto a menos de 50 m,-111.02072,29.06639
+Boulevard Quiroga,A→B,0,26,ninguna foto a menos de 50 m,-111.02068,29.06615
+Boulevard Quiroga,A→B,0,330,solo fotos anteriores a 2020,-111.02221,29.09266
+Boulevard Quiroga,A→B,0,3400,solo fotos anteriores a 2020,-111.02266,29.10041
+Boulevard Quiroga,A→B,0,293,solo fotos anteriores a 2020,-111.02248,29.09721
+Boulevard Quiroga,A→B,0,140,solo fotos anteriores a 2020,-111.02242,29.09595
+Boulevard Quiroga,A→B,0,33,ninguna foto a menos de 50 m,-111.02336,29.13107
+Boulevard Quiroga,A→B,0,34,solo fotos anteriores a 2020,-111.0224,29.09564
+Boulevard Quiroga,A→B,0,50,solo fotos anteriores a 2020,-111.02262,29.09985
+Boulevard Quiroga,B→A,0,450,ninguna foto a menos de 50 m,-111.02479,29.1452
+Boulevard Quiroga,B→A,0,150,solo fotos anteriores a 2020,-111.02237,29.09221
+Boulevard Quiroga,B→A,0,3298,ninguna foto a menos de 50 m,-111.0197,29.05374
+Boulevard Quiroga,B→A,0,18,ninguna foto a menos de 50 m,-111.03259,29.02994
+Boulevard Quiroga,B→A,0,1125,ninguna foto a menos de 50 m,-111.03243,29.02967
+Boulevard Quiroga,B→A,0,46,foto 2020+ a 25-50 m (fuera de umbral),-111.02116,29.06681
+Boulevard Quiroga,B→A,0,900,solo fotos anteriores a 2020,-111.02183,29.07547
+Boulevard Quiroga,B→A,0,1179,foto 2020+ a 25-50 m (fuera de umbral),-111.02111,29.0664
+Boulevard Quiroga,B→A,0,82,ninguna foto a menos de 50 m,-111.02482,29.14594
+Boulevard Quiroga,B→A,0,50,ninguna foto a menos de 50 m,-111.02448,29.14111
+Boulevard Quiroga,B→A,0,431,solo fotos anteriores a 2020,-111.02257,29.08019
+Boulevard Quiroga,B→A,0,135,solo fotos anteriores a 2020,-111.02263,29.08141
+Boulevard Quiroga,B→A,0,1050,ninguna foto a menos de 50 m,-111.02444,29.14044
+Boulevard Quiroga,B→A,0,230,ninguna foto a menos de 50 m,-111.01995,29.0558
+Boulevard Quiroga,B→A,0,98,solo fotos anteriores a 2020,-111.02205,29.07633
+Boulevard Quiroga,B→A,0,3398,solo fotos anteriores a 2020,-111.02343,29.13059
+Boulevard Quiroga,B→A,0,150,solo fotos anteriores a 2020,-111.02259,29.09684
+Boulevard Quiroga,B→A,0,280,solo fotos anteriores a 2020,-111.02273,29.09936
+Boulevard Quiroga,B→A,0,29,solo fotos anteriores a 2020,-111.02252,29.09532
+Boulevard Quiroga,B→A,0,33,ninguna foto a menos de 50 m,-111.02347,29.13088
+Boulevard Quiroga,B→A,0,300,solo fotos anteriores a 2020,-111.02251,29.09506
+Boulevard Quiroga,B→A,0,50,solo fotos anteriores a 2020,-111.02275,29.09995
+Boulevard Quiroga,ambos,0,500,ninguna foto a menos de 50 m,-111.0248,29.14639
+Calle Navarrete,A→B,2350,2550,solo fotos anteriores a 2020,-110.96602,29.08647
+Calle Navarrete,B→A,0,150,solo fotos anteriores a 2020,-110.96458,29.08698
+Boulevard Colosio,A→B,500,1077,solo fotos anteriores a 2020,-110.95095,29.0812
+Boulevard Colosio,ambos,0,14,ninguna foto a menos de 50 m,-111.00782,29.08386
+Boulevard Colosio,ambos,0,100,ninguna foto a menos de 50 m,-111.00815,29.08385
+Boulevard Solidaridad,A→B,0,2300,solo fotos anteriores a 2020,-110.99226,29.10369
+Boulevard Solidaridad,A→B,250,300,solo fotos anteriores a 2020,-110.96103,29.0425
+Boulevard Solidaridad,A→B,0,100,solo fotos anteriores a 2020,-110.98854,29.08807
+Boulevard Solidaridad,A→B,300,750,solo fotos anteriores a 2020,-110.99048,29.09018
+Boulevard Solidaridad,A→B,0,2483,ninguna foto a menos de 50 m,-110.99655,29.15047
+Boulevard Solidaridad,A→B,0,143,ninguna foto a menos de 50 m,-110.99651,29.14918
+Boulevard Solidaridad,A→B,0,2777,solo fotos anteriores a 2020,-110.9924,29.12465
+Boulevard Solidaridad,A→B,0,900,solo fotos anteriores a 2020,-110.96136,29.04361
+Boulevard Solidaridad,A→B,0,50,solo fotos anteriores a 2020,-110.96122,29.04314
+Boulevard Solidaridad,A→B,0,300,solo fotos anteriores a 2020,-110.99221,29.09445
+Boulevard Solidaridad,A→B,400,500,solo fotos anteriores a 2020,-110.99221,29.09806
+Boulevard Solidaridad,A→B,900,1000,solo fotos anteriores a 2020,-110.99227,29.10257
+Boulevard Solidaridad,A→B,0,300,solo fotos anteriores a 2020,-110.98659,29.08593
+Boulevard Solidaridad,B→A,50,500,solo fotos anteriores a 2020,-110.99243,29.09309
+Boulevard Solidaridad,B→A,50,150,solo fotos anteriores a 2020,-110.97037,29.06813
+Boulevard Solidaridad,B→A,200,650,solo fotos anteriores a 2020,-110.96956,29.06697
+Boulevard Solidaridad,B→A,700,800,solo fotos anteriores a 2020,-110.9672,29.06299
+Boulevard Solidaridad,B→A,100,200,solo fotos anteriores a 2020,-110.98102,29.07644
+Boulevard Solidaridad,B→A,250,750,solo fotos anteriores a 2020,-110.97989,29.07554
+Boulevard Solidaridad,B→A,900,1000,solo fotos anteriores a 2020,-110.97435,29.07226
+Boulevard Solidaridad,B→A,1100,1150,solo fotos anteriores a 2020,-110.97267,29.07123
+Boulevard Solidaridad,B→A,0,3180,ninguna foto a menos de 50 m,-110.99894,29.17232
+Boulevard Solidaridad,B→A,0,2600,solo fotos anteriores a 2020,-110.99591,29.13959
+Boulevard Solidaridad,B→A,0,450,ninguna foto a menos de 50 m,-110.99652,29.14372
+Boulevard Solidaridad,B→A,0,32,solo fotos anteriores a 2020,-110.96136,29.04306
+Boulevard Solidaridad,B→A,0,200,solo fotos anteriores a 2020,-110.972,29.07052
+Boulevard Solidaridad,B→A,0,10,solo fotos anteriores a 2020,-110.97239,29.071
+Boulevard Solidaridad,B→A,0,1550,solo fotos anteriores a 2020,-110.99253,29.11595
+Boulevard Solidaridad,B→A,0,49,solo fotos anteriores a 2020,-110.99253,29.11639
+Boulevard Solidaridad,B→A,0,20,solo fotos anteriores a 2020,-110.98254,29.08089
+Boulevard Solidaridad,B→A,0,250,solo fotos anteriores a 2020,-110.98838,29.08764
+Boulevard Solidaridad,B→A,0,35,solo fotos anteriores a 2020,-110.9722,29.07079
+Boulevard Solidaridad,B→A,50,200,solo fotos anteriores a 2020,-110.96681,29.06115
+Boulevard Solidaridad,B→A,250,550,solo fotos anteriores a 2020,-110.96644,29.05938
+Boulevard Solidaridad,B→A,0,100,solo fotos anteriores a 2020,-110.96127,29.04278
+Boulevard Solidaridad,B→A,0,50,solo fotos anteriores a 2020,-110.96528,29.05685
+Boulevard Solidaridad,B→A,500,1250,solo fotos anteriores a 2020,-110.96348,29.05127
+Boulevard Solidaridad,B→A,0,176,solo fotos anteriores a 2020,-110.96185,29.04458
+Boulevard Solidaridad,B→A,50,133,solo fotos anteriores a 2020,-110.9889,29.08823
+Boulevard Solidaridad,B→A,0,450,solo fotos anteriores a 2020,-110.99246,29.10194
+Boulevard Solidaridad,B→A,100,400,solo fotos anteriores a 2020,-110.99243,29.0968
+Boulevard Solidaridad,B→A,0,550,solo fotos anteriores a 2020,-110.98577,29.08483
+Boulevard Solidaridad,B→A,0,10,solo fotos anteriores a 2020,-110.98678,29.08591
+Boulevard Solidaridad,ambos,0,3700,ninguna foto a menos de 50 m,-110.99891,29.17276
+Calle López del Castillo,B→A,50,4400,solo fotos anteriores a 2020,-110.98661,29.14436
+Calle López del Castillo,B→A,4450,4600,foto 2020+ a 25-50 m (fuera de umbral),-110.98156,29.10497
+Calle López del Castillo,B→A,4650,4950,foto 2020+ a 25-50 m (fuera de umbral),-110.98127,29.10318
+Calle López del Castillo,B→A,5000,5100,foto 2020+ a 25-50 m (fuera de umbral),-110.98076,29.10005
+Calle López del Castillo,B→A,50,690,solo fotos anteriores a 2020,-110.98054,29.09866
+Boulevard Progreso,A→B,0,2850,ninguna foto a menos de 50 m,-111.02423,29.14125
+Boulevard Progreso,A→B,4750,5150,foto 2020+ a 25-50 m (fuera de umbral),-110.97624,29.14581
+Boulevard Progreso,B→A,0,2489,ninguna foto a menos de 50 m,-110.99974,29.14427
+Boulevard Progreso,B→A,0,299,ninguna foto a menos de 50 m,-110.99676,29.14391
+Boulevard Progreso,B→A,0,1400,foto 2020+ a 25-50 m (fuera de umbral),-110.95372,29.14599
+Boulevard Progreso,B→A,1500,1550,foto 2020+ a 25-50 m (fuera de umbral),-110.96904,29.14571
+Boulevard Progreso,B→A,1850,2250,foto 2020+ a 25-50 m (fuera de umbral),-110.97264,29.14582
+Boulevard Progreso,B→A,3550,3600,foto 2020+ a 25-50 m (fuera de umbral),-110.99,29.14476
+Boulevard Progreso,B→A,4000,4200,foto 2020+ a 25-50 m (fuera de umbral),-110.99458,29.14417
+Avenida Mendoza,A→B,0,900,solo fotos anteriores a 2020,-111.0017,29.10214
+Avenida Mendoza,ambos,0,450,solo fotos anteriores a 2020,-111.02302,29.10014
+Avenida Mendoza,ambos,0,1393,solo fotos anteriores a 2020,-111.01569,29.10035
+Avenida Mendoza,ambos,0,12,solo fotos anteriores a 2020,-111.0227,29.10018
+Avenida Mendoza,ambos,50,127,ninguna foto a menos de 50 m,-111.02844,29.09932
+Avenida Mendoza,ambos,0,650,solo fotos anteriores a 2020,-111.02239,29.10022
+Boulevard García Morales,A→B,0,249,solo fotos anteriores a 2020,-111.05408,29.088
+Boulevard García Morales,A→B,0,950,solo fotos anteriores a 2020,-111.00641,29.09453
+Boulevard García Morales,A→B,0,29,solo fotos anteriores a 2020,-111.0519,29.08853
+Boulevard García Morales,A→B,0,2589,solo fotos anteriores a 2020,-111.05106,29.08873
+Boulevard García Morales,A→B,0,46,solo fotos anteriores a 2020,-111.05013,29.08899
+Boulevard García Morales,A→B,0,75,solo fotos anteriores a 2020,-111.01982,29.09524
+Boulevard García Morales,A→B,0,286,solo fotos anteriores a 2020,-111.02483,29.09534
+Boulevard García Morales,A→B,0,139,solo fotos anteriores a 2020,-110.99598,29.09402
+Boulevard García Morales,A→B,0,50,solo fotos anteriores a 2020,-110.99654,29.09404
+Boulevard García Morales,A→B,0,46,solo fotos anteriores a 2020,-111.0155,29.09499
+Boulevard García Morales,A→B,0,347,solo fotos anteriores a 2020,-111.01905,29.09519
+Boulevard García Morales,A→B,0,200,solo fotos anteriores a 2020,-111.0219,29.09536
+Boulevard García Morales,A→B,0,50,solo fotos anteriores a 2020,-111.0255,29.09521
+Boulevard García Morales,A→B,0,840,solo fotos anteriores a 2020,-111.01503,29.09497
+Boulevard García Morales,A→B,0,50,solo fotos anteriores a 2020,-111.05162,29.08859
+Boulevard García Morales,B→A,0,1049,solo fotos anteriores a 2020,-111.02822,29.09464
+Boulevard García Morales,B→A,0,200,solo fotos anteriores a 2020,-111.05239,29.08854
+Boulevard García Morales,B→A,0,250,solo fotos anteriores a 2020,-111.02241,29.09548
+Boulevard García Morales,B→A,0,1677,solo fotos anteriores a 2020,-110.99685,29.09417
+Boulevard García Morales,B→A,0,140,solo fotos anteriores a 2020,-110.99507,29.09405
+Boulevard García Morales,B→A,0,34,solo fotos anteriores a 2020,-110.9965,29.09414
+Boulevard García Morales,B→A,0,200,solo fotos anteriores a 2020,-111.01405,29.09506
+Boulevard García Morales,B→A,0,337,solo fotos anteriores a 2020,-111.01616,29.09516
+Boulevard García Morales,B→A,0,700,solo fotos anteriores a 2020,-111.03858,29.09202
+Boulevard García Morales,B→A,0,200,solo fotos anteriores a 2020,-111.02033,29.09534
+Boulevard García Morales,B→A,0,50,solo fotos anteriores a 2020,-111.01962,29.09531
+Boulevard García Morales,B→A,0,200,solo fotos anteriores a 2020,-111.02598,29.09519
+Boulevard García Morales,B→A,0,90,solo fotos anteriores a 2020,-111.02508,29.09538
+Boulevard García Morales,B→A,0,697,solo fotos anteriores a 2020,-111.04551,29.09027
+Boulevard Kino,A→B,0,1750,solo fotos anteriores a 2020,-110.9493,29.09761
+Boulevard Kino,B→A,0,1798,solo fotos anteriores a 2020,-110.93135,29.09751
+Boulevard Rodríguez,A→B,0,350,solo fotos anteriores a 2020,-110.95332,29.0954
+Boulevard Rodríguez,A→B,450,500,solo fotos anteriores a 2020,-110.94996,29.09762
+Boulevard Rodríguez,A→B,0,50,solo fotos anteriores a 2020,-110.95783,29.08688
+Boulevard Rodríguez,A→B,150,750,solo fotos anteriores a 2020,-110.95718,29.08811
+Boulevard Rodríguez,A→B,800,1041,solo fotos anteriores a 2020,-110.95438,29.09343
+Boulevard Rodríguez,A→B,50,150,solo fotos anteriores a 2020,-110.95877,29.08504
+Boulevard Rodríguez,A→B,0,99,solo fotos anteriores a 2020,-110.95828,29.08607
+Boulevard Rodríguez,B→A,50,1250,solo fotos anteriores a 2020,-110.95173,29.09758
+Boulevard Rodríguez,B→A,1350,1500,solo fotos anteriores a 2020,-110.95784,29.08729
+Boulevard Rodríguez,B→A,0,100,solo fotos anteriores a 2020,-110.94982,29.09778
+Calle Monteverde,B→A,0,400,foto 2020+ a 25-50 m (fuera de umbral),-110.97818,29.1528
+Calle Monteverde,B→A,0,250,ninguna foto a menos de 50 m,-110.97856,29.15519
+Calle Monteverde,B→A,0,238,ninguna foto a menos de 50 m,-110.97889,29.15731
+Calle Monteverde,B→A,50,350,foto 2020+ a 25-50 m (fuera de umbral),-110.97753,29.14873
+Calle Monteverde,ambos,0,1000,ninguna foto a menos de 50 m,-110.98027,29.16631
+Calle Monteverde,ambos,0,100,ninguna foto a menos de 50 m,-110.98057,29.16854
+Calle Monteverde,ambos,0,141,ninguna foto a menos de 50 m,-110.98045,29.16758
+Calle Reforma,A→B,0,1100,solo fotos anteriores a 2020,-110.96481,29.07034
+Calle Reforma,A→B,500,650,foto 2020+ a 25-50 m (fuera de umbral),-110.96644,29.08508
+Calle Reforma,A→B,700,750,foto 2020+ a 25-50 m (fuera de umbral),-110.96662,29.08688
+Calle Reforma,A→B,50,150,ninguna foto a menos de 50 m,-110.96457,29.06947
+Calle Reforma,A→B,50,480,ninguna foto a menos de 50 m,-110.96602,29.06201
+Calle Reforma,A→B,0,350,foto 2020+ a 25-50 m (fuera de umbral),-110.96359,29.06556
+Calle Reforma,A→B,0,150,ninguna foto a menos de 50 m,-110.96331,29.06405
+Calle Reforma,A→B,0,400,foto 2020+ a 25-50 m (fuera de umbral),-110.97748,29.14963
+Calle Reforma,A→B,0,250,ninguna foto a menos de 50 m,-110.97803,29.15326
+Calle Reforma,A→B,0,241,ninguna foto a menos de 50 m,-110.97839,29.15565
+Calle Reforma,A→B,50,350,foto 2020+ a 25-50 m (fuera de umbral),-110.97702,29.14666
+Calle Reforma,B→A,50,350,ninguna foto a menos de 50 m,-110.96425,29.06787
+Calle Reforma,B→A,0,400,ninguna foto a menos de 50 m,-110.96337,29.06358
+Calle Reforma,B→A,0,39,ninguna foto a menos de 50 m,-110.96344,29.06393
+Calle Reforma,B→A,0,132,ninguna foto a menos de 50 m,-110.96365,29.0651
+Calle Reforma,ambos,0,137,ninguna foto a menos de 50 m,-110.88251,29.18346
+Calle Reforma,ambos,0,293,ninguna foto a menos de 50 m,-110.88614,29.18379
+Boulevard Luis Encinas,A→B,0,100,solo fotos anteriores a 2020,-110.96754,29.08894
+Boulevard Luis Encinas,A→B,0,400,solo fotos anteriores a 2020,-110.93372,29.07778
+Boulevard Luis Encinas,A→B,500,543,solo fotos anteriores a 2020,-110.95058,29.08311
+Boulevard Luis Encinas,A→B,0,188,solo fotos anteriores a 2020,-110.93555,29.07833
+Boulevard Luis Encinas,A→B,0,993,solo fotos anteriores a 2020,-110.94505,29.08147
+Boulevard Luis Encinas,A→B,0,100,solo fotos anteriores a 2020,-110.97316,29.0911
+Boulevard Luis Encinas,A→B,0,150,solo fotos anteriores a 2020,-110.97939,29.09313
+Boulevard Luis Encinas,A→B,600,648,solo fotos anteriores a 2020,-110.97362,29.09127
+Boulevard Luis Encinas,A→B,50,94,solo fotos anteriores a 2020,-110.97145,29.09046
+Boulevard Luis Encinas,A→B,0,150,solo fotos anteriores a 2020,-110.95015,29.08299
+Boulevard Luis Encinas,A→B,450,500,solo fotos anteriores a 2020,-110.94578,29.08168
+Boulevard Luis Encinas,A→B,0,900,solo fotos anteriores a 2020,-110.98869,29.09363
+Boulevard Luis Encinas,A→B,0,150,solo fotos anteriores a 2020,-110.99456,29.09395
+Boulevard Luis Encinas,A→B,50,100,solo fotos anteriores a 2020,-110.95804,29.08428
+Boulevard Luis Encinas,A→B,0,11,solo fotos anteriores a 2020,-110.95768,29.08432
+Boulevard Luis Encinas,A→B,0,50,solo fotos anteriores a 2020,-110.95737,29.08436
+Boulevard Luis Encinas,A→B,0,100,solo fotos anteriores a 2020,-110.9567,29.08444
+Boulevard Luis Encinas,B→A,0,139,solo fotos anteriores a 2020,-110.97257,29.09105
+Boulevard Luis Encinas,B→A,50,1000,solo fotos anteriores a 2020,-110.97831,29.09304
+Boulevard Luis Encinas,B→A,0,92,solo fotos anteriores a 2020,-110.98817,29.09373
+Boulevard Luis Encinas,B→A,0,150,solo fotos anteriores a 2020,-110.97409,29.09178
+Boulevard Luis Encinas,B→A,0,30,solo fotos anteriores a 2020,-110.97381,29.09166
+Boulevard Luis Encinas,B→A,0,250,solo fotos anteriores a 2020,-110.93591,29.07871
+Boulevard Luis Encinas,B→A,650,1493,solo fotos anteriores a 2020,-110.94209,29.08084
+Boulevard Luis Encinas,B→A,0,186,solo fotos anteriores a 2020,-110.93418,29.07801
+Boulevard Luis Encinas,B→A,650,1050,solo fotos anteriores a 2020,-110.93013,29.07837
+Boulevard Luis Encinas,B→A,0,50,solo fotos anteriores a 2020,-110.95031,29.08317
+Boulevard Luis Encinas,B→A,400,581,solo fotos anteriores a 2020,-110.99322,29.09397
+Calle Nayarit,A→B,0,47,ninguna foto a menos de 50 m,-110.95314,29.09523
+Calle Nayarit,B→A,0,500,solo fotos anteriores a 2020,-110.95368,29.09517
+Calle Nayarit,B→A,550,650,solo fotos anteriores a 2020,-110.95928,29.09448
+Calle Nayarit,B→A,700,950,solo fotos anteriores a 2020,-110.9608,29.09428
+Calle Nayarit,B→A,1050,1350,solo fotos anteriores a 2020,-110.96437,29.09384
+Calle Nayarit,B→A,1400,1550,solo fotos anteriores a 2020,-110.96793,29.09339
+Calle Nayarit,B→A,1600,1750,solo fotos anteriores a 2020,-110.96996,29.09314
+Calle Nayarit,ambos,0,588,ninguna foto a menos de 50 m,-110.94563,29.09614
+Calle Nayarit,ambos,0,47,ninguna foto a menos de 50 m,-110.93863,29.09703
+Calle Nayarit,ambos,0,250,ninguna foto a menos de 50 m,-110.95274,29.09545
+Avenida José S. Healy,A→B,500,550,foto 2020+ a 25-50 m (fuera de umbral),-110.98686,29.09856
+Avenida José S. Healy,A→B,50,297,ninguna foto a menos de 50 m,-110.959,29.10208
+Calle José Carmelo,B→A,0,50,foto 2020+ a 25-50 m (fuera de umbral),-110.95958,29.10282
+Calle Ángel García Aburto,A→B,0,1150,ninguna foto a menos de 50 m,-110.99207,29.10757
+Calle Ángel García Aburto,A→B,1200,1389,foto 2020+ a 25-50 m (fuera de umbral),-110.97986,29.10908
+Calle Ángel García Aburto,A→B,0,98,ninguna foto a menos de 50 m,-110.97794,29.10932
+Calle Ángel García Aburto,A→B,0,450,ninguna foto a menos de 50 m,-110.97695,29.10944
+Calle Ángel García Aburto,ambos,0,19,solo fotos anteriores a 2020,-110.99242,29.10753
+Boulevard Lázaro Cárdenas,A→B,0,600,ninguna foto a menos de 50 m,-110.97589,29.11586
+Boulevard Lázaro Cárdenas,A→B,700,1444,ninguna foto a menos de 50 m,-110.98209,29.11906
+Boulevard Lázaro Cárdenas,A→B,0,435,solo fotos anteriores a 2020,-110.98885,29.12308
+Boulevard Lázaro Cárdenas,A→B,0,200,foto 2020+ a 25-50 m (fuera de umbral),-110.97101,29.1133
+Boulevard Lázaro Cárdenas,A→B,300,550,ninguna foto a menos de 50 m,-110.97366,29.11469
+Boulevard Lázaro Cárdenas,A→B,0,18,ninguna foto a menos de 50 m,-110.9927,29.12457
+Boulevard Lázaro Cárdenas,A→B,0,1350,ninguna foto a menos de 50 m,-110.97764,29.05191
+Boulevard Lázaro Cárdenas,A→B,0,2749,ninguna foto a menos de 50 m,-111.00421,29.03454
+Boulevard Lázaro Cárdenas,A→B,50,200,ninguna foto a menos de 50 m,-110.96384,29.05605
+Boulevard Lázaro Cárdenas,A→B,0,494,ninguna foto a menos de 50 m,-110.98205,29.0497
+Boulevard Lázaro Cárdenas,B→A,0,300,foto 2020+ a 25-50 m (fuera de umbral),-110.97561,29.11563
+Boulevard Lázaro Cárdenas,B→A,350,550,foto 2020+ a 25-50 m (fuera de umbral),-110.97252,29.11401
+Boulevard Lázaro Cárdenas,B→A,0,1250,solo fotos anteriores a 2020,-110.99236,29.12433
+Boulevard Lázaro Cárdenas,B→A,1300,1894,ninguna foto a menos de 50 m,-110.98087,29.11834
+Boulevard Lázaro Cárdenas,B→A,0,24,ninguna foto a menos de 50 m,-110.99269,29.1245
+Boulevard Lázaro Cárdenas,B→A,0,3250,ninguna foto a menos de 50 m,-110.97814,29.05177
+Boulevard Lázaro Cárdenas,ambos,0,2600,ninguna foto a menos de 50 m,-111.02178,29.13111
+Boulevard Lázaro Cárdenas,ambos,2650,3148,ninguna foto a menos de 50 m,-110.99699,29.12671
+Boulevard Lázaro Cárdenas,ambos,0,1800,ninguna foto a menos de 50 m,-111.02368,29.13062
+Boulevard Lázaro Cárdenas,ambos,0,1200,ninguna foto a menos de 50 m,-111.04091,29.12498
+Boulevard Lázaro Cárdenas,ambos,0,142,ninguna foto a menos de 50 m,-111.02319,29.13076
+Avenida José López Portillo,A→B,0,179,ninguna foto a menos de 50 m,-110.98838,29.12294
+Avenida José López Portillo,A→B,0,450,ninguna foto a menos de 50 m,-110.98655,29.12317
+Avenida José López Portillo,A→B,500,1150,foto 2020+ a 25-50 m (fuera de umbral),-110.98145,29.12371
+Avenida José López Portillo,A→B,1200,1400,foto 2020+ a 25-50 m (fuera de umbral),-110.97431,29.12447
+Avenida José López Portillo,A→B,1450,1750,ninguna foto a menos de 50 m,-110.97175,29.12471
+Avenida José López Portillo,A→B,1800,2050,foto 2020+ a 25-50 m (fuera de umbral),-110.96818,29.12508
+Avenida José López Portillo,A→B,2100,3400,foto 2020+ a 25-50 m (fuera de umbral),-110.96512,29.12539
+Avenida José López Portillo,B→A,50,835,foto 2020+ a 25-50 m (fuera de umbral),-110.95208,29.12668
+Avenida José López Portillo,B→A,0,550,foto 2020+ a 25-50 m (fuera de umbral),-110.96011,29.12602
+Avenida José López Portillo,B→A,600,850,foto 2020+ a 25-50 m (fuera de umbral),-110.96624,29.12543
+Avenida José López Portillo,B→A,900,1200,ninguna foto a menos de 50 m,-110.96931,29.12513
+Avenida José López Portillo,B→A,1250,1450,foto 2020+ a 25-50 m (fuera de umbral),-110.97288,29.12476
+Avenida José López Portillo,B→A,1500,2150,foto 2020+ a 25-50 m (fuera de umbral),-110.97543,29.12449
+Avenida José López Portillo,B→A,2200,2800,ninguna foto a menos de 50 m,-110.98257,29.12373
+Paseo Río Sonora Norte,A→B,0,1100,foto 2020+ a 25-50 m (fuera de umbral),-110.93226,29.06927
+Paseo Río Sonora Norte,B→A,0,50,ninguna foto a menos de 50 m,-110.9318,29.06977
+Paseo Río Sonora Norte,B→A,50,1000,ninguna foto a menos de 50 m,-110.92232,29.0713
+Paseo Río Sonora Sur,A→B,0,1100,foto 2020+ a 25-50 m (fuera de umbral),-110.93226,29.06927
+Carlos Quintero Arce,A→B,50,600,solo fotos anteriores a 2020,-111.00588,29.08304
+Carlos Quintero Arce,A→B,700,1350,foto 2020+ a 25-50 m (fuera de umbral),-111.00676,29.08886
+Carlos Quintero Arce,A→B,0,16,solo fotos anteriores a 2020,-111.00665,29.09462
+Carlos Quintero Arce,B→A,0,700,solo fotos anteriores a 2020,-111.0068,29.09448
+Carlos Quintero Arce,B→A,750,1350,solo fotos anteriores a 2020,-111.00672,29.0878
+Carlos Quintero Arce,ambos,0,697,ninguna foto a menos de 50 m,-111.00241,29.04699
+Carlos Quintero Arce,ambos,0,750,ninguna foto a menos de 50 m,-111.00511,29.0528
+Carlos Quintero Arce,ambos,0,500,ninguna foto a menos de 50 m,-111.00048,29.04259
+Boulevard Ganaderos,A→B,0,200,foto 2020+ a 25-50 m (fuera de umbral),-110.94139,29.03105
+Boulevard Ganaderos,A→B,250,300,solo fotos anteriores a 2020,-110.94124,29.0333
+Boulevard Ganaderos,B→A,50,150,foto 2020+ a 25-50 m (fuera de umbral),-110.94146,29.034
+Boulevard Ganaderos,B→A,250,400,ninguna foto a menos de 50 m,-110.94154,29.0322
+Calle Leandro P. Gaxiola,ambos,0,125,ninguna foto a menos de 50 m,-110.98666,29.12224
+Calle Leandro P. Gaxiola,ambos,0,1930,ninguna foto a menos de 50 m,-110.99014,29.14373
+Calle Leandro P. Gaxiola,ambos,0,288,ninguna foto a menos de 50 m,-110.9872,29.12566
+Calle Rosales,A→B,0,13,ninguna foto a menos de 50 m,-110.97254,29.06368
+Calle Rosales,A→B,0,75,ninguna foto a menos de 50 m,-110.97226,29.06377
+Calle Rosales,A→B,50,100,solo fotos anteriores a 2020,-110.95624,29.07346
+Calle Rosales,A→B,0,50,foto 2020+ a 25-50 m (fuera de umbral),-110.95645,29.07486
+Calle Rosales,B→A,0,100,ninguna foto a menos de 50 m,-110.9719,29.06459
+Calle Rosales,B→A,0,134,ninguna foto a menos de 50 m,-110.97269,29.06476
+Calle Rosales,B→A,0,21,ninguna foto a menos de 50 m,-110.97264,29.0637
+Calle Rosales,ambos,0,50,ninguna foto a menos de 50 m,-110.95744,29.0639
+Calle Rosales,ambos,250,596,foto 2020+ a 25-50 m (fuera de umbral),-110.95999,29.06412
+Calle Rosales,ambos,0,150,ninguna foto a menos de 50 m,-110.95435,29.07025
+Calle Rosales,ambos,0,699,solo fotos anteriores a 2020,-110.96761,29.06348
+Calle Rosales,ambos,0,350,ninguna foto a menos de 50 m,-110.97477,29.06323
+Calle Rosales,ambos,0,14,ninguna foto a menos de 50 m,-110.97254,29.06357
+Calle Rosales,ambos,0,14,ninguna foto a menos de 50 m,-110.96334,29.06381
+Calle Pino Suárez,A→B,0,300,ninguna foto a menos de 50 m,-110.9566,29.07788
+Calle Pino Suárez,A→B,350,747,solo fotos anteriores a 2020,-110.95712,29.081
+Calle Pino Suárez,A→B,50,81,ninguna foto a menos de 50 m,-110.9578,29.08518
+Calle Pino Suárez,A→B,0,200,ninguna foto a menos de 50 m,-110.95628,29.07603
+Calle Pino Suárez,A→B,0,150,solo fotos anteriores a 2020,-110.95783,29.08546
+Calle Pino Suárez,A→B,50,198,foto 2020+ a 25-50 m (fuera de umbral),-110.95613,29.0747
+Calle General Reyes,ambos,0,138,ninguna foto a menos de 50 m,-110.97035,29.15487
+Benito Juárez,B→A,0,650,solo fotos anteriores a 2020,-110.95299,29.10327
+Benito Juárez,B→A,0,34,solo fotos anteriores a 2020,-110.95323,29.0962
+Benito Juárez,B→A,0,147,solo fotos anteriores a 2020,-110.95296,29.09733
+Benito Juárez,B→A,0,583,ninguna foto a menos de 50 m,-110.95302,29.10853
+Benito Juárez,ambos,0,2250,ninguna foto a menos de 50 m,-110.97039,29.0279
+Benito Juárez,ambos,0,200,ninguna foto a menos de 50 m,-110.97368,29.05006
+Benito Juárez,ambos,0,135,ninguna foto a menos de 50 m,-110.9743,29.05121
+Benito Juárez,ambos,0,1992,solo fotos anteriores a 2020,-110.95367,29.12617
+Benito Juárez,ambos,0,11,solo fotos anteriores a 2020,-110.95302,29.10881
+Benito Juárez,ambos,0,94,ninguna foto a menos de 50 m,-110.97436,29.04685
+Camino del Seri,A→B,0,46,foto 2020+ a 25-50 m (fuera de umbral),-110.97839,29.0617
+Camino del Seri,A→B,500,550,foto 2020+ a 25-50 m (fuera de umbral),-110.96756,29.06169
+Camino del Seri,A→B,300,350,foto 2020+ a 25-50 m (fuera de umbral),-110.97366,29.06157
+Camino del Seri,A→B,0,37,foto 2020+ a 25-50 m (fuera de umbral),-111.01972,29.05608
+Camino del Seri,B→A,300,343,foto 2020+ a 25-50 m (fuera de umbral),-111.01981,29.05627
+Camino del Seri,ambos,0,7398,ninguna foto a menos de 50 m,-111.08298,29.00891
+Camino del Seri,ambos,0,749,ninguna foto a menos de 50 m,-111.02918,29.05346
+Camino del Seri,ambos,0,200,ninguna foto a menos de 50 m,-111.0219,29.05556
+Vado del Río,ambos,0,277,ninguna foto a menos de 50 m,-110.95168,29.06965
+Boulevard Francisco Serna,A→B,0,100,ninguna foto a menos de 50 m,-111.0502,29.06129
+Boulevard Francisco Serna,A→B,0,3200,solo fotos anteriores a 2020,-111.04916,29.06156
+Boulevard Francisco Serna,A→B,0,750,solo fotos anteriores a 2020,-111.02065,29.07329
+Boulevard Francisco Serna,A→B,0,650,ninguna foto a menos de 50 m,-110.9544,29.06968
+Boulevard Francisco Serna,A→B,0,50,foto 2020+ a 25-50 m (fuera de umbral),-110.95597,29.06981
+Boulevard Francisco Serna,A→B,100,150,ninguna foto a menos de 50 m,-110.95495,29.06973
+Boulevard Francisco Serna,A→B,0,178,ninguna foto a menos de 50 m,-110.95777,29.07008
+Boulevard Francisco Serna,A→B,0,13,ninguna foto a menos de 50 m,-110.95809,29.07009
+Boulevard Francisco Serna,B→A,0,2750,solo fotos anteriores a 2020,-111.02118,29.07335
+Boulevard Francisco Serna,B→A,0,250,ninguna foto a menos de 50 m,-111.04676,29.06465
+Boulevard Francisco Serna,B→A,0,50,ninguna foto a menos de 50 m,-111.04987,29.06142
+Boulevard Francisco Serna,B→A,0,200,ninguna foto a menos de 50 m,-111.04845,29.06273
+Boulevard Francisco Serna,B→A,0,50,foto 2020+ a 25-50 m (fuera de umbral),-111.01281,29.07257
+Boulevard Francisco Serna,B→A,100,828,solo fotos anteriores a 2020,-111.01381,29.07276
+Boulevard Francisco Serna,B→A,0,186,ninguna foto a menos de 50 m,-110.95641,29.06993
+Boulevard Francisco Serna,B→A,0,12,ninguna foto a menos de 50 m,-110.95809,29.07012
+Boulevard Francisco Serna,B→A,50,700,ninguna foto a menos de 50 m,-110.94824,29.06964
+Boulevard Francisco Serna,B→A,0,50,ninguna foto a menos de 50 m,-110.95493,29.06979
+Boulevard Francisco Serna,B→A,100,145,foto 2020+ a 25-50 m (fuera de umbral),-110.95595,29.06989
+Boulevard Francisco Serna,ambos,50,700,solo fotos anteriores a 2020,-110.97134,29.0709
+Boulevard Francisco Serna,ambos,0,350,ninguna foto a menos de 50 m,-110.97297,29.07103
+Boulevard Francisco Serna,ambos,0,35,solo fotos anteriores a 2020,-110.97261,29.071
+Boulevard Francisco Serna,ambos,0,46,solo fotos anteriores a 2020,-110.97656,29.07071
+Boulevard Francisco Serna,ambos,0,400,solo fotos anteriores a 2020,-110.96425,29.07012
+Boulevard Francisco Serna,ambos,450,600,solo fotos anteriores a 2020,-110.95963,29.07013
+Boulevard Francisco Serna,ambos,0,24,solo fotos anteriores a 2020,-110.96463,29.07012
+Avenida Doctor Paliza,A→B,0,550,solo fotos anteriores a 2020,-110.97331,29.0733
+Avenida Doctor Paliza,A→B,0,244,solo fotos anteriores a 2020,-110.96749,29.07382
+Avenida Doctor Paliza,A→B,0,134,solo fotos anteriores a 2020,-110.97467,29.07314
+Avenida Doctor Paliza,ambos,0,150,foto 2020+ a 25-50 m (fuera de umbral),-110.95826,29.07464
+Avenida Doctor Paliza,ambos,0,350,ninguna foto a menos de 50 m,-110.965,29.07403
+Avenida Doctor Paliza,ambos,0,100,foto 2020+ a 25-50 m (fuera de umbral),-110.96131,29.07436
+Avenida Doctor Paliza,ambos,150,299,ninguna foto a menos de 50 m,-110.95978,29.0745
+Boulevard Real del Arco,A→B,50,450,foto 2020+ a 25-50 m (fuera de umbral),-110.9797,29.08453
+Boulevard Real del Arco,A→B,550,950,foto 2020+ a 25-50 m (fuera de umbral),-110.97995,29.08897
+Boulevard Real del Arco,A→B,0,150,ninguna foto a menos de 50 m,-110.98247,29.08311
+Boulevard Real del Arco,A→B,50,850,solo fotos anteriores a 2020,-110.98848,29.0704
+Boulevard Real del Arco,A→B,0,19,foto 2020+ a 25-50 m (fuera de umbral),-110.98279,29.08297
+Boulevard Real del Arco,A→B,0,50,foto 2020+ a 25-50 m (fuera de umbral),-110.98127,29.08407
+Boulevard Real del Arco,A→B,0,50,foto 2020+ a 25-50 m (fuera de umbral),-110.98137,29.08412
+Boulevard Real del Arco,B→A,0,241,solo fotos anteriores a 2020,-110.9835,29.08244
+Boulevard Real del Arco,B→A,0,400,foto 2020+ a 25-50 m (fuera de umbral),-110.9801,29.0921
+Boulevard Real del Arco,B→A,500,650,foto 2020+ a 25-50 m (fuera de umbral),-110.98021,29.08767
+Boulevard Real del Arco,B→A,700,900,ninguna foto a menos de 50 m,-110.97996,29.08588
+Boulevard Real del Arco,B→A,0,850,solo fotos anteriores a 2020,-110.98649,29.07709
+Boulevard Real del Arco,ambos,0,198,solo fotos anteriores a 2020,-110.98571,29.07943
+Boulevard Real del Arco,ambos,0,150,solo fotos anteriores a 2020,-110.98485,29.08062
+Boulevard Real del Arco,ambos,0,50,solo fotos anteriores a 2020,-110.98626,29.07771
+Calle Gastón Madrid,A→B,0,100,foto 2020+ a 25-50 m (fuera de umbral),-110.95698,29.08626
+Calle Gastón Madrid,B→A,50,97,solo fotos anteriores a 2020,-110.958,29.0862
+Calle Gastón Madrid,ambos,0,582,ninguna foto a menos de 50 m,-110.94923,29.08669
+Calle Gastón Madrid,ambos,0,239,ninguna foto a menos de 50 m,-110.94974,29.08666
+Calle Gastón Madrid,ambos,500,850,ninguna foto a menos de 50 m,-110.96329,29.08827
+Calle Gastón Madrid,ambos,0,398,solo fotos anteriores a 2020,-110.95576,29.08635
+Calle Gastón Madrid,ambos,0,23,solo fotos anteriores a 2020,-110.95834,29.08618
+Boulevard Ignacio Salazar,A→B,0,1450,solo fotos anteriores a 2020,-111.00727,29.11589
+Boulevard Ignacio Salazar,A→B,0,18,solo fotos anteriores a 2020,-110.99244,29.11661
+Boulevard Ignacio Salazar,A→B,0,50,solo fotos anteriores a 2020,-110.99209,29.11676
+Boulevard Ignacio Salazar,A→B,0,176,ninguna foto a menos de 50 m,-110.99146,29.11677
+Boulevard Ignacio Salazar,B→A,0,1500,solo fotos anteriores a 2020,-110.9926,29.11676
+Boulevard Ignacio Salazar,B→A,0,250,ninguna foto a menos de 50 m,-110.97881,29.1168
+Boulevard Ignacio Salazar,B→A,300,1100,foto 2020+ a 25-50 m (fuera de umbral),-110.98189,29.1168
+Avenida Mazatán,ambos,0,150,ninguna foto a menos de 50 m,-110.98485,29.13224
+Avenida Mazatán,ambos,200,850,foto 2020+ a 25-50 m (fuera de umbral),-110.98282,29.1325
+Avenida Mazatán,ambos,900,1050,foto 2020+ a 25-50 m (fuera de umbral),-110.9757,29.1334
+Avenida Mazatán,ambos,1100,1450,foto 2020+ a 25-50 m (fuera de umbral),-110.97366,29.13365
+Avenida Mazatán,ambos,1500,1750,ninguna foto a menos de 50 m,-110.96959,29.13416
+Avenida Mazatán,ambos,1800,2397,foto 2020+ a 25-50 m (fuera de umbral),-110.96654,29.13454
+Calle José Obregón,ambos,0,100,foto 2020+ a 25-50 m (fuera de umbral),-110.98597,29.1006
+Calle José Obregón,ambos,150,250,foto 2020+ a 25-50 m (fuera de umbral),-110.98573,29.09926
+Calle José Obregón,ambos,300,647,ninguna foto a menos de 50 m,-110.9855,29.09792
+Calle José Obregón,ambos,0,300,ninguna foto a menos de 50 m,-110.98286,29.09209
+Calle José Obregón,ambos,0,187,ninguna foto a menos de 50 m,-110.98182,29.09205
+Calle José Obregón,ambos,50,437,ninguna foto a menos de 50 m,-110.98247,29.08552
+Calle Gustavo Muñoz,ambos,0,650,solo fotos anteriores a 2020,-110.98073,29.09346
+Calle Gustavo Muñoz,ambos,700,750,ninguna foto a menos de 50 m,-110.98173,29.09972
+Calle Gustavo Muñoz,ambos,800,1100,foto 2020+ a 25-50 m (fuera de umbral),-110.98187,29.10061
+Calle Gustavo Muñoz,ambos,1150,1300,foto 2020+ a 25-50 m (fuera de umbral),-110.98238,29.10374
+Calle Gustavo Muñoz,ambos,1350,2031,solo fotos anteriores a 2020,-110.98267,29.10552
+Arreola,ambos,0,700,solo fotos anteriores a 2020,-110.9816,29.11142
+Arreola,ambos,750,850,ninguna foto a menos de 50 m,-110.9805,29.10472
+Arreola,ambos,900,1200,foto 2020+ a 25-50 m (fuera de umbral),-110.98029,29.10338
+Arreola,ambos,1250,1350,foto 2020+ a 25-50 m (fuera de umbral),-110.97978,29.10025
+Arreola,ambos,1400,2050,ninguna foto a menos de 50 m,-110.97957,29.09891
+Calle Gándara,ambos,0,50,foto 2020+ a 25-50 m (fuera de umbral),-110.97442,29.09223
+Calle Gándara,ambos,100,850,ninguna foto a menos de 50 m,-110.97456,29.09312
+Calle Gándara,ambos,900,1000,foto 2020+ a 25-50 m (fuera de umbral),-110.97571,29.10027
+Calle Gándara,ambos,1050,1350,foto 2020+ a 25-50 m (fuera de umbral),-110.97593,29.10161
+Calle Gándara,ambos,1400,1500,ninguna foto a menos de 50 m,-110.97644,29.10474
+Calle Gándara,ambos,1550,1948,foto 2020+ a 25-50 m (fuera de umbral),-110.97666,29.10608
+Calle Gándara,ambos,0,499,solo fotos anteriores a 2020,-110.97724,29.10963
+Calle Américas,ambos,0,1450,ninguna foto a menos de 50 m,-110.97894,29.13706
+Calle Américas,ambos,0,400,ninguna foto a menos de 50 m,-110.97682,29.12397
+Calle Américas,ambos,0,300,solo fotos anteriores a 2020,-110.97524,29.10989
+Calle Américas,ambos,0,400,ninguna foto a menos de 50 m,-110.97992,29.14314
+Calle Américas,ambos,0,188,ninguna foto a menos de 50 m,-110.97593,29.11536
+Calle 14 de Abril,A→B,50,450,ninguna foto a menos de 50 m,-110.96932,29.08642
+Calle 14 de Abril,B→A,0,450,solo fotos anteriores a 2020,-110.97,29.08986
+Calle 14 de Abril,ambos,50,1150,solo fotos anteriores a 2020,-110.97011,29.09075
+Calle 14 de Abril,ambos,1200,1250,ninguna foto a menos de 50 m,-110.97178,29.10103
+Calle 14 de Abril,ambos,1300,1600,foto 2020+ a 25-50 m (fuera de umbral),-110.97192,29.10192
+Calle General Piña,ambos,4000,4696,ninguna foto a menos de 50 m,-110.97219,29.14661
+Calle General Piña,ambos,0,50,ninguna foto a menos de 50 m,-110.97297,29.15715
+Calle General Piña,ambos,0,482,ninguna foto a menos de 50 m,-110.97231,29.15284
+Calle Yáñez,B→A,50,200,foto 2020+ a 25-50 m (fuera de umbral),-110.9557,29.07709
+Calle Yáñez,ambos,0,231,solo fotos anteriores a 2020,-110.96049,29.11129
+Calle Yáñez,ambos,0,250,ninguna foto a menos de 50 m,-110.9626,29.1248
+Calle Yáñez,ambos,0,50,ninguna foto a menos de 50 m,-110.96279,29.12048
+Calle Yáñez,ambos,0,1250,ninguna foto a menos de 50 m,-110.96363,29.12657
+Calle Yáñez,ambos,0,300,foto 2020+ a 25-50 m (fuera de umbral),-110.96624,29.1429
+Calle Yáñez,ambos,0,575,ninguna foto a menos de 50 m,-110.96543,29.13776
+Calle Garmendia,A→B,0,1500,solo fotos anteriores a 2020,-110.95664,29.08947
+Calle Garmendia,A→B,0,282,ninguna foto a menos de 50 m,-110.95406,29.07621
+Calle Garmendia,A→B,0,250,foto 2020+ a 25-50 m (fuera de umbral),-110.95455,29.07872
+Calle Garmendia,A→B,300,678,solo fotos anteriores a 2020,-110.9551,29.08138
+Calle Garmendia,A→B,50,500,solo fotos anteriores a 2020,-110.95585,29.08536
+Calle Garmendia,ambos,0,87,ninguna foto a menos de 50 m,-110.95831,29.0623
+Calle Garmendia,ambos,0,100,ninguna foto a menos de 50 m,-110.96169,29.11969
+Calle Garmendia,ambos,0,400,ninguna foto a menos de 50 m,-110.96124,29.1183
+Calle Garmendia,ambos,0,100,ninguna foto a menos de 50 m,-110.961,29.1145
+Calle Garmendia,ambos,300,350,ninguna foto a menos de 50 m,-110.9544,29.07248
+Calle Garmendia,ambos,50,75,foto 2020+ a 25-50 m (fuera de umbral),-110.95401,29.07599
+Avenida Quintana Roo,ambos,50,750,ninguna foto a menos de 50 m,-110.97722,29.09547
+Avenida Quintana Roo,ambos,800,950,foto 2020+ a 25-50 m (fuera de umbral),-110.96959,29.09643
+Avenida Quintana Roo,ambos,1000,1350,solo fotos anteriores a 2020,-110.96756,29.09668
+Avenida Quintana Roo,ambos,1400,1650,foto 2020+ a 25-50 m (fuera de umbral),-110.96349,29.09718
+Avenida Quintana Roo,ambos,1700,1800,ninguna foto a menos de 50 m,-110.96044,29.09757
+Avenida Quintana Roo,ambos,0,550,ninguna foto a menos de 50 m,-110.98372,29.09469
+Calle Quijada,ambos,0,1150,solo fotos anteriores a 2020,-111.00702,29.10384
+Calle Quijada,ambos,0,450,solo fotos anteriores a 2020,-111.00527,29.10398
+Calle Quijada,ambos,0,150,ninguna foto a menos de 50 m,-111.00055,29.1039
+Calle Quijada,ambos,0,585,solo fotos anteriores a 2020,-110.99817,29.10397
+Avenida Luis Orci,ambos,0,700,foto 2020+ a 25-50 m (fuera de umbral),-110.95842,29.10955
+Avenida Luis Orci,ambos,0,1200,solo fotos anteriores a 2020,-110.99203,29.10546
+Avenida Luis Orci,ambos,1250,1950,foto 2020+ a 25-50 m (fuera de umbral),-110.97931,29.10704
+Avenida Luis Orci,ambos,2900,2940,foto 2020+ a 25-50 m (fuera de umbral),-110.96252,29.10913
+Boulevard Las Torres,A→B,0,1100,solo fotos anteriores a 2020,-110.99212,29.11483
+Boulevard Las Torres,A→B,1150,1650,ninguna foto a menos de 50 m,-110.98052,29.11557
+Boulevard Las Torres,B→A,0,500,ninguna foto a menos de 50 m,-110.97592,29.11574
+Boulevard Las Torres,B→A,550,1645,solo fotos anteriores a 2020,-110.98158,29.11573
+Boulevard Las Torres,ambos,0,150,ninguna foto a menos de 50 m,-110.99103,29.11567
