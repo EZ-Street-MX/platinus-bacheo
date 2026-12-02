@@ -75,7 +75,7 @@ def _estaciones(linea, paso: float):
     return pos, t, np.column_stack([-t[:, 1], t[:, 0]]), paso_real
 
 
-def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = None):
+def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = None, motivo=None):
     """Borde robusto por lado: (w_uso, estado, con_borde).
 
     w_uso = mediana móvil (VENTANA_ANCHO_M) de los anchos medidos, SIN recortar al ancho local: salta
@@ -107,6 +107,12 @@ def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = N
         salto = bilateral and abs(w_vis[i - 1] - w_vis[j]) > config.CTX_SALTO_ANCHO_MAX_M
         if (j - i) * paso > config.GAP_MAX_M or not bilateral or corta or salto:
             estado[i:j] = 2
+            if motivo is not None:  # diagnóstico: primera causa del corte (no cambia resultados)
+                motivo[i:j] = (
+                    "tramo_largo" if (j - i) * paso > config.GAP_MAX_M
+                    else "sin_asfalto_fiable_a_ambos_lados" if not bilateral
+                    else "cruce_o_exclusion" if corta else "salto_de_ancho"
+                )  # fmt: skip
         i = j
     return w_uso, estado, con_borde
 
@@ -145,8 +151,41 @@ def _tiras_visibles(pos, t, nor, paso_real, w_vis, termina):
     return unary_union(pol).buffer(0.05)
 
 
+MOTIVOS_GEOM = ("otra_calzada", "cruce_cercano", "sonda_fuera_dominio")  # geometría/topología, no algoritmo
+
+
+class _Motivos:
+    """Motivo de la tira (geom, motivo) con mayor solape con un polígono; solo diagnóstico."""
+
+    def __init__(self, mots):
+        self.mots = mots
+        self.geoms = np.array([g for g, _ in mots], dtype=object)
+        self.arbol = shapely.STRtree(self.geoms) if mots else None
+
+    def de(self, p) -> str:
+        if self.arbol is None:
+            return "n/d"
+        i = self.arbol.query(p, predicate="intersects")
+        if not len(i):
+            return "n/d"
+        return self.mots[int(i[int(np.argmax(shapely.area(shapely.intersection(self.geoms[i], p))))])][1]
+
+
 def _extender_cota(
-    linea, cota, asfalto, oscuro, dominio, envolvente, pos, nor, w_vis, termina, sat, topologia, gsd=None
+    linea,
+    cota,
+    asfalto,
+    oscuro,
+    dominio,
+    envolvente,
+    pos,
+    nor,
+    w_vis,
+    termina,
+    sat,
+    topologia,
+    gsd=None,
+    motivos=None,
 ):
     """Cota adaptativa: en lados saturados (`sat`, se actualiza in situ) retraza hasta CTX_COTA_MAX_M.
 
@@ -155,6 +194,8 @@ def _extender_cota(
     + TOLERANCIA_ANCHO_M, el ancho extendido pasa a w_vis/termina y el lado deja de estar saturado.
     """
     ext = min(config.CTX_COTA_MAX_M, 2 * cota)
+    if motivos is not None:  # diagnóstico: por qué un lado queda saturado (no cambia resultados)
+        motivos[:] = [np.full(len(pos), "sin_margen_cota", object) for _ in (0, 1)]
     if ext <= cota + 1.0 or not any(s.any() for s in sat):
         return
     local = asfalto.intersection(linea.buffer(ext + 1.0 + config.m_gsd(config.SONDA_BORDE_M, gsd)))
@@ -173,8 +214,13 @@ def _extender_cota(
         w = nuevo[k, idx]
         sonda = pos[idx] + signo * nor[idx] * (w + config.m_gsd(config.SONDA_BORDE_M, gsd))[:, None]
         ok = ~shapely.contains_xy(oscuro, sonda[:, 0], sonda[:, 1])
+        mot = np.where(ok, "supera_techo_via", "sonda_oscura").astype(object)
         if dominio is not None:
-            ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
+            fuera = ~shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
+            mot[fuera & ok] = "sonda_fuera_dominio"
+            ok &= ~fuera
+        mot[(w >= ext - 0.1)] = "asfalto_mas_alla_de_ext"
+        mot[(w <= cota)] = "sin_extension"
         ok &= (w > cota) & (w < ext - 0.1)
         # no invadir otra calzada objetivo más allá de la cota ni cruces (a ext)
         for j, i in enumerate(idx):
@@ -183,9 +229,13 @@ def _extender_cota(
             seg = LineString([pos[i] + signo * nor[i] * (cota + 0.2), pos[i] + signo * nor[i] * w[j]])
             if envolvente is not None and seg.intersection(envolvente).length > 0.1:
                 ok[j] = False
+                mot[j] = "otra_calzada"
             elif any(np.hypot(pos[i, 0] - pt.x, pos[i, 1] - pt.y) <= ext for pt in topologia or ()):
                 ok[j] = False
+                mot[j] = "cruce_cercano"
         nuevo[k, idx] = np.where(ok, w, 0.0)
+        if motivos is not None:
+            motivos[k][idx] = mot
     # techo: p90 de anchos fiables vecinos (estaciones no saturadas con terminador) + tolerancia
     ref = np.concatenate([w_vis[k][~sat[k] & termina[k] & (w_vis[k] > 0)] for k in (0, 1)])
     tol = config.m_gsd(config.TOLERANCIA_ANCHO_M, gsd)
@@ -297,6 +347,8 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     if dominio_ev is not None:
         shapely.prepare(dominio_ev)
     tiras, tiras_inc, tiras_sat, zonas_via = [], [], [], {}
+    mot_sat: list = []  # (tira saturada, motivo) solo diagnóstico
+    mot_inc: list = []  # (tira de borde incierto, motivo del corte) solo diagnóstico
     topologia = ev.get("topologia")
     # Asfalto que otra calzada objetivo ya mide (tiras con ancho visible <= cota), no el buffer de su eje:
     # un buffer OSM sin asfalto medido debajo no explica el asfalto contiguo a la cota.
@@ -330,6 +382,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
                 & shapely.contains_xy(local, px, py)
                 & ~shapely.contains_xy(envolvente, px, py)  # otra calzada objetivo ya cubre ese asfalto
             )
+        motivos_sat: list = []
         _extender_cota(
             linea,
             cota,
@@ -344,11 +397,15 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             sat,
             topologia,
             gsd,
+            motivos_sat,
         )
-        uso, estado, valido = {}, {}, {}
+        uso, estado, valido, mot_borde = {}, {}, {}, {}
         for k in (0, 1):
             bloquea = _bloqueo_estaciones(linea, pos, paso_real, topologia, nopav, (1.0, -1.0)[k], nor)
-            uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea, gsd)
+            mot_borde[k] = np.full(len(pos), "", object)
+            uso[k], estado[k], valido[k] = _borde_lado(
+                w_vis[k], termina[k], paso_real, bloquea, gsd, mot_borde[k]
+            )
         hp = paso_real / 2
         tiras_via = []
         for i in range(len(pos)):
@@ -363,6 +420,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             tiras_via.append(q)
             if estado[0][i] == 2 or estado[1][i] == 2:
                 tiras_inc.append(q)
+                mot_inc.append((q, mot_borde[0][i] if estado[0][i] == 2 else mot_borde[1][i]))
             # Cota saturada (DECISIONS #25): el asfalto visible llega a la cota OSM -> borde real desconocido
             for k, sg in ((0, 1.0), (1, -1.0)):
                 if sat[k][i] and uso[k][i] > 0:
@@ -370,6 +428,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
                                  pi + sg * ni * uso[k][i] - ti * hp])  # fmt: skip
                     if m.is_valid and m.area > 0:
                         tiras_sat.append(m)
+                        mot_sat.append((m, motivos_sat[k][i] if motivos_sat else "sin_margen_cota"))
         if tiras_via:
             zonas_via[via_id] = unary_union(tiras_via).buffer(0.05)
         for k, signo in ((0, 1.0), (1, -1.0)):
@@ -412,9 +471,30 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         cand = _interseccion_robusta(cand, dominio)
     cand = _poligonos(cand.buffer(-config.m_gsd(0.15, gsd, 0.5)).buffer(config.m_gsd(0.15, gsd, 0.5)))
     incierto = [saturado] if not saturado.is_empty else []
+    causas: list[tuple[str, str, object]] = []  # (causa, detalle, geom): solo diagnóstico
+    if not saturado.is_empty:
+        tiras_m = np.array([m for m, _ in mot_sat], dtype=object)
+        arbol = shapely.STRtree(tiras_m)
+        for q in _partes(saturado):  # motivo = el de la tira con mayor solape
+            i = arbol.query(q, predicate="intersects")
+            mot = "sin_margen_cota"
+            if len(i):
+                sol = shapely.area(shapely.intersection(tiras_m[i], q))
+                mot = mot_sat[int(i[int(np.argmax(sol))])][1]
+            cs = "fallo_algoritmo"
+            if mot == "sonda_oscura":
+                cs = "sombra"
+            elif mot in MOTIVOS_GEOM:
+                cs = "error_geometrico"
+            causas.append((cs, "cota_saturada:" + mot, q))
+    motivos_inc = _Motivos(mot_inc)
     # Corte de interpolación: incierto, salvo que una exclusión visible lo explique.
     for p in _partes(_poligonos(cand.intersection(inc))):
         if p.area >= config.INCIERTO_MIN_M2:
+            if p.intersection(nopav).area < 0.5 * p.area:
+                causas.append(
+                    ("fallo_algoritmo", "interrupcion_artificial:" + motivos_inc.de(p), p)
+                )
             (excluido if p.intersection(nopav).area >= 0.5 * p.area else incierto).append(p)
     cand = _poligonos(cand.difference(inc))
     # Identidad de calzada: zonas de dos calzadas que se solapan (paralelas, enlaces) son ambiguas.
@@ -424,6 +504,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     ) if len(ids) > 1 else vacio  # fmt: skip
     if not solape.is_empty:
         incierto.append(_poligonos(cand.intersection(solape)))
+        causas.append(("error_geometrico", "calzadas_solapadas", incierto[-1]))
         cand = _poligonos(cand.difference(solape))
     # Solo se infiere lo que toca asfalto visible de la calzada (way) cuyo eje lo genera.
     directo_via = {
@@ -437,6 +518,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             propias.append(p)
         elif p.area >= config.INCIERTO_MIN_M2:
             incierto.append(p)
+            causas.append(("indeterminada", "sin_contacto_con_asfalto_propio", p))
     cand = _poligonos(unary_union(propias)) if propias else vacio
     s_inf = _poligonos(cand.intersection(sombra))
     cand = _poligonos(cand.difference(sombra))
@@ -452,6 +534,9 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
             continue
         explicado = p.intersection(nopav).area >= 0.5 * p.area
         (excluido if explicado else incierto).append(p)
+        if not explicado:
+            causas.append(("indeterminada", "residual_sin_explicar", p))
+    res["incierto_causas"] = causas
     res.update(
         directo=directo, inferido_sombra=s_inf, inferido_vehiculo=v_inf, inferido_follaje=f_inf,
         excluido=_poligonos(unary_union(excluido)), incierto=_poligonos(unary_union(incierto)),

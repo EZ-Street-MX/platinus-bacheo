@@ -283,6 +283,10 @@ def _medir(
         "directo": geo.a_geojson(ctx["directo"]), "inferido": geo.a_geojson(inferido),
         "excluido": geo.a_geojson(ctx["excluido"]), "incierto": geo.a_geojson(ctx["incierto"]),
     }  # fmt: skip
+    causas_incierto = [  # diagnóstico (platinus.diagnostico): causa base de cada trozo incierto
+        {"causa": c, "detalle": d, "geometria": geo.a_geojson(g)}
+        for c, d, g in ctx.get("incierto_causas", []) if g is not None and not g.is_empty
+    ]
     bordes = {
         "type": "FeatureCollection",
         "features": [
@@ -350,6 +354,7 @@ def _medir(
         "cobertura_imagen_pct": cobertura,
         "geometria_asfalto": geometrias["asfalto"],
         "geometrias_clases": geometrias,
+        "incierto_causas": causas_incierto,
         "fuente_imagen": orto.fuente,
         "licencia_imagen": orto.licencia,
         "fecha_imagen": orto.fecha,
@@ -383,6 +388,7 @@ def _recuperar_multitemporal(
     huella_ref = _huella_utm(orto)
     sin_dato = zona.difference(huella_ref.buffer(orto.gsd_m * 2)) if huella_ref is not None else vacio
     cubierto_otras = vacio
+    desfase: list = []
     for extra in extras:
         etiqueta = extra.fecha or extra.ruta.name
         huella = _huella_utm(extra)
@@ -429,6 +435,7 @@ def _recuperar_multitemporal(
             if not dudosa.is_empty:
                 incierta = contexto._poligonos(ganado.intersection(dudosa))
                 if not incierta.is_empty:
+                    desfase.append(("desfase_imagen_mapa", "desplazamiento_multitemporal", incierta))
                     restante["incierto"] = contexto._poligonos(unary_union([restante["incierto"], incierta]))
                     ganado = contexto._poligonos(ganado.difference(dudosa))
                     msg = (
@@ -442,6 +449,7 @@ def _recuperar_multitemporal(
             recuperado = unary_union([recuperado, nuevo])
             fechas.append(etiqueta)
     ctx = {**ctx, **restante}
+    ctx["incierto_causas"] = [*(ctx.get("incierto_causas") or []), *desfase]
     if not recuperado.is_empty:
         ctx["directo"] = contexto._poligonos(unary_union([ctx["directo"], recuperado]))
     pct = None

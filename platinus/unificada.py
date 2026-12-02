@@ -23,7 +23,19 @@ from shapely import from_wkb
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
-from . import area, ciudad, config, corridor, geo, hibrido, medicion, pipeline, raster, vision_existencia
+from . import (
+    area,
+    ciudad,
+    config,
+    corridor,
+    diagnostico,
+    geo,
+    hibrido,
+    medicion,
+    pipeline,
+    raster,
+    vision_existencia,
+)
 from .fuente_inegi import LICENCIA as LICENCIA_INEGI
 
 CATEGORIAS = ("medido", "inferido", "estimado", "incierto")
@@ -283,6 +295,9 @@ def medir_vialidad(
     medidos, inferidos, inciertos, excluidos, bordes, fuentes_img, usadas = [], [], [], [], [], [], []
     fechas_img: list[str] = []
     sin_evidencia = []
+    piezas_causa: list = []  # diagnóstico del incierto (platinus.diagnostico); no altera áreas
+    ref_diag = None
+    motivo_hist = "tramo_sin_evidencia"
     huella = shapely.Polygon()
     for grupo in _grupos(imgs):
         campanas = _campanas(grupo)
@@ -303,6 +318,8 @@ def medir_vialidad(
             dudoso = _tramos_sin_evidencia(corr, todo_est, r, orto, motivos_exist)
             if not dudoso.is_empty:
                 sin_evidencia.append(dudoso)
+                if motivos_exist:
+                    motivo_hist = "via_no_visible_en_imagen"
                 avisos.append(
                     f"INEGI {ref['fecha'][:4]}: tramos del eje actual con poca evidencia visible; "
                     "posible obra posterior, oclusión o desalineación. Se marcan como inciertos."
@@ -314,6 +331,11 @@ def medir_vialidad(
         medidos.append(_a_utm(g.get("directo")).difference(dudoso))
         inferidos.append(_a_utm(g.get("inferido")).difference(dudoso))
         inciertos.append(_a_utm(g.get("incierto")))
+        piezas_causa += [
+            (c["causa"], c["detalle"], _a_utm(c["geometria"])) for c in r.get("incierto_causas", [])
+        ]
+        if ref_diag is None and getattr(orto, "ruta", None) is not None:
+            ref_diag = (orto.ruta, orto.gsd_m)
         excluidos.append(_a_utm(g.get("excluido")))
         bordes += [f for f in r.get("bordes_calzada", {}).get("features", [])]
         huella = unary_union([huella] + [i["_h"] for i in grupo])
@@ -344,6 +366,10 @@ def medir_vialidad(
     if not huella.is_empty:
         no_conf = geo.solo_poligonos(no_conf.difference(huella))
     incierto = unary_union([incierto, no_conf]).difference(directo).difference(inferido)
+    trozos = diagnostico.particionar(
+        [("cambio_historico", motivo_hist, duda_historica), *piezas_causa],
+        incierto, ruta=ref_diag[0] if ref_diag else None, gsd_m=ref_diag[1] if ref_diag else None,
+    )
 
     m2 = {
         "medido": directo.area, "inferido": inferido.area,
@@ -406,6 +432,8 @@ def medir_vialidad(
             "bordes_imagen": {"type": "FeatureCollection", "features": bordes},
             "neta_asfalto_m2": total,
             "no_confirmado_m2": m2["incierto"],
+            "incierto_causas_m2": diagnostico.m2_por_causa(trozos),
+            "incierto_diagnostico": diagnostico.a_featurecollection(trozos, geo.a_geojson),
             "excluido_m2": round(excluido.area, 2),
             "rango_neta_m2": tot_int,
             "geometria": geo.a_geojson(unary_union([directo, inferido, estimado])),
