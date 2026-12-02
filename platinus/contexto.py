@@ -20,6 +20,18 @@ from .segmentacion import DESCONOCIDO, OTRO, textura_local
 
 
 # ------------------------------------------------------------------ detector de sombra (raster)
+
+def _interseccion_robusta(a, b):
+    """a ∩ b; ante TopologyException (segmentos casi coincidentes) reintenta sobre rejilla de 1 mm."""
+    try:
+        return a.intersection(b)
+    except shapely.errors.GEOSException:
+        a, b = shapely.make_valid(a), shapely.make_valid(b)
+        try:
+            return a.intersection(b)
+        except shapely.errors.GEOSException:
+            return shapely.intersection(a, b, grid_size=0.001)
+
 def detectar_sombra(
     rgb: np.ndarray, clases: np.ndarray, asfalto: np.ndarray, gsd: float | None = None
 ) -> np.ndarray:
@@ -389,7 +401,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     cand = zona.difference(asfalto)
     dominio = ev.get("dominio")
     if dominio is not None:
-        cand = cand.intersection(dominio)
+        cand = _interseccion_robusta(cand, dominio)
     cand = _poligonos(cand.buffer(-config.m_gsd(0.15, gsd, 0.5)).buffer(config.m_gsd(0.15, gsd, 0.5)))
     incierto = [saturado] if not saturado.is_empty else []
     # Corte de interpolación: incierto, salvo que una exclusión visible lo explique.

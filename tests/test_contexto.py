@@ -214,3 +214,13 @@ def test_calzadas_paralelas_solapadas_no_infieren_en_el_solape():
     assert r["inferido_sombra"].area + r["incierto"].area > 0
     solape = r["zonas_via"][1].intersection(r["zonas_via"][2])
     assert r["inferido_sombra"].intersection(solape).area < 1.0
+
+
+def test_interseccion_robusta_tolera_geometria_invalida():
+    from shapely.geometry import Polygon as P
+
+    from platinus import contexto
+
+    lazo = P([(0, 0), (10, 10), (10, 0), (0, 10)])  # autointersección: GEOS falla sin make_valid
+    r = contexto._interseccion_robusta(lazo, P([(0, 0), (10, 0), (10, 10), (0, 10)]))
+    assert abs(r.area - 50.0) < 1e-6
