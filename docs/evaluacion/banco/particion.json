@@ -1,0 +1,488 @@
+{
+ "semilla": 20261202,
+ "lado_m": 400,
+ "crs": "EPSG:32612",
+ "criterio": "partición por calle (hash con semilla); ventana OAM siempre en evaluación; ajuste = solo para calibrar métodos",
+ "ventanas": [
+  {
+   "id": "solidaridad_0",
+   "calle": "Solidaridad",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 501050,
+   "y0": 3217350,
+   "lado_m": 400
+  },
+  {
+   "id": "solidaridad_1",
+   "calle": "Solidaridad",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 500550,
+   "y0": 3220550,
+   "lado_m": 400
+  },
+  {
+   "id": "solidaridad_2",
+   "calle": "Solidaridad",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "fcbb2132-6053-498c-8d52-0f7a6ba7b817",
+   "x0": 500150,
+   "y0": 3223400,
+   "lado_m": 400
+  },
+  {
+   "id": "solidaridad_3",
+   "calle": "Solidaridad",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 500500,
+   "y0": 3221250,
+   "lado_m": 400
+  },
+  {
+   "id": "quiroga_0",
+   "calle": "Quiroga",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "e3b4c279-644a-43b8-8d82-d45f8784c157",
+   "x0": 497600,
+   "y0": 3216600,
+   "lado_m": 400
+  },
+  {
+   "id": "quiroga_1",
+   "calle": "Quiroga",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "a8d10da7-5e25-4cf1-bd76-82c45f97c790",
+   "x0": 496400,
+   "y0": 3211850,
+   "lado_m": 400
+  },
+  {
+   "id": "quiroga_2",
+   "calle": "Quiroga",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "58a8d47e-8d9c-4614-852f-3e033b8193b1",
+   "x0": 497450,
+   "y0": 3223250,
+   "lado_m": 400
+  },
+  {
+   "id": "quiroga_3",
+   "calle": "Quiroga",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "a8d10da7-5e25-4cf1-bd76-82c45f97c790",
+   "x0": 499000,
+   "y0": 3212700,
+   "lado_m": 400
+  },
+  {
+   "id": "navarrete_0",
+   "calle": "Navarrete",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503050,
+   "y0": 3217350,
+   "lado_m": 400
+  },
+  {
+   "id": "navarrete_1",
+   "calle": "Navarrete",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 501900,
+   "y0": 3217500,
+   "lado_m": 400
+  },
+  {
+   "id": "navarrete_2",
+   "calle": "Navarrete",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 502650,
+   "y0": 3217250,
+   "lado_m": 400
+  },
+  {
+   "id": "colosio_0",
+   "calle": "Colosio",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "e3b4c279-644a-43b8-8d82-d45f8784c157",
+   "x0": 495350,
+   "y0": 3216750,
+   "lado_m": 400
+  },
+  {
+   "id": "colosio_1",
+   "calle": "Colosio",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 500250,
+   "y0": 3217250,
+   "lado_m": 400
+  },
+  {
+   "id": "colosio_2",
+   "calle": "Colosio",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503500,
+   "y0": 3216700,
+   "lado_m": 400
+  },
+  {
+   "id": "colosio_3",
+   "calle": "Colosio",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "e3b4c279-644a-43b8-8d82-d45f8784c157",
+   "x0": 498950,
+   "y0": 3217050,
+   "lado_m": 400
+  },
+  {
+   "id": "morelos_0",
+   "calle": "Morelos",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "6a072b4a-55fb-40fc-82e1-7c6d671cf358",
+   "x0": 502050,
+   "y0": 3209700,
+   "lado_m": 400
+  },
+  {
+   "id": "morelos_1",
+   "calle": "Morelos",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 504550,
+   "y0": 3219600,
+   "lado_m": 400
+  },
+  {
+   "id": "morelos_2",
+   "calle": "Morelos",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 504550,
+   "y0": 3218750,
+   "lado_m": 400
+  },
+  {
+   "id": "luis_encinas_0",
+   "calle": "Luis Encinas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 500900,
+   "y0": 3218150,
+   "lado_m": 400
+  },
+  {
+   "id": "luis_encinas_1",
+   "calle": "Luis Encinas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "563d4457-52db-477a-a5c3-b59893c72509",
+   "x0": 506900,
+   "y0": 3216650,
+   "lado_m": 400
+  },
+  {
+   "id": "luis_encinas_2",
+   "calle": "Luis Encinas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503550,
+   "y0": 3217200,
+   "lado_m": 400
+  },
+  {
+   "id": "luis_encinas_3",
+   "calle": "Luis Encinas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 504900,
+   "y0": 3216900,
+   "lado_m": 400
+  },
+  {
+   "id": "monteverde_0",
+   "calle": "Monteverde",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 502500,
+   "y0": 3219900,
+   "lado_m": 400
+  },
+  {
+   "id": "monteverde_1",
+   "calle": "Monteverde",
+   "grupo": "bulevar",
+   "particion": "ajuste",
+   "hoja": "fcbb2132-6053-498c-8d52-0f7a6ba7b817",
+   "x0": 501800,
+   "y0": 3225550,
+   "lado_m": 400
+  },
+  {
+   "id": "lazaro_cardenas_0",
+   "calle": "Lázaro Cárdenas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "6a072b4a-55fb-40fc-82e1-7c6d671cf358",
+   "x0": 502800,
+   "y0": 3213850,
+   "lado_m": 400
+  },
+  {
+   "id": "lazaro_cardenas_1",
+   "calle": "Lázaro Cárdenas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 501400,
+   "y0": 3221050,
+   "lado_m": 400
+  },
+  {
+   "id": "lazaro_cardenas_2",
+   "calle": "Lázaro Cárdenas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "6a072b4a-55fb-40fc-82e1-7c6d671cf358",
+   "x0": 501850,
+   "y0": 3213500,
+   "lado_m": 400
+  },
+  {
+   "id": "lazaro_cardenas_3",
+   "calle": "Lázaro Cárdenas",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "6a072b4a-55fb-40fc-82e1-7c6d671cf358",
+   "x0": 500700,
+   "y0": 3212750,
+   "lado_m": 400
+  },
+  {
+   "id": "francisco_serna_0",
+   "calle": "Francisco Serna",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503950,
+   "y0": 3215550,
+   "lado_m": 400
+  },
+  {
+   "id": "francisco_serna_1",
+   "calle": "Francisco Serna",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "e3b4c279-644a-43b8-8d82-d45f8784c157",
+   "x0": 495850,
+   "y0": 3215250,
+   "lado_m": 400
+  },
+  {
+   "id": "francisco_serna_2",
+   "calle": "Francisco Serna",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503550,
+   "y0": 3215550,
+   "lado_m": 400
+  },
+  {
+   "id": "periferico_sur_0",
+   "calle": "Periférico Sur",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "30d9be1c-c436-4e05-8676-0c64f341c332",
+   "x0": 505400,
+   "y0": 3211450,
+   "lado_m": 400
+  },
+  {
+   "id": "periferico_sur_1",
+   "calle": "Periférico Sur",
+   "grupo": "bulevar",
+   "particion": "evaluacion",
+   "hoja": "6a072b4a-55fb-40fc-82e1-7c6d671cf358",
+   "x0": 503850,
+   "y0": 3211950,
+   "lado_m": 400
+  },
+  {
+   "id": "paseo_rio_sonora_0",
+   "calle": "Paseo Río Sonora",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "e3b4c279-644a-43b8-8d82-d45f8784c157",
+   "x0": 497850,
+   "y0": 3215300,
+   "lado_m": 400
+  },
+  {
+   "id": "paseo_rio_sonora_1",
+   "calle": "Paseo Río Sonora",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 501200,
+   "y0": 3215500,
+   "lado_m": 400
+  },
+  {
+   "id": "paseo_rio_sonora_2",
+   "calle": "Paseo Río Sonora",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 502450,
+   "y0": 3215400,
+   "lado_m": 400
+  },
+  {
+   "id": "nayarit_0",
+   "calle": "Nayarit",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503050,
+   "y0": 3218150,
+   "lado_m": 400
+  },
+  {
+   "id": "nayarit_1",
+   "calle": "Nayarit",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 504400,
+   "y0": 3218350,
+   "lado_m": 400
+  },
+  {
+   "id": "jose_carmelo_0",
+   "calle": "José Carmelo",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 500950,
+   "y0": 3218800,
+   "lado_m": 400
+  },
+  {
+   "id": "jose_carmelo_1",
+   "calle": "José Carmelo",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 502300,
+   "y0": 3219000,
+   "lado_m": 400
+  },
+  {
+   "id": "camino_del_seri_0",
+   "calle": "Camino del Seri",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "a8d10da7-5e25-4cf1-bd76-82c45f97c790",
+   "x0": 497050,
+   "y0": 3213750,
+   "lado_m": 400
+  },
+  {
+   "id": "camino_del_seri_1",
+   "calle": "Camino del Seri",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "a8d10da7-5e25-4cf1-bd76-82c45f97c790",
+   "x0": 495600,
+   "y0": 3213050,
+   "lado_m": 400
+  },
+  {
+   "id": "camino_del_seri_2",
+   "calle": "Camino del Seri",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "a8d10da7-5e25-4cf1-bd76-82c45f97c790",
+   "x0": 498100,
+   "y0": 3214100,
+   "lado_m": 400
+  },
+  {
+   "id": "mazatan_0",
+   "calle": "Mazatán",
+   "grupo": "cero_historico",
+   "particion": "evaluacion",
+   "hoja": "fcbb2132-6053-498c-8d52-0f7a6ba7b817",
+   "x0": 503350,
+   "y0": 3222750,
+   "lado_m": 400
+  },
+  {
+   "id": "mazatan_1",
+   "calle": "Mazatán",
+   "grupo": "cero_historico",
+   "particion": "evaluacion",
+   "hoja": "fcbb2132-6053-498c-8d52-0f7a6ba7b817",
+   "x0": 501350,
+   "y0": 3222450,
+   "lado_m": 400
+  },
+  {
+   "id": "quintana_roo_0",
+   "calle": "Quintana Roo",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 502450,
+   "y0": 3218400,
+   "lado_m": 400
+  },
+  {
+   "id": "quintana_roo_1",
+   "calle": "Quintana Roo",
+   "grupo": "cero_historico",
+   "particion": "ajuste",
+   "hoja": "77032be4-b3cf-4000-9c04-bc03546243b1",
+   "x0": 503450,
+   "y0": 3218550,
+   "lado_m": 400
+  },
+  {
+   "id": "oam_2020_0",
+   "calle": "(zona OAM 2020)",
+   "grupo": "oam",
+   "particion": "evaluacion",
+   "hoja": "6a072b4a-55fb-40fc-82e1-7c6d671cf358",
+   "x0": 504350,
+   "y0": 3212000,
+   "lado_m": 400
+  }
+ ]
+}

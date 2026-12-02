@@ -233,3 +233,55 @@ EXIST_CONTRASTE_RB_MAX = 0.02  # |(r-b) banda - lateral| bajo esto = sin contras
 EXIST_BORDE_MAX = 1.3  # gradiente en los límites de banda / gradiente lateral: sin bordes lineales bajo esto
 EXIST_PAV_MIN = 0.35  # fracción de la banda tipo pavimento bajo la cual no parece pavimento
 EXIST_VEG_MAX = 0.5  # fracción de vegetación de la banda sobre la cual no parece pavimento
+
+# Segmentadores fundacionales opcionales (vision_fundacional.py): apagados; pesos en models/hf
+FUND_ACTIVO = os.getenv("PLATINUS_VISION_FUNDACIONAL", "0") == "1"
+FUND_MODELOS_DIR = os.getenv("PLATINUS_FUND_MODELOS", "models/hf")
+FUND_HILOS = int(os.getenv("PLATINUS_FUND_HILOS", "2"))
+FUND_SAM_REPO = "facebook/sam2.1-hiera-tiny"  # Apache-2.0
+FUND_DINO_REPO = "facebook/dinov2-small"  # Apache-2.0
+FUND_BUSCA_M = 14.0  # búsqueda lateral del pavimento respecto al eje (m)
+FUND_ANCHO_M = 5.0  # ancho de la franja oscura buscada (m)
+FUND_CONTRASTE_MIN = 6.0  # niveles 0-255: flancos - franja; menos = la vía no se ve -> incierto
+FUND_SPAN_M = 8.0  # separación de los puntos positivos a lo largo del eje (m)
+FUND_NEG_M = 6.0  # desplazamiento lateral de los puntos negativos (m)
+FUND_VENTANA_M = 200.0  # ventana de SAM (re-escalada a 1024 px)
+FUND_DESBORDE_M = 25.0  # máscara con >5 % a más de esto del eje ajustado = desbordada
+FUND_IOU_MIN = 0.5  # iou predicho mínimo de SAM
+FUND_DINO_ESCALA = 3  # re-escalado previo a DINOv2 (parche ~4.7 m a 1 m/px)
+FUND_AUC_MIN = 0.9  # AUC de validación cruzada espacial mínima del clasificador auto-supervisado
+FUND_CHI2_ASFALTO = 16.27  # chi2(3, 0.999): color Lab compatible con el núcleo ajustado (borde)
+
+
+# Motor híbrido de visión por tramo (hibrido_vision.py): apagado. Ver docs/research/motor-hibrido.md
+HIBV_ACTIVO = os.getenv("PLATINUS_HIBRIDO", "0") == "1"
+HIBV_UPERNET = (
+    os.getenv("PLATINUS_HIBV_UPERNET", "0") == "1"
+)  # voto opcional UperNet OpenEarthMap (models/oss)
+HIBV_UPERNET_DIR = os.getenv(
+    "PLATINUS_HIBV_UPERNET_DIR", "models/oss/hf_upernet-swin-openearthmap-road-segmentation"
+)
+HIBV_CELDA_M = 40.0  # longitud del tramo que se clasifica como fácil/difícil (m)
+HIBV_CORREDOR_M = 18.0  # semiancho del corredor que se asigna a cada tramo (m)
+HIBV_PRIOR_ANCHO_M = 8.0  # ancho del prior de entrada (búfer ±4 m) para estimar la longitud de eje
+HIBV_MIN_PRIOR_PX = 20  # tramos con menos píxeles de prior se dejan con el clásico (sin clasificar)
+HIBV_PRESUPUESTO_S_KM2 = (
+    150.0  # tiempo máx. de modelos pesados por km² de imagen; el resto de difíciles -> incierto
+)
+HIBV_COSTO_S_KM2 = 250.0  # costo SAM2+DINOv2 (mediana medida 226 s/km², CPU 2 hilos compartida, n=14)
+HIBV_MARGEN_M = 30.0  # margen del recorte alrededor de los tramos difíciles (m)
+HIBV_CROP_MIN_M = 200.0  # lado mínimo del recorte (DINOv2 necesita píxeles de eje y anillo)
+HIBV_VOTOS_MIN = 2  # métodos que deben marcar asfalto para "medido"; 1 voto = incierto
+HIBV_SOMBRA_REL = 0.6  # píxel en sombra si L < esta fracción de la mediana del corredor
+# Umbrales de dificultad (difícil si alguno se cruza); calibrados con ventanas de ajuste (motor-hibrido.md)
+HIBV_CONTRASTE_MIN = 6.0  # niveles 0-255 (franja vs flancos); menos = vía no visible (= FUND_CONTRASTE_MIN)
+HIBV_SOMBRA_MAX = 0.15
+HIBV_VEG_MAX = 0.15
+HIBV_TECHOS_MAX = 0.05  # fracción del corredor sobre huellas de edificios (solo si el llamador las entrega)
+HIBV_CAMELLON_MAX = 0.10  # fracción del corredor que el clásico marca camellón/banqueta
+HIBV_ACUERDO_MIN = 0.6  # fracción del eje que el clásico marca asfalto; menos = difícil
+HIBV_ANCHO_MAX_M = 24.0  # ancho de asfalto clásico (área/longitud de eje; corredor ±18 m): sobredetección
+HIBV_ANCHO_MIN_M = 3.0
+HIBV_DESFASE_MAX_M = (
+    5.0  # desfase lateral eje-pavimento (ajustar_tramos) a partir del cual el clásico es dudoso
+)

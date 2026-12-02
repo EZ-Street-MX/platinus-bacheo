@@ -1,0 +1,139 @@
+{
+ "n_tramos": 215,
+ "por_caracteristica": {
+  "contraste": {
+   "fp_huellas": {
+    "auc": 0.45,
+    "youden": 0.333,
+    "umbral": 7.382,
+    "sentido": "min",
+    "tpr": 0.333,
+    "fpr": 0.0
+   },
+   "discrepancia": {
+    "auc": 0.605,
+    "youden": 0.215,
+    "umbral": 18.843,
+    "sentido": "max",
+    "tpr": 0.451,
+    "fpr": 0.236
+   }
+  },
+  "sombra_frac": {
+   "fp_huellas": {
+    "auc": 0.85,
+    "youden": 0.333,
+    "umbral": 0.006,
+    "sentido": "max",
+    "tpr": 0.333,
+    "fpr": 0.0
+   },
+   "discrepancia": {
+    "auc": 0.528,
+    "youden": 0.128,
+    "umbral": 0.001,
+    "sentido": "max",
+    "tpr": 0.275,
+    "fpr": 0.146
+   }
+  },
+  "veg_frac": {
+   "fp_huellas": {
+    "auc": 0.817,
+    "youden": 0.5,
+    "umbral": 0.005,
+    "sentido": "max",
+    "tpr": 0.5,
+    "fpr": 0.0
+   },
+   "discrepancia": {
+    "auc": 0.463,
+    "youden": 0.149,
+    "umbral": 0.0,
+    "sentido": "min",
+    "tpr": 0.385,
+    "fpr": 0.236
+   }
+  },
+  "veg_eje_frac": {
+   "fp_huellas": {
+    "auc": 0.717,
+    "youden": 0.167,
+    "umbral": 0.01,
+    "sentido": "max",
+    "tpr": 0.167,
+    "fpr": 0.0
+   },
+   "discrepancia": {
+    "auc": 0.565,
+    "youden": 0.182,
+    "umbral": 0.008,
+    "sentido": "max",
+    "tpr": 0.264,
+    "fpr": 0.081
+   }
+  },
+  "acuerdo_eje": {
+   "fp_huellas": {
+    "auc": 0.517,
+    "youden": 0.367,
+    "umbral": 0.957,
+    "sentido": "max",
+    "tpr": 0.667,
+    "fpr": 0.3
+   },
+   "discrepancia": {
+    "auc": 0.56,
+    "youden": 0.148,
+    "umbral": 0.988,
+    "sentido": "max",
+    "tpr": 0.538,
+    "fpr": 0.39
+   }
+  },
+  "ancho_clasico_m": {
+   "fp_huellas": {
+    "auc": 0.75,
+    "youden": 0.533,
+    "umbral": 19.107,
+    "sentido": "max",
+    "tpr": 0.833,
+    "fpr": 0.3
+   },
+   "discrepancia": {
+    "auc": 0.793,
+    "youden": 0.5,
+    "umbral": 23.683,
+    "sentido": "max",
+    "tpr": 0.736,
+    "fpr": 0.236
+   }
+  },
+  "desfase_m": {
+   "fp_huellas": {
+    "auc": 0.6,
+    "youden": 0.3,
+    "umbral": 4.562,
+    "sentido": "max",
+    "tpr": 0.5,
+    "fpr": 0.2
+   },
+   "discrepancia": {
+    "auc": 0.589,
+    "youden": 0.2,
+    "umbral": 5.0,
+    "sentido": "max",
+    "tpr": 0.33,
+    "fpr": 0.13
+   }
+  }
+ },
+ "fp_huellas": {
+  "n": 16,
+  "positivos": 6
+ },
+ "discrepancia": {
+  "n": 214,
+  "positivos": 91
+ }
+}

@@ -11,7 +11,7 @@
 2. Nunca longitud × ancho promedio supuesto como solución definitiva. Sin datos suficientes → **incertidumbre explícita**.
 3. **No inventar** mediciones ni precisión; < 5 % solo con referencia real independiente; sintético ≠ real.
 4. Reutilizar lo existente; no borrar funciones útiles; **sin funciones secundarias hasta resolver la medición**.
-5. Licencias: uso personal no comercial (se permiten datasets/pesos NC con atribución). **Prohibida** la extracción
+5. Licencias: proyecto escolar (preparatoria), uso educativo no comercial: se permiten datos, cuentas gratuitas y pesos NC/educativos con atribución. **Prohibida** la extracción
    automatizada de servicios que la vetan (Google, Bing, Mapbox, Esri). Google Earth solo como visor de KML.
 6. El programa no usa LLMs en operación normal.
 

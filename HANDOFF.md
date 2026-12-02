@@ -28,7 +28,7 @@ Cota saturada (asfalto sigue más allá de la cota OSM, fuera de otra calzada y 
 INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibración n=1). Imagen de 2010: obras posteriores no aparecen.
 
 ## Descartado con prueba (no repetir; detalle en `docs/research/`)
-Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS (6–7 m/px; GeoEye/WorldView
+Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS/SIIV/post-2010 (6–10 m/px; GeoEye/WorldView
 solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,988), SAR Umbra/Capella (0 escenas),
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
 Video y captura manual: excluidos por el usuario.
@@ -38,6 +38,12 @@ Video y captura manual: excluidos por el usuario.
 - Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
-1. Cota adaptativa hecha (`_extender_cota`, techo p90 vecinos); revisar visualmente Solidaridad (riesgo: recorte unilateral subestima). Medir las 51 PRIORITARIAS: `python scripts/medir_bulevares_inegi.py`.
-2. Revisar PRs de Codex #118 (posteriores a 2010) y #119 (lotes); integrar #117 en `docs/VALIDACION.md`.
-3. Recalibrar estimado con más tramos (`unificada.calibrar_estimado`).
+1. PRIORIDAD: imagen/medición reciente (2023+). Buscado y sin fuente libre VHR (docs/research/recientes-*.md, alt-*.md):
+   OAM solo 0.3 km² (2020); Maxar Open/Umbra/Capella/PC/Copernicus 0; gobierno MX no publica (Catastro tiene vuelo interno).
+   Pendiente del usuario (cuentas gratuitas, una vez): Earthdata (CSDA: 62 escenas WV3 0.31 m 2020–2023, acceso por nivel
+   sin confirmar) y token Mapillary (fotos de calle → ancho por foto, PoC SegFormer en scripts/poc/calle_ancho.py).
+   Mapillary (token del usuario, solo env MLY): 51 vías ≥80 % cobertura en 10; ancho 2D por calzada ≈ +21 % vs 2010 (n=12),
+   3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
+   Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
+2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
+3. Proyecto escolar (uso educativo); Google/Bing/Esri/Mapbox siguen prohibidos para extracción.

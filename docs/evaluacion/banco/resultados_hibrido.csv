@@ -1,0 +1,28 @@
+ventana,calle,grupo,particion,referencia,ambito,pos_ref_m2,neg_ref_m2,area_pred_m2,error_sup_m2,error_sup_pct,iou,precision,recall,fp_m2,fn_m2,borde_m,fp_en_negativos_m2,fp_en_negativos_pct,contradice_inferido_m2,incierto_pct,no_asfalto_color_pct,tiempo_s,ram_pico_mb
+quiroga_0,Quiroga,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,12725.0,,,,,,,,,0.0,,,7.52,22.36,68.95,369.2
+quiroga_1,Quiroga,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,139.0,,,,,,,,,0.0,,,22.31,87.77,0.89,41.8
+quiroga_2,Quiroga,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,331.0,14510.0,,,,,,,,,0.0,0.0,,13.01,20.55,19.46,237.4
+quiroga_3,Quiroga,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,44.0,,,,,,,,,0.0,,,11.29,18.18,0.42,41.8
+navarrete_0,Navarrete,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,4226.0,13320.0,,,,,,,,,18.0,0.43,,2.94,1.11,14.94,120.4
+navarrete_1,Navarrete,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,935.0,13582.0,,,,,,,,,140.0,14.97,,4.34,5.5,14.2,120.4
+navarrete_2,Navarrete,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,422.0,12244.0,,,,,,,,,0.0,0.0,,0.45,4.16,13.01,120.4
+morelos_0,Morelos,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,8892.0,,,,,,,,,0.0,,,6.74,7.29,21.65,120.4
+morelos_1,Morelos,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,17588.0,,,,,,,,,0.0,,,6.33,4.59,16.14,161.0
+morelos_2,Morelos,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,990.0,14705.0,,,,,,,,,6.0,0.61,,12.22,3.57,16.63,237.4
+luis_encinas_0,Luis Encinas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,2332.0,16149.0,,,,,,,,,177.0,7.59,,12.66,4.63,23.9,237.4
+luis_encinas_1,Luis Encinas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,11387.0,,,,,,,,,0.0,,,2.47,0.45,24.62,120.4
+luis_encinas_2,Luis Encinas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,1014.0,15497.0,,,,,,,,,63.0,6.21,,10.72,2.21,16.03,120.4
+luis_encinas_3,Luis Encinas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,225.0,8057.0,,,,,,,,,0.0,0.0,,35.77,5.36,0.48,41.8
+lazaro_cardenas_0,Lázaro Cárdenas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,6718.0,,,,,,,,,0.0,,,7.14,1.12,12.57,120.3
+lazaro_cardenas_1,Lázaro Cárdenas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,10643.0,,,,,,,,,0.0,,,1.88,1.53,11.57,148.1
+lazaro_cardenas_2,Lázaro Cárdenas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,900.0,13422.0,,,,,,,,,259.0,28.78,,9.96,5.22,23.94,120.4
+lazaro_cardenas_3,Lázaro Cárdenas,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,13149.0,,,,,,,,,0.0,,,27.62,14.52,29.27,120.4
+francisco_serna_0,Francisco Serna,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,658.0,4178.0,,,,,,,,,173.0,26.29,,72.94,5.65,27.58,237.4
+francisco_serna_1,Francisco Serna,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,0.0,,,,,,,,,0.0,,,17.53,nan,0.43,41.8
+francisco_serna_2,Francisco Serna,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,1846.0,5490.0,,,,,,,,,0.0,0.0,,25.01,2.15,19.81,120.3
+periferico_sur_0,Periférico Sur,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,918.0,10407.0,,,,,,,,,19.0,2.07,,14.74,1.21,24.13,218.0
+periferico_sur_1,Periférico Sur,bulevar,evaluacion,edificios_osm,entorno_40m,0.0,0.0,8112.0,,,,,,,,,0.0,,,7.55,3.48,28.71,120.4
+mazatan_0,Mazatán,cero_historico,evaluacion,edificios_osm,entorno_40m,0.0,0.0,9407.0,,,,,,,,,0.0,,,27.88,5.74,28.04,237.3
+mazatan_1,Mazatán,cero_historico,evaluacion,edificios_osm,entorno_40m,0.0,0.0,5888.0,,,,,,,,,0.0,,,21.12,3.02,20.55,140.3
+oam_2020_0,(zona OAM 2020),oam,evaluacion,edificios_osm,entorno_40m,0.0,5050.0,6916.0,,,,,,,,,2520.0,49.9,,86.46,4.76,0.5,41.8
+oam_2020_0,(zona OAM 2020),oam,evaluacion,oam_2020_clasico,corredor,45672.0,14407.0,6916.0,-38756.0,-84.86,0.1247,0.8431,0.1277,1085.0,39841.0,51.23,1085.0,7.53,,86.46,4.76,0.5,41.8
