@@ -273,7 +273,7 @@ HIBV_MARGEN_M = 30.0  # margen del recorte alrededor de los tramos difíciles (m
 HIBV_CROP_MIN_M = 200.0  # lado mínimo del recorte (DINOv2 necesita píxeles de eje y anillo)
 HIBV_VOTOS_MIN = 2  # métodos que deben marcar asfalto para "medido"; 1 voto = incierto
 HIBV_SOMBRA_REL = 0.6  # píxel en sombra si L < esta fracción de la mediana del corredor
-# Umbrales de dificultad (difícil si cualquiera se cruza); calibrados con ventanas de ajuste (motor-hibrido.md)
+# Umbrales de dificultad (difícil si alguno se cruza); calibrados con ventanas de ajuste (motor-hibrido.md)
 HIBV_CONTRASTE_MIN = 12.0  # niveles 0-255 (franja oscura vs flancos); menos = difícil
 HIBV_SOMBRA_MAX = 0.15
 HIBV_VEG_MAX = 0.15
