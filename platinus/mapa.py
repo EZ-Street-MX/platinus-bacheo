@@ -252,6 +252,24 @@ def api_mly_cobertura(via: Annotated[str, Query(min_length=1, max_length=120)]) 
     return fc
 
 
+# --- Indicio de cambio Sentinel-2 (10 m; heurística, no medición; scripts/cambio_sentinel2.py) ---
+def cargar_sentinel2(via: str) -> dict | None:
+    for n in variantes(via):
+        try:
+            return json.loads((_raiz() / "sentinel2" / f"{_etiqueta(n)}.geojson").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+@router.get("/sentinel2")
+def api_sentinel2(via: Annotated[str, Query(min_length=1, max_length=120)]) -> dict:
+    fc = cargar_sentinel2(via)
+    if fc is None:
+        raise HTTPException(404, "Sin capa de cambio Sentinel-2 para esa vialidad")
+    return fc
+
+
 def importar(nombre: str, ruta_json: Path, motor: str | None = None) -> Path:
     """Registra un JSON unificado ya calculado como versión `motor` (p. ej. el motor anterior)."""
     res = json.loads(Path(ruta_json).read_text(encoding="utf-8"))
