@@ -1,75 +1,51 @@
-# Alternativa: imágenes a nivel calle + geometría/IA (2026-12-02)
+# Alternativa: imágenes a nivel calle + geometría (2026-12-02)
 
 ## Veredicto
-- **Cobertura real en Hermosillo: NO verificada** (hosts de Mapillary/Panoramax bloqueados en el entorno nube; ver «Hosts»).
-  No se cuentan imágenes 2023+ por vía. Ningún número de cobertura de esta nota es medido.
-- **Método**: técnicamente viable en CPU (medido abajo), pero es **complemento, no reemplazo**: da ancho de calzada por
-  *muestras puntuales* (cada imagen ve ~5-25 m de calle), no área continua; depende de que existan fotos recientes por vía.
-- **Cifras de ancho de la PoC: NO son mediciones de Hermosillo** (ver «PoC»). Sin referencia → sin error reportable.
+- **Cobertura Mapillary excelente en vías principales** (medida por coordinación: foto 2023+ a ≤25 m cada 50 m: Morelos 100 %,
+  Navarrete 97 %, Colosio 96 %, Periférico Sur 95 %, Solidaridad ≥37 %, Quiroga y F. Serna 4 %; ~19k fotos 2023, ~1.9k 2025).
+  Las fotos de Morelos son de oct-2023 (09-25/10/2023).
+- **Medición de ancho por imagen individual: NO validada.** Errores 36-57 % (mediana) contra el motor, de signo cambiante entre
+  vías; lejos de <5 %. Útil como señal complementaria con intervalo, no como medida. La referencia misma (INEGI 2010, 1 m) es débil.
+- Licencia: Mapillary CC BY-SA 4.0 (atribución), API gratuita con token de app (solo variable de entorno `MLY`).
 
-## Inventario (re-verificado hoy)
-| Fuente | Estado desde este entorno | Licencia / procesamiento |
-|---|---|---|
-| Mapillary (API v4 `graph.mapillary.com`, tiles `tiles.mapillary.com`) | CONNECT 403 (host no permitido) | Imágenes CC BY-SA 4.0; la API es gratuita con token de app; derivados permitidos con atribución (verificar ToS al integrar) |
-| Panoramax (`api.panoramax.xyz`, federación) | CONNECT 403 | CC-BY-SA/ODbL; API abierta **sin token** |
-| KartaView (`kartaview.org` carga; API `api.openstreetcam.org` bloqueada) | sitio 200, API no accesible; HANDOFF: 0 fotos | CC BY-SA |
-| Wikimedia Commons (geosearch) | 403 | Fotos sueltas, sin cobertura sistemática |
-| Google Street View | PROHIBIDO (licencia) | — |
-Búsqueda web: sin datos públicos de cobertura Mapillary para Hermosillo (solo Mapillary en otras ciudades de México). Cobertura
-típica colaborativa: concentrada en vías principales por pocos contribuyentes; fechas 2023+ por verificar.
+## Cómo se hizo (scripts/poc/calle_fetch.py, calle_medir.py, calle_resumen.py)
+1. Estaciones cada 50 m sobre cada calzada OSM (`corridor.identificar`, ways con sentido A→B/B→A, sin enlaces); `GET graph.mapillary.com/images`
+   bbox ±30 m, `start_captured_at=2023`, campos pose + `camera_parameters`.
+2. **Sin bajar píxeles**: `/{id}/detections` entrega la segmentación de Mapillary (`construction--flat--road`, marcas, vehículos) como
+   polígonos MVT (base64) normalizados a la imagen; se rasterizan a 1024 px. (El CDN de imágenes `scontent-*.fbcdn.net` está bloqueado;
+   SegFormer-B2 Cityscapes sí corre en CPU: 7 s/imagen, 2.9 GB, ver PoC previa en git log, pero no hizo falta.)
+3. Píxeles de calzada → plano del suelo (cámara nivelada, **h = 1.5 m supuesto**, focal de `camera_parameters`, rumbo `computed_compass_angle`,
+   Z ≤ 30 m) → UTM. Hasta 5 fotos por estación (≤30 m, rumbo ±60°) se **unen** en el marco local (a lo largo/transversal);
+   ancho = corrida transversal que contiene el eje, mediana de 8 sub-ventanas de 2.5 m. Banda: p10-p90 × prior de altura 1.35-1.75 m.
+4. Calzadas A y B del mismo tramo se suman → `ancho_m` total sin camellón; `camellon_m` = separación de ejes − semianchos.
+   Salida: `data/resultados/mapillary/<slug>.geojson` (contrato común; `material:"desconocido"`, fuera de git).
+Una sola foto con ajuste de pendiente de bordes (ancho = h·k) falló: en bulevares anchos los bordes salen del cuadro (truncado) y 
+solo medía ≈ 6 % de las fotos; por eso la unión multi-foto.
 
-## Token Mapillary (única acción única del usuario)
-Crear una vez cuenta Mapillary → Developers → Register application → copiar *Client Token* (`MLY|...`) a la variable de
-entorno `MAPILLARY_TOKEN`. Es gratis, no manual por vía. Alternativa sin token: Panoramax (si se permite el host).
-Consulta prevista: `GET graph.mapillary.com/images?bbox=-111.10,28.95,-110.85,29.20&fields=id,captured_at,computed_geometry,
-computed_compass_angle,sequence,camera_type,thumb_2048_url&limit=2000` (por mosaicos de bbox), filtrando `captured_at >= 2023`.
+## Resultados (referencia = bordes de imagen del motor `python -m platinus.unificada`, INEGI 2010)
+| Vía | Tramos 50 m (por sentido) | Medibles | Con ancho total A+B | Mi total vs ref |
+|---|---|---|---|---|
+| Morelos Norte (5.4 km) | 109 A→B | A 94, B 81 de 108 | 72 (66 %) | 24.3 m vs 39.5 m: error mediana **−40 %**, |err| 45 %, ±20 %: 12 %, ref dentro de [min,max]: 39 % (n=72) |
+| Periférico Sur (1.5 km) | 30 A→B | B 27/31, **A 0/30** | 0 (0 %) | por calzada B vs INEGI: 15.2 vs 14.8 m (mediana +20 %, |err| 36 %, n=25) |
+- Periférico vs **OAM 2020 (6.5 cm)**, solo 23 estaciones en su huella (37 % de la vía): calzada B 16.8 m vs 11.3 m (+57 %, n=7).
+  Morelos no tiene OAM.
+- Anchos por calzada en Morelos: mediana 11.5 m (RIC 10-12.9), físicamente plausible (3 carriles + acotamiento) pero **sin verdad de campo**.
+- **Recursos**: Morelos 217 estaciones ≈ 9 min (API-bound, ~2.4 s/estación, 2 llamadas Mapillary por foto), RAM < 0.2 GB, sin GPU.
+  Escala: 20 km de vía ≈ 40 min.
 
-## Método propuesto
-1. Imágenes con pose (`computed_geometry`, `computed_compass_angle`) a ≤ 20 m del eje OSM nombrado.
-2. SegFormer/Mask2Former (Cityscapes o Mapillary Vistas; pesos abiertos) → máscara `road`; Vistas distingue además
-   *curb/sidewalk/bike lane/crosswalk*; distinguir asfalto vs concreto requiere afinado (no existe en Cityscapes).
-3. Ancho por fila bajo el horizonte con plano de suelo: `ancho = (x_der − x_izq) · h_cam / (y − y_horizonte)` (independiente
-   de la focal; exige cámara nivelada y altura `h` conocida). `h` y cabeceo son la fuente principal de error (±10 % en h → ±10 % en ancho).
-   Mejor: profundidad métrica monocular (Depth Anything V2 metric / UniDepth) o SfM (OpenSfM/COLMAP) sobre secuencias.
-4. Mediana de anchos por tramo de 20-50 m → buffer de ancho variable sobre el eje OSM → m². Tramos sin foto → intervalo
-   explícito (condición 2 del usuario).
-5. Coches/sombras: la máscara por fila toma el tramo conexo central; oclusión por vehículos subestima → usar percentil alto de varias imágenes.
+## Por qué no coincide y qué sigue
+- La referencia 39.5 m (Morelos, A+B) parece incluir camellón/enlaces/acotamientos que la imagen 2010 no separa; el motor no valida sus bordes
+  (`fiable` solo 29 de 217 estaciones tienen ambos bordes fiable/interpolado). Con OAM 2020 el signo se invierte: la comparación no es concluyente.
+- Fuentes de error propias: h supuesto (±15 % → ±15 % en ancho), cabeceo = 0 (sesgo de distancia), posición GPS ±2-5 m (ensancha la unión
+  multi-foto, sesgo +), vehículos/camellón fundidos con calzada, sin distinguir asfalto de concreto, solo 2023 (una campaña).
+- Mejoras posibles: estimar h y cabeceo por secuencia con puntos de control (carriles de ancho normado, marcas), usar `sfm_cluster`
+  (3D métrico, otro agente), distinguir camellón con `construction--flat--traffic-island`/`curb` (ya disponibles en detecciones).
+- Para medir de verdad se necesita una referencia independiente (OAM 2020 en más vías) — sin ella no se puede afirmar error.
 
-## PoC real (scripts/poc/calle_ancho.py; muestras en data/recientes/calle/, fuera de git)
-- Datos: 3 imágenes *reales* de Mapillary Vistas (dataset HF `valentinamihalescu/mapillary-vistas-dataset`, split testing),
-  **ubicación desconocida, NO Hermosillo**; sirven solo para probar el pipeline.
-- Modelo: SegFormer-B2 Cityscapes 1024 (`nvidia/…`), CPU 4 núcleos, 2 hilos torch, imagen reducida a 1024 px.
-- **Recursos medidos**: inferencia 6.8-7.6 s/imagen; RAM pico 2.9 GB; carga del modelo ~1-5 s; sin GPU. Extrapolación:
-  ~500 imágenes/hora/2 hilos (≈ 1 imagen cada 30 m en 20 km de vía = 700 imágenes ≈ 1.5 h).
-- Anchos estimados con h=1.5 m y horizonte al centro (SUPUESTOS): 4.2 m, 5.0 m, 6.7 m (RIC 3.8-4.7, 4.1-6.2, 5.3-8.9).
-  Dispersión intra-imagen 20-35 %: la mediana por fila es ruidosa. **Sin referencia, no hay error; no se afirma precisión.**
-- Verificación de la fórmula con render **sintético** (no real): calle de 7.0 m → 6.46 m (−7.7 %, sesgo de discretización
-  de bordes/pixeles). Confirma la geometría, no el desempeño real.
-- **No se pudo hacer la comparación contra INEGI 2010 / OAM 2020 en Hermosillo**: no hay imágenes de calle accesibles.
+## Hosts
+Permitidos y usados: `graph.mapillary.com`. Bloqueado: `scontent-ord5-1.xx.fbcdn.net` (miniaturas; permitir `scontent-*.xx.fbcdn.net` si se
+quiere segmentar píxeles con modelos propios y distinguir asfalto/concreto), `cas-server.xethub.hf.co` (alternativa `HF_HUB_DISABLE_XET=1`).
+Panoramax/KartaView no se re-verificaron (innecesario con Mapillary).
 
-## Limitaciones
-- Cobertura desconocida y probablemente parcial/antigua en calles secundarias; Mapillary de Hermosillo no medido.
-- Cámaras de celular/dashcam: altura y cabeceo desconocidos → error de escala sistemático; requiere calibración por
-  secuencia (p. ej. usar el ancho OAM 2020 de tramos de referencia solo para validar, no para operar).
-- Solo ve el ancho en el punto de la foto; cambios de ancho y cruces entre fotos se interpolan (incertidumbre explícita).
-- Asfalto vs concreto: Cityscapes no distingue; hay que afinar con muestras o usar textura/color.
-
-## Proyectos GitHub (búsqueda web; `gh search` devolvió vacío)
-Ninguno reutilizable «listo» para ancho de calzada con vista de calle. Cercanos: UrbanVGGT (ancho de banqueta, SegFormer-B5 + 3D;
-código no confirmado), SemanticDepth (segmentación + profundidad → ancho de carretera, orientado a conducción),
-`robinlovelace/roadwidths` (ancho desde OSM, no imagen). Piezas reutilizables: SegFormer/Mask2Former (HF), OpenSfM, `mapillary-python-sdk`.
-
-## Hosts a permitir (con motivo)
-- `graph.mapillary.com`, `tiles.mapillary.com` (API/tiles de cobertura), `images.mapillary.com`, `scontent-*.xx.fbcdn.net`/`*.fbsbx.com` (miniaturas; confirmar host real en la respuesta)
-- `api.panoramax.xyz` (+ `panoramax.ign.fr`, `panoramax.openstreetmap.fr`) y `api.openstreetcam.org` (re-verificar cobertura)
-- `cas-server.xethub.hf.co` (pesos HF vía Xet; alternativa ya usada: `HF_HUB_DISABLE_XET=1`, funciona sin cambiar red)
-- `overpass-api.de` (OSM, ya referenciado en skills)
-
-## Siguiente paso (si se aprueba)
-Permitir hosts Mapillary + token → contar imágenes 2023+ por vía (≈1 h) → PoC sobre Solidaridad vs OAM 2020 (comparar_inegi_oam.py)
-con calibración de `h`. Prioridad: **solo si la cobertura 2023+ ≥ 1 foto/50 m** en las vías objetivo; si no, descartar.
-
-## Cobertura real Mapillary 2023+ (2026-12-02, API Graph con token del usuario)
-Fotos en bbox Hermosillo: ≥19,011 (2023), 1,885 (2025); 11/100 celdas saturadas (límite 2000) → cifras mínimas.
-% de estaciones cada 50 m con foto 2023+ a ≤ 25 m del eje: Morelos 100, Navarrete 97, Colosio 96, Periférico Sur 95,
-Solidaridad ≥ 37 (consulta saturada), Quiroga 4, Francisco Serna 4.
+## Cobertura real Mapillary 2023+ (2026-12-02)
+51 vías: ≥80 % de estaciones con foto 2023+ a ≤25 m en 10 vías, 50–80 % en 8, < 50 % en 33 (`docs/evaluacion/mapillary_cobertura.csv`).
