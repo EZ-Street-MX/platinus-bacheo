@@ -150,3 +150,20 @@ distintas pueden diferir por cambios reales de la vía entre 2010 y 2020.
 - Sin referencia independiente: son cifras del motor, no validación de precisión.
 
 > Parcial 2026-12-02: 8 vialidades con 0 % de cobertura en este lote son sospechosas (antes tenían cobertura); pendiente de revisión antes de usar sus cifras.
+## Indicadores automáticos de consistencia, 51 prioritarias (issue #129, 2026-12-02)
+
+**No es verdad de campo.** Son chequeos internos de coherencia sobre la medición unificada con ortofotos INEGI 2010
+([`validar_prioritarias.py`](../scripts/validar_prioritarias.py), [`validacion_prioritarias.csv`](evaluacion/validacion_prioritarias.csv)).
+Una vía "confiable" solo significa que no disparó alertas; no implica error < 5 %. Umbrales heurísticos sin fuente
+(constantes en `platinus/validacion.py`). Indicadores: m²/m vs. rango de ancho por carriles OSM (con holgura 0.8×–1.5×),
+fracción incierta, p90/p10 del ancho local (segmentos de 25 m), coherencia entre calzadas de sentido único, aviso de
+tramos sin evidencia en imagen antigua (solo bandera; el área no se expone fuera de `unificada`) y diferencia entre hojas
+contiguas medidas por separado en el solape (≥ 2000 m², máx. 3 pares por vía; consistencia, no verdad).
+
+Resultado (n = 51): confiable 1, revisar 41, insuficiente 9.
+- Insuficiente (imagen explica < 50 % del total; casi todo estimado/incierto): Calle Nayarit, Calle José Carmelo, Paseo Río
+  Sonora Norte y Sur, Camino del Seri, Vado del Río, Boulevard Francisco Serna, Avenida Mazatán, Avenida Quintana Roo.
+- Motivos de "revisar" (una vía puede tener varios): m²/m fuera del esperado 34, incierto > 15 % 15, tramos sin evidencia
+  2010 9, calzadas incoherentes 6, hojas difieren > 15 % 6, saltos de ancho 5.
+- Lectura: m²/m fuera de rango suele indicar carriles OSM subetiquetados, bahías o cruces, no necesariamente error; hay
+  que contrastar con referencia independiente (#117). Medido, inferido, estimado e incierto se mantienen separados en el CSV.
