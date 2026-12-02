@@ -1,7 +1,7 @@
 # Imágenes recientes de Hermosillo: catálogos abiertos y STAC (2026-12-02)
 
 Consultas reales desde el entorno cloud (bbox 28.95–29.20 N, −111.10 a −110.85 E). Objetivo: ≤ 1 m, 2020+, libre y automatizable.
-**Resultado: ningún catálogo abierto accesible ofrece imagen óptica ≥ 1 m reciente de la ciudad.** La única VHR reciente es una escena OAM de 0.3 km².
+**Resultado: ningún catálogo abierto ofrece imagen ≤ 1 m reciente de la ciudad descargable libremente.** Libre: solo una escena OAM de 0.3 km². Existe archivo VHR 2020–2023 en NASA CSDA, con acceso condicionado.
 
 | Fuente | Consulta / resultado | Fecha · GSD | Cobertura vs bbox | Licencia / procesamiento | Descarga |
 |---|---|---|---|---|---|
@@ -13,7 +13,11 @@ Consultas reales desde el entorno cloud (bbox 28.95–29.20 N, −111.10 a −11
 | Satellogic EarthView | ver `poc-earthview-inegi.md` (sin cobertura, ≈160 km al sur) | 1 m | 0 | CC BY 4.0 | S3 |
 | Índice de capas OSM (editor-layer-index, espejo de JOSM) | Capas con huella sobre Hermosillo: solo INEGI WMS (6–7 m efectivos). Globales: Bing/Esri/Mapbox (prohibidas), EOX Sentinel-2 cloudless 2017–2025 (10 m) | 2017–2025 · 10 m | total | EOX: CC BY-NC (OSM-permitido) | WMS; sin ganancia sobre Sentinel-2 |
 | GitHub: awesome-satellite-imagery-datasets (chrieke, RS-GISer y forks) | Listas de datasets anotados (SpaceNet, xView, etc.); ninguno de México/Hermosillo | – | 0 | – | – |
-| Planetary Computer, Copernicus Data Space (VHR Contributing Missions), NASA CSDA/CMR, Mapillary, JOSM, Planet | **Bloqueados por el proxy** (ver abajo). PC: sus únicas colecciones ≤ 1 m (NAIP) son EE. UU.; CDSE VHR y CSDA exigen elegibilidad/solicitud (no automático) | – | – | – | – |
+| NASA CSDA (STAC `cmr.earthdata.nasa.gov/stac/CSDA`) | **Hallazgo nuevo.** Búsqueda real en bbox: 951 escenas Maxar/GeoEye. WV03 Pan: 171 escenas 2015–2023 (2020: 26, 2021: 12, 2022: 9, 2023: 15), nubosidad ≈0; WV02 hasta 2023; WV01 hasta 2024; GE01 hasta 2023. Ej.: WV03 2023-07-03 (bbox −111.04/−110.90, 29.00/29.15, cubre el centro) y 2022-04-05 | 2020–2023 · pan 0.31 m (WV03), 0.46 m (WV02/GE01) | Escenas ~14×15 km; varias cubren el centro y la mancha | Datos 'protected': requieren login Earthdata y aprobación CSDA (programa para investigadores con fondos NASA); uso personal no comercial **no verificado/probablemente no elegible** (no pude leer los términos: host bloqueado). Preview 'thumb.jpg' en bucket público | STAC/CMR automatizable (hecho); descarga L1B solo con token y aprobación; `PSScene3Band` 0 escenas |
+| Planetary Computer (STAC real) | 1.73 MB de colecciones; ninguna VHR óptica fuera de EE. UU. (NAIP 0 resultados; 3DEP lidar EE. UU.; io-lulc/WorldCover 10 m; HLS 30 m) | – | – | – | Sin utilidad para calzadas |
+| Copernicus Data Space (`stac.dataspace.copernicus.eu`) | Colecciones `ccm-optical`, `ccm-sar`, `ccm-hyperspectral-ref-vhr`: 0 ítems en bbox. CCM exige elegibilidad por proyecto (no libre) | – | 0 | restringida | – |
+| JOSM imagery index (1,661 capas) | Sin capas nuevas con huella sobre Hermosillo (solo mapa topográfico regional); resto = Bing/Esri/Mapbox/EOX | – | – | – | – |
+| Mapillary | cubierto por otro agente | | | | |
 
 ## Muestra descargada y comparación
 - `data/recientes/oam/oam_5e223b4e_crop200m.tif` (+`.json`, fuera de git): recorte 200×200 m, 2679 px, EPSG:3857, RGB, CC BY 4.0, autor akiwik,i / tirogue.
@@ -23,18 +27,21 @@ Consultas reales desde el entorno cloud (bbox 28.95–29.20 N, −111.10 a −11
   desde 2010. Georreferencia coincide a escala visual. Limitación: la escena es ladera residencial, **no** Bulevar Solidaridad/Periférico, y
   cubre solo un par de calles: sirve como fixture de validación y etiquetado (calzada vs. concreto vs. banqueta), no como cobertura.
 
-## Hosts a permitir (bloqueados por el proxy; no descartados)
+## Hosts a permitir (aún bloqueados)
 | Host | Motivo |
 |---|---|
-| `planetarycomputer.microsoft.com`, `*.blob.core.windows.net` | STAC/datos PC; confirmar si hay algo útil (se espera solo NAIP/EE. UU.) |
-| `stac.dataspace.copernicus.eu`, `catalogue.dataspace.copernicus.eu` | VHR Contributing Missions (probable acceso restringido por elegibilidad) |
-| `cmr.earthdata.nasa.gov`, `csdap.earthdata.nasa.gov` | NASA CSDA (Maxar/Planet; requiere cuenta/aprobación) |
-| `graph.mapillary.com`, `tiles.mapillary.com` | Cobertura de fotos de calle (alternativa no aérea, CC BY-SA) |
-| `josm.openstreetmap.de` | Índice JOSM oficial (el espejo GitHub ya se usó; innecesario) |
-| `api.hotosm.org` | Otras APIs OAM (la STAC y la API antigua ya responden) |
+| `data.csdap.earthdata.nasa.gov` | Previews/descarga de escenas CSDA (403 del proxy); necesario para ver thumbnails WV03 y probar acceso con login |
+| `csdap.earthdata.nasa.gov`, `www.earthdata.nasa.gov`, `urs.earthdata.nasa.gov` | Términos de elegibilidad CSDA y autenticación (token Earthdata gratuito) |
+| `api.hotosm.org` | Sin respuesta; innecesario (STAC y API OAM funcionan) |
+| `graph.mapillary.com`, `tiles.mapillary.com` | otro agente |
+Ya funcionales tras permitir: Planetary Computer, CDSE, CMR, JOSM.
 
 ## Recomendación
-1. No existe fuente abierta, automatizable y reciente para toda Hermosillo en estos catálogos; no invertir más aquí salvo repetir mensualmente
+0. **Única vía realista a 0.3–0.5 m reciente: NASA CSDA (WV03/WV02/GE01 2020–2023, ≈0 % nubes, cubre la ciudad).** Siguiente paso: permitir
+   `data.csdap.earthdata.nasa.gov` y `urs.earthdata.nasa.gov`, leer términos CSDA y probar con token Earthdata gratuito si el uso personal no
+   comercial es elegible; si exige solicitud/aprobación institucional, queda fuera de las condiciones (sin solicitudes). Aun así, L1B es imagen
+   cruda (RPC, sin ortorrectificar): requeriría ortorrectificar con Copernicus DEM 30 m (error posicional de decenas de m en off-nadir).
+1. Fuera de CSDA no existe fuente abierta, automatizable y reciente para toda Hermosillo; no invertir más aquí salvo repetir mensualmente
    OAM (`api.openaerialmap.org/meta?bbox=-111.10,28.95,-110.85,29.20`) y Maxar `events/catalog.json` por nuevos eventos.
 2. Usar la escena OAM 2020 (7.5 cm) como verdad visual para validar el segmentador de 1 m (INEGI 2010) en su huella.
 3. Para cobertura real habría que pasar a vías ya señaladas (IMPLAN/Catastro, INEGI) o aceptar INEGI 2010 + incertidumbre explícita; Sentinel-2
