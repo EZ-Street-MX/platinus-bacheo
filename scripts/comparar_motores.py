@@ -1,6 +1,6 @@
 """docs/evaluacion/comparacion_motores.csv: motor «anterior» vs «nuevo» por vía (misma ortofoto INEGI 2010).
 Columnas: m² por categoría, neta, diferencia %, % incierto y causa dominante del incierto (motor nuevo).
-Solo comparación entre motores, no validación (sin referencia independiente). Uso: python scripts/comparar_motores.py"""
+Comparación, no validación. Uso: python scripts/comparar_motores.py"""
 from __future__ import annotations
 
 import csv

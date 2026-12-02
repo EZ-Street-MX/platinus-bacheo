@@ -167,7 +167,7 @@ function dibujarS2() {
       onEachFeature: (f, l2) => { const p = f.properties; l2.bindPopup(`<b>${esc(NOM_S2[p.clase] || p.clase)}</b> (indicio, no medición)<br>${esc(p.fecha_antes)} → ${esc(p.fecha_despues)}<br>Δ brillo dentro: ${p.d_brillo_dentro ?? '—'} (z ${p.z_brillo_dentro ?? '—'})<br>Δ NDVI corona: ${p.d_ndvi_corona ?? '—'} (z ${p.z_ndvi_corona ?? '—'})<br>Confianza: ${esc(p.confianza)}<br><span class="small">${esc(p.fuente)}</span>`); },
     }).addTo(mapas.A);
     l = Object.keys(COLOR_S2).map((c) => `<span class="sw" style="background:${COLOR_S2[c]}"></span>${NOM_S2[c]} `).join('') +
-      '<br>Cambio 2016→2025 (Sentinel-2, 10 m): indicio, no medición';
+      '<br>Cambio 2017→2025 (Sentinel-2, 10 m): indicio, no medición';
   }
   $('s2Leyenda').innerHTML = l;
 }
