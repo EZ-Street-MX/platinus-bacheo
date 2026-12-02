@@ -234,7 +234,7 @@ EXIST_BORDE_MAX = 1.3  # gradiente en los límites de banda / gradiente lateral:
 EXIST_PAV_MIN = 0.35  # fracción de la banda tipo pavimento bajo la cual no parece pavimento
 EXIST_VEG_MAX = 0.5  # fracción de vegetación de la banda sobre la cual no parece pavimento
 
-# Segmentadores fundacionales opcionales (vision_fundacional.py); apagado por defecto; pesos en models/hf (no git)
+# Segmentadores fundacionales opcionales (vision_fundacional.py): apagados; pesos en models/hf
 FUND_ACTIVO = os.getenv("PLATINUS_VISION_FUNDACIONAL", "0") == "1"
 FUND_MODELOS_DIR = os.getenv("PLATINUS_FUND_MODELOS", "models/hf")
 FUND_HILOS = int(os.getenv("PLATINUS_FUND_HILOS", "2"))
