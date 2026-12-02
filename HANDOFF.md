@@ -38,8 +38,10 @@ Video y captura manual: excluidos por el usuario.
 - Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
-1. Motor inteligente (2026-12-02), issues #132–#137, ramas `claude/<frente>` en `.claude/worktrees/`: A1 OSS vías, A2 fundacionales,
-   A3+A6 línea base/causas de incertidumbre/ablación, A8 banco común (en curso); A4 sombras y A5 geometría esperan a A3+A6.
-   Integrar solo lo que mejore el banco común sin falsas mediciones; luego mapa de diagnóstico (causa por polígono).
-2. Lote 51: `docs/evaluacion/prioritarias_inegi.csv` (0 vías con 0 %); repetir `scripts/validar_prioritarias.py` tras integrar.
-3. INEGI sin imágenes descargables > 2010 (`docs/research/inegi-post2010.md`); recientes: otras fuentes (#127).
+1. PRIORIDAD: imagen/medición reciente (2023+). Buscado y sin fuente libre VHR (docs/research/recientes-*.md, alt-*.md):
+   OAM solo 0.3 km² (2020); Maxar Open/Umbra/Capella/PC/Copernicus 0; gobierno MX no publica (Catastro tiene vuelo interno).
+   Pendiente del usuario (cuentas gratuitas, una vez): Earthdata (CSDA: 62 escenas WV3 0.31 m 2020–2023, acceso por nivel
+   sin confirmar) y token Mapillary (fotos de calle → ancho por foto, PoC SegFormer en scripts/poc/calle_ancho.py).
+   Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
+2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
+3. Proyecto escolar (uso educativo); Google/Bing/Esri/Mapbox siguen prohibidos para extracción.
