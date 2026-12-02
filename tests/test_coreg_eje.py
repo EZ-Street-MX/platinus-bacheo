@@ -111,3 +111,11 @@ def test_desplazamiento_grande_aislado_no_se_acepta():
     par = [{"movido": True, "evidencia": True, "t_m": t, "dx_m": 0, "dy_m": t} for t in (9.0, 10.0)]
     ce._consistentes(par)
     assert all(i["movido"] for i in par)
+
+
+def test_poligonos_descarta_lineas_sueltas():
+    from shapely.geometry import GeometryCollection, Point, box
+
+    gc = GeometryCollection([box(0, 0, 1, 1), LineString([(2, 0), (3, 0)]), Point(5, 5)])
+    assert ce._poligonos(gc).geom_type == "Polygon" and ce._poligonos(gc).area == 1.0
+    assert ce._poligonos(GeometryCollection([LineString([(0, 0), (1, 0)])])).is_empty

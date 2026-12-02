@@ -215,6 +215,14 @@ def _tramos(linea: LineString, largo: float = TRAMO_M) -> list[LineString]:
     return [substring(linea, linea.length * i / k, linea.length * (i + 1) / k) for i in range(k)]
 
 
+def _poligonos(g):
+    """Solo la parte poligonal de g: intersecciones/diferencias pueden dejar líneas o puntos sueltos
+    (GeometryCollection) y la unión final falla con 'mixed-dimension'."""
+    if g.geom_type in ("Polygon", "MultiPolygon"):
+        return g
+    return unary_union([p for p in getattr(g, "geoms", []) if p.geom_type in ("Polygon", "MultiPolygon")])
+
+
 def _radio_region(tr: LineString, otros) -> float:
     """Semiancho de la región de prior de un tramo: VENTANA_M, o la mitad de la distancia mediana a los demás
     ejes (calzadas separadas por camellón: cada sentido se alinea con su propio eje)."""
@@ -242,7 +250,7 @@ def alinear_prior(lineas: list[LineString], prior, ruta_imagen, gsd: float | Non
             fila = []
             for tr in _tramos(ln):
                 region = tr.buffer(_radio_region(tr, otros), cap_style="flat")
-                parte = prior.intersection(region)
+                parte = _poligonos(prior.intersection(region))
                 if parte.is_empty:
                     continue
                 w0, s0, e0, n0 = region.bounds
@@ -263,4 +271,4 @@ def alinear_prior(lineas: list[LineString], prior, ruta_imagen, gsd: float | Non
         return prior, [{"movido": False, "motivo": f"error: {e}"}]
     if not partes or not any(i["movido"] for i in info):
         return prior, info
-    return unary_union([*partes, prior.difference(unary_union(regiones))]), info
+    return unary_union([*partes, _poligonos(prior.difference(unary_union(regiones)))]), info
