@@ -165,3 +165,44 @@ SHA-256 de la exportación medida: `b52e8606e16433fefafab3893807c5082aee0d2b518f
   una validación de Hermosillo.
 - Proveedores de onnxruntime: `PLATINUS_ONNX_PROVIDERS` (por defecto `cpu`; ej. `dml,cuda`). Solo se usan los
   disponibles en la instalación; CPU siempre queda como respaldo. No añade dependencias.
+
+## Piloto de ponderación progresiva del borde de asfalto
+
+El entrenador acepta `--esquema platinus --bordes-px 2`. La pérdida de
+clasificación global conserva un peso que baja de 0.8 a 0.1 y la de la banda
+alrededor del borde de asfalto aumenta de 0.2 a 0.9. La banda incluye ambos
+lados de la transición y conserva las etiquetas multiclase. Si un recorte
+carece de transición, se usa su pérdida global. El método traslada al borde
+de una máscara la idea de ponderación progresiva de YOLO26, sin introducir
+un detector de instancias ni cambiar el modelo que se ejecuta por defecto.
+
+Piloto local con U-Net mini, seis épocas, tres recortes de 192 px por escena
+y época, dos hilos y semilla de entrenamiento 2701. Fuente sintética
+`platinus.escenas.generar` a 0.20 m/px. Cada manifiesto incluye `rgb`
+(imagen) y `mascara` (verdad de calzada, representada como clase asfalto).
+Entrenamiento (semilla de escenas 67): sombra_puente, vehiculos, curva_t,
+camellon, tonos_concreto, ensanche_estacionamiento, follaje,
+interseccion_hueco. Evaluación reservada (semilla 544): paralelas_sombra,
+curva_cruce, estacionamiento_sombra, isla_hueco.
+
+```sh
+python -m scripts.entrenar_segmentador data/bordes/train.jsonl data/bordes/base.onnx \
+  --version base --esquema platinus --epocas 6 --recortes 3 --tam 192 --hilos 2
+python -m scripts.entrenar_segmentador data/bordes/train.jsonl data/bordes/borde.onnx \
+  --version borde --esquema platinus --epocas 6 --recortes 3 --tam 192 --hilos 2 --bordes-px 2
+python -m scripts.evaluar_segmentador data/bordes/base.onnx data/bordes/val.jsonl
+python -m scripts.evaluar_segmentador data/bordes/borde.onnx data/bordes/val.jsonl
+```
+
+| Métrica en cuatro escenas reservadas | Pérdida global | Borde progresivo |
+|---|---:|---:|
+| Boundary IoU de asfalto (banda interior de 2 px) | 0.1652 | 0.3160 |
+| IoU de máscara de asfalto | 0.7737 | 0.7767 |
+| Error absoluto medio del área | 20.02 % | 28.45 % |
+
+El piloto mejora la coincidencia del borde, con mayor error de área.
+Las escenas comparan asfalto contra fondo; la separación entre concreto,
+banqueta y camellón exige etiquetas reales de esas clases. La opción
+queda experimental hasta una comparación con ortofotos autorizadas de
+Hermosillo y una referencia independiente, con objetivos tanto de borde
+como de superficie.

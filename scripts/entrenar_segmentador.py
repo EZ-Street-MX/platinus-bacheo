@@ -12,7 +12,7 @@ from rasterio.features import rasterize
 from rasterio.warp import transform_geom
 from rasterio.windows import Window
 
-from platinus.segmentacion import N_CLASES
+from platinus.segmentacion import ASFALTO, N_CLASES
 from platinus.segmentador_onnx import OEM_CLASES, entrada_rgb
 
 # Paleta oficial de OpenEarthMap (open_earth_map/utils.py).
@@ -125,6 +125,27 @@ def aumentar(rgb, mascara, rng):
     return rgb, np.ascontiguousarray(mascara)
 
 
+def peso_bordes(epoca, epocas):
+    """Eleva la contribución del borde desde 20 % hasta 90 %."""
+    return 0.2 + 0.7 * (epoca / max(epocas - 1, 1))
+
+
+def perdida_con_bordes(logits, etiquetas, pesos, peso, radio_px):
+    """Combina la pérdida global y la pérdida en la banda de transición asfalto/fondo."""
+    from torch.nn import functional as f
+
+    asfalto = (etiquetas == ASFALTO).to(logits.dtype).unsqueeze(1)
+    ventana = 2 * radio_px + 1
+    exterior = f.max_pool2d(asfalto, ventana, stride=1, padding=radio_px)
+    interior = -f.max_pool2d(-asfalto, ventana, stride=1, padding=radio_px)
+    banda = (exterior != interior).squeeze(1)
+    global_ = f.cross_entropy(logits, etiquetas, weight=pesos)
+    if not banda.any():
+        return global_
+    local = f.cross_entropy(logits.movedim(1, -1)[banda], etiquetas[banda], weight=pesos)
+    return (1 - peso) * global_ + peso * local
+
+
 def entrenar(args):
     import onnx
     import torch
@@ -195,7 +216,12 @@ def entrenar(args):
                 y = torch.from_numpy(mascara[None])
                 optim.zero_grad()
                 logits = modelo(x)
-                perdida = f.cross_entropy(logits, y, weight=pesos)
+                if args.bordes_px:
+                    perdida = perdida_con_bordes(
+                        logits, y, pesos, peso_bordes(epoca, args.epocas), args.bordes_px,
+                    )
+                else:
+                    perdida = f.cross_entropy(logits, y, weight=pesos)
                 if args.pesos_resnet18 and args.esquema == "openearthmap":
                     clase_vial = (y == 4).float()
                     if clase_vial.any():
@@ -225,6 +251,7 @@ def entrenar(args):
             "platinus.clases": args.esquema,
             "platinus.version": args.version,
             "platinus.semilla": str(args.semilla),
+            "platinus.bordes_px": str(args.bordes_px),
             "platinus.encoder": "resnet18-imagenet" if args.pesos_resnet18 else "unet-mini",
         },
     )
@@ -245,7 +272,10 @@ def main():
     p.add_argument("--hilos", type=int, default=2)
     p.add_argument("--aumentar", action="store_true")
     p.add_argument("--pesos-resnet18", type=Path, help="pesos ImageNet de TorchVision guardados en el equipo")
+    p.add_argument("--bordes-px", type=int, default=0, help="radio del borde de asfalto (0 desactiva)")
     args = p.parse_args()
+    if args.bordes_px < 0 or (args.bordes_px and args.esquema != "platinus"):
+        p.error("bordes-px debe ser no negativo y requiere el esquema platinus cuando se activa")
     if min(args.epocas, args.recortes, args.tam, args.hilos) < 1:
         p.error("épocas, recortes, tamaño e hilos deben ser positivos")
     entrenar(args)
