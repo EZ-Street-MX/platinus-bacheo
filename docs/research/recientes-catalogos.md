@@ -36,8 +36,16 @@ Consultas reales desde el entorno cloud (bbox 28.95–29.20 N, −111.10 a −11
 | `graph.mapillary.com`, `tiles.mapillary.com` | otro agente |
 Ya funcionales tras permitir: Planetary Computer, CDSE, CMR, JOSM.
 
+## CSDA: términos de acceso leídos (2026-12-02)
+- Quién: «Anyone with an Earthdata Login may sign up: Public clearance is granted immediately»; USG exige ser empleado/contratista/«funded researcher» del gobierno de EE. UU.; USG+ «approved foreign partners acting for the benefit of the US Government» (`csda.earthdata.nasa.gov/access`).
+- Aprobación: Public = inmediata, sin revisión; los demás niveles = revisión manual. Sin cuenta se puede explorar, no descargar; enlaces firmados que caducan, con curl/aria2c (`/docs`). Cada ítem «follows the licence tier under which NASA acquired it»; el nivel por ítem solo se ve en Explore con login (no se crean cuentas).
+- Licencia Maxar: el enlace de licencia de la colección WV03 es el **NGA NextView EULA** (`csda-maxar-pdfs.s3.amazonaws.com/NGA_NextView_Licensing.pdf`): «The imagery may be used by the U.S. Government» y esta puede darla a gobiernos estatales/locales/extranjeros y ONG. Un particular en México no figura. Permite «any derived product», pero «the product retains the … data license of the source image»; productos sin píxeles (líneas, mapas temáticos) sí son compartibles.
+- Inferencia (no verificada): las escenas Maxar quedan en nivel USG, no Public; un usuario sin vínculo con el gobierno de EE. UU. no podría descargarlas. Tampoco hay cláusula de «uso personal no comercial en México».
+- Preview sin login: el `thumb.jpg` redirige (307) a `d2lfv8e06v0q6t.cloudfront.net` (bloqueado por el proxy; permitirlo para probar); el S3 público directo da 403. No se descargó.
+- Veredicto: **no viable** con las condiciones del usuario (sin solicitudes ni vínculos). Solo sería viable si un tercero con clearance USG/ONG (p. ej. una ONG o dependencia con acceso) entregara las escenas: es una solicitud externa, excluida.
+
 ## Recomendación
-0. **Única vía realista a 0.3–0.5 m reciente: NASA CSDA (WV03/WV02/GE01 2020–2023, ≈0 % nubes, cubre la ciudad).** Siguiente paso: permitir
+0. **CSDA existe pero la licencia NextView lo excluye (ver sección arriba); era la única vía a 0.3–0.5 m: NASA CSDA (WV03/WV02/GE01 2020–2023, ≈0 % nubes, cubre la ciudad).** Siguiente paso: permitir
    `data.csdap.earthdata.nasa.gov` y `urs.earthdata.nasa.gov`, leer términos CSDA y probar con token Earthdata gratuito si el uso personal no
    comercial es elegible; si exige solicitud/aprobación institucional, queda fuera de las condiciones (sin solicitudes). Aun así, L1B es imagen
    cruda (RPC, sin ortorrectificar): requeriría ortorrectificar con Copernicus DEM 30 m (error posicional de decenas de m en off-nadir).
