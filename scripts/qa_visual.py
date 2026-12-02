@@ -110,7 +110,8 @@ def dibujar_tesela(hojas, geoms: dict, tesela, gsd: float) -> Image.Image:
         g = geoms.get(k)
         if g is None or not g.intersects(caja):
             continue
-        borde = g.boundary.intersection(caja).buffer(max(0.6, 1.2 * gsd))
+        partes = [p.boundary for p in shapely.get_parts(g) if p.geom_type in ("Polygon", "MultiPolygon")]
+        borde = unary_union(partes).intersection(caja).buffer(max(0.6, 1.2 * gsd))
         if borde.is_empty:
             continue
         m = rasterize([borde], (h, w), transform=tr).astype(bool)

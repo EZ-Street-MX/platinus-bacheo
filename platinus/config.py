@@ -223,3 +223,13 @@ def px_area_gsd(px_ref: int, gsd: float | None, minimo: int = 2) -> int:
 def m_gsd(base_m: float, gsd: float | None, factor: float = 1.5) -> float:
     """Metros con piso factor*gsd (no resoluble por debajo de 1 px)."""
     return base_m if not gsd else max(base_m, factor * gsd)
+# Prueba de existencia de la vía en la imagen (vision_existencia.py); conservadora: todas las señales a la vez
+EXIST_ACTIVO = os.getenv("PLATINUS_EXISTENCIA", "1") != "0"
+EXIST_TRAMO_M = 40.0  # longitud de tramo (25-50 m)
+EXIST_LATERAL_M = 8.0  # ancho de la franja lateral de comparación
+EXIST_MIN_PX = 200  # píxeles mínimos en banda y laterales
+EXIST_CONTRASTE_V_MAX = 0.04  # |V banda - V lateral| bajo esto = sin contraste
+EXIST_CONTRASTE_RB_MAX = 0.02  # |(r-b) banda - lateral| bajo esto = sin contraste cromático
+EXIST_BORDE_MAX = 1.3  # gradiente en los límites de banda / gradiente lateral: sin bordes lineales bajo esto
+EXIST_PAV_MIN = 0.35  # fracción de la banda tipo pavimento bajo la cual no parece pavimento
+EXIST_VEG_MAX = 0.5  # fracción de vegetación de la banda sobre la cual no parece pavimento

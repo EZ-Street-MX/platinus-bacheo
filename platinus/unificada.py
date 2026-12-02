@@ -23,7 +23,7 @@ from shapely import from_wkb
 from shapely.geometry import shape
 from shapely.ops import unary_union
 
-from . import area, ciudad, config, corridor, geo, hibrido, medicion, pipeline, raster
+from . import area, ciudad, config, corridor, geo, hibrido, medicion, pipeline, raster, vision_existencia
 from .fuente_inegi import LICENCIA as LICENCIA_INEGI
 
 CATEGORIAS = ("medido", "inferido", "estimado", "incierto")
@@ -218,8 +218,11 @@ def _area_en(franjas, geoms) -> np.ndarray:
     return res
 
 
-def _tramos_sin_evidencia(corr, zona_estimada, resultado):
-    """Tramos con imagen válida pero poco asfalto visible cerca del eje vigente."""
+def _tramos_sin_evidencia(corr, zona_estimada, resultado, orto=None, motivos: list | None = None):
+    """Tramos con imagen válida pero poco asfalto visible cerca del eje vigente.
+
+    Con `orto`, añade la prueba de existencia independiente del clasificador (vision_existencia): banda de
+    calzada sin contraste/bordes frente a sus laterales y sin aspecto de pavimento (monte, labrantío)."""
     clases = resultado["geometrias_clases"]
     pavimento = _a_utm(clases.get("directo"))
     # Clases base vectorizadas por medicion. Las zonas NoData quedan fuera.
@@ -241,6 +244,14 @@ def _tramos_sin_evidencia(corr, zona_estimada, resultado):
         sin_pav = _area_en(franjas, [pavimento]) < config.EVID_PAVIMENTO_MIN * a
         for i in np.flatnonzero(con_datos & sin_pav & (a > 0)):
             candidatos.append(area.buffer_linea(ejes[i], ancho.nom_m).intersection(zona_estimada))
+        if config.EXIST_ACTIVO and getattr(orto, "ruta", None) is not None:
+            invisibles = vision_existencia.tramos_no_visibles(
+                [(via.linea, ancho.nom_m)], orto.ruta, orto.gsd_m
+            )
+            if invisibles:
+                if motivos is not None and vision_existencia.MOTIVO not in motivos:
+                    motivos.append(vision_existencia.MOTIVO)
+                candidatos += [g.intersection(zona_estimada) for g in invisibles]
     return unary_union(candidatos)
 
 
@@ -288,12 +299,14 @@ def medir_vialidad(
         edad = _edad_anos(ref["fecha"])
         dudoso = shapely.Polygon()
         if ref["licencia"] == LICENCIA_INEGI and edad is not None and edad > config.IMAGEN_ANTIGUA_ANOS:
-            dudoso = _tramos_sin_evidencia(corr, todo_est, r)
+            motivos_exist: list[str] = []
+            dudoso = _tramos_sin_evidencia(corr, todo_est, r, orto, motivos_exist)
             if not dudoso.is_empty:
                 sin_evidencia.append(dudoso)
                 avisos.append(
                     f"INEGI {ref['fecha'][:4]}: tramos del eje actual con poca evidencia visible; "
                     "posible obra posterior, oclusión o desalineación. Se marcan como inciertos."
+                    + "".join(f" Motivo: {m}." for m in motivos_exist)
                 )
         if r["asfalto_total_m2"] + r["incierto_m2"] <= 0 and dudoso.is_empty:
             continue
