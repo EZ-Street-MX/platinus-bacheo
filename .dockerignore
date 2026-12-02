@@ -3,6 +3,7 @@
 .claude
 tests
 metrics
-docs
+docs/*
+!docs/evaluacion
 data
 *.md

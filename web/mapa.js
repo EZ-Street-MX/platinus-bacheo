@@ -1,8 +1,10 @@
 'use strict';
-// Mapa de diagnóstico: categorías por color, panel de causa e comparación de motores. Contrato: docs/contrato-diagnostico.md
+// Mapa de diagnóstico: buscador de vías, resumen, categorías 2010, fotos de calle 2023+, vista Ciudad y exportación.
+// Contrato de datos: docs/contrato-diagnostico.md
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = (n) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('es-MX', {maximumFractionDigits: 1});
+const fmt = (n) => (n == null || n === '' || isNaN(n)) ? '—' : Number(n).toLocaleString('es-MX', {maximumFractionDigits: 1});
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\bboulevard\b/g, 'bulevar').trim();
 const CATS = [
   ['medido', 'Medido (asfalto observado)', '#2e9e4f'], ['inferido', 'Inferido con evidencia', '#f2c230'],
   ['estimado', 'Estimado (no es medición)', '#f08a24'], ['incierto', 'Incierto', '#8a8f98'],
@@ -10,13 +12,15 @@ const CATS = [
 ];
 const COLOR = Object.fromEntries(CATS.map((c) => [c[0], c[2]]));
 const ATRIB = '&copy; Colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const ANIO_MIN = 2023;
 const mapas = {};
-let datos = {A: null, B: null};
+let datos = {A: null, B: null}, vias = [], mly = null, cob = null, capaAncho = null, capaCob = null, resumen = null, cargaId = 0;
 
 function setStatus(m, cls = '') { const s = $('status'); s.className = cls; s.textContent = m; }
+const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status === 404 ? '404' : 'Error ' + r.status); return r.json(); };
 
 function crearMapa(el) {
-  const m = L.map(el, {zoomControl: true}).setView([29.0892, -110.9613], 13);
+  const m = L.map(el, {zoomControl: true}).setView([29.0892, -110.9613], 12);
   // CARTO Voyager (datos OSM, uso libre con atribución); sin Google/Bing/Mapbox/Esri.
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 20, subdomains: 'abcd', attribution: ATRIB}).addTo(m);
   m.grupo = L.layerGroup().addTo(m);
@@ -30,7 +34,7 @@ function sincronizar(a, b) {
   seguir(a, b); seguir(b, a);
 }
 
-// Propiedades de un polígono = metadatos de la categoría + las propias de la geometría (contrato de diagnóstico).
+// --- Diagnóstico por polígono ---
 function propsFeature(v, cat, f) {
   const meta = (v.categorias_meta || {})[cat] || {};
   return Object.assign({categoria: cat, modo: meta.modo, fuente: meta.fuente, fecha: meta.fecha}, f.properties || {});
@@ -50,6 +54,7 @@ function diagnostico(p) {
     fila('Fuente de imagen', esc(f('fuente') || '—')) + fila('Fecha de imagen', esc(f('fecha') || '—')) +
     fila('Modo', esc(f('modo') || '—')) + '</dl>';
 }
+const diagVacio = () => { $('diag').innerHTML = '<h2>Diagnóstico</h2><p class="small">Toque un polígono del mapa.</p>'; };
 
 function dibujar(m, v, motor, contorno) {
   const gc = v.geometrias_categorias || {};
@@ -67,16 +72,18 @@ function dibujar(m, v, motor, contorno) {
   }
 }
 
-function leyenda() {
+// --- Comparación de motores (solo si hay motor B) ---
+function leyendaComparacion() {
   const va = datos.A?.vialidades?.[0], vb = datos.B?.vialidades?.[0];
+  $('leyenda').hidden = !vb;
+  if (!vb) return;
   const m2 = (v, c) => v?.m2_por_categoria?.[c];
-  let h = `<h2>Leyenda y m²</h2><table><tr><th>Categoría</th><th>A</th>${vb ? '<th>B</th><th>B−A</th>' : ''}</tr>`;
+  let h = '<h2>Comparación de motores (m²)</h2><table><tr><th>Categoría</th><th>A</th><th>B</th><th>B−A</th></tr>';
   for (const [c, t, col] of CATS) {
-    if (c === 'excluido' && m2(va, c) == null && !vb) { h += `<tr><td><span class="sw" style="background:${col}"></span>${t}</td><td>no cuenta</td></tr>`; continue; }
-    h += `<tr><td><span class="sw" style="background:${col}"></span>${t}</td><td>${fmt(m2(va, c))}</td>` +
-      (vb ? `<td>${fmt(m2(vb, c))}</td><td>${m2(va, c) != null && m2(vb, c) != null ? fmt(m2(vb, c) - m2(va, c)) : '—'}</td>` : '') + '</tr>';
+    h += `<tr><td><span class="sw" style="background:${col}"></span>${t}</td><td>${fmt(m2(va, c))}</td><td>${fmt(m2(vb, c))}</td>` +
+      `<td>${m2(va, c) != null && m2(vb, c) != null ? fmt(m2(vb, c) - m2(va, c)) : '—'}</td></tr>`;
   }
-  $('leyenda').innerHTML = h + '</table>' + (va?.advertencias || []).map((a) => `<p class="warn">${esc(a)}</p>`).join('');
+  $('leyenda').innerHTML = h + '</table>';
 }
 
 var render = function () {
@@ -92,56 +99,23 @@ var render = function () {
   const va = datos.A?.vialidades?.[0], vb = datos.B?.vialidades?.[0];
   if (va) dibujar(mapas.A, va, $('motorA').value, false);
   if (vb) lado ? dibujar(mapas.B, vb, $('motorB').value, false) : dibujar(mapas.A, vb, $('motorB').value, true);
-  const caja = mapas.A.grupo.getLayers().map((l) => l.getBounds?.()).filter((b) => b && b.isValid());
-  if (caja.length) mapas.A.fitBounds(caja.reduce((a, b) => a.extend(b)), {padding: [30, 30], maxZoom: 19});
-  leyenda();
+  leyendaComparacion();
+  dibujarMly();
+  pintarResumen();
 };
 
-async function pedir(nombre, motor, calcular) {
-  const q = new URLSearchParams({nombre}); if (motor) q.set('motor', motor); if (calcular) q.set('calcular', 'true');
-  const r = await fetch('/api/mapa/resultado?' + q);
-  if (!r.ok) throw new Error(r.status === 404 ? 'Sin resultado guardado para esa vialidad y motor' : 'Error ' + r.status);
-  return r.json();
+function ajustar() {
+  const capas = [...mapas.A.grupo.getLayers(), capaAncho, capaCob].filter(Boolean);
+  const caja = capas.map((l) => l.getBounds?.()).filter((b) => b && b.isValid());
+  mapas.A.invalidateSize();
+  if (caja.length) mapas.A.fitBounds(caja.reduce((a, b) => a.extend(b)), {padding: [20, 20], maxZoom: 19});
 }
 
-async function cargar(calcular = false) {
-  const nombre = $('via').value.trim(); if (!nombre) return setStatus('Escriba una vialidad', 'err');
-  setStatus(calcular ? 'Calculando…' : 'Cargando…', 'load');
-  try {
-    datos.A = await pedir(nombre, $('motorA').value, calcular);
-    datos.B = $('motorB').value ? await pedir(nombre, $('motorB').value, false) : null;
-    render(); setStatus('Listo', 'ok'); $('diag').innerHTML = '<h2>Diagnóstico</h2><p class="small">Haga clic en un polígono del mapa.</p>';
-  } catch (e) { setStatus(e.message, 'err'); }
-}
-
-async function iniciar() {
-  let info = {motor_vigente: '', vialidades: []};
-  try { info = await (await fetch('/api/mapa/vialidades')).json(); } catch (e) { setStatus('API no disponible', 'err'); }
-  $('vias').innerHTML = info.vialidades.map((v) => `<option value="${esc(v.nombre)}">`).join('');
-  const motores = [...new Set([info.motor_vigente, ...info.vialidades.flatMap((v) => v.motores)].filter(Boolean))];
-  const opt = (m) => `<option value="${esc(m)}">${esc(m)}${m === info.motor_vigente ? ' (vigente)' : ''}</option>`;
-  $('motorA').innerHTML = motores.map(opt).join('');
-  $('motorB').innerHTML = '<option value="">— ninguno —</option>' + motores.map(opt).join('');
-  const sel = new URLSearchParams(location.search);
-  const v0 = sel.get('via') || info.vialidades[0]?.nombre || '';
-  $('via').value = v0;
-  const m0 = info.vialidades.find((v) => v.nombre === v0)?.motores || [];
-  if (sel.get('a') || m0.length) $('motorA').value = sel.get('a') || m0[0];
-  if (sel.get('b')) $('motorB').value = sel.get('b');
-  else if (m0.length > 1) $('motorB').value = m0[m0.length - 1];
-  if (v0 && m0.length) cargar();
-}
-$('cargar').onclick = () => cargar(false);
-$('calcular').onclick = () => cargar(true);
-$('modo').onchange = () => datos.A && render();
-$('motorB').onchange = () => $('via').value && cargar();
-
-// --- Capas de fotos de calle Mapillary 2023+ (contrato: docs/contrato-diagnostico.md) ---
+// --- Capas de fotos de calle 2023+ ---
 const RANGOS = [[0, 4, '#4575b4'], [4, 6, '#74add1'], [6, 8, '#fee090'], [8, 10, '#fdae61'], [10, 14, '#f46d43'], [14, 99, '#a50026']];
 const colorAncho = (w) => (RANGOS.find((r) => w >= r[0] && w < r[1]) || RANGOS[RANGOS.length - 1])[2];
-const ANIO_MIN = 2023;
-let mly = null, capaAncho = null, capaCob = null;
 const signo = (n) => (n > 0 ? '+' : '') + fmt(n);
+const sintetico = (o) => /sint[ée]tic/i.test(JSON.stringify(o));
 
 function popupMly(p) {
   const iv = p.ancho_min_m != null && p.ancho_max_m != null ? ` (${fmt(p.ancho_min_m)}–${fmt(p.ancho_max_m)})` : '';
@@ -151,30 +125,28 @@ function popupMly(p) {
     h += `<hr style="margin:4px 0">Motor (imagen ~2010${p.motor_comparado ? ', ' + esc(p.motor_comparado) : ''}): ${fmt(p.ancho_motor_2010_m)} m` +
       (p.dif_m != null ? `<br>Diferencia: ${signo(p.dif_m)} m (${signo(p.dif_pct)} %)` : '');
   }
-  return h + (/sint[ée]tic/i.test(JSON.stringify(p)) ? '<br><b>SINTÉTICO (no es medición real)</b>' : '');
+  return h + (sintetico(p) ? '<br><b>SINTÉTICO (no es medición real)</b>' : '');
 }
-const reciente = (p) => p.ancho_m != null && (p.n_fotos || 0) > 0 && parseInt(String(p.fecha_mas_reciente || '').slice(0, 4), 10) >= ANIO_MIN;
+const reciente = (p, ancho = true) => (!ancho || p.ancho_m != null) && (p.n_fotos || 0) > 0 && parseInt(String(p.fecha_mas_reciente || '').slice(0, 4), 10) >= ANIO_MIN;
 
-function dibujarMly(fitMly = false) {
+function dibujarMly() {
   const m = mapas.A;
   [capaAncho, capaCob].forEach((c) => c && m.removeLayer(c));
   capaAncho = capaCob = null;
-  if (!mly) return;
-  if ($('mlyAncho').checked) {
+  if (mly && $('mlyAncho').checked) {
     capaAncho = L.geoJSON(mly, {
       filter: (f) => f.properties.ancho_m != null,
       style: (f) => ({color: colorAncho(f.properties.ancho_m), weight: 6, opacity: .25 + .75 * Math.min(1, Math.max(0, f.properties.confianza ?? .5)), lineCap: 'butt'}),
       onEachFeature: (f, l) => l.bindPopup(popupMly(f.properties)),
     }).addTo(m);
   }
-  if ($('mlyCob').checked) {
-    capaCob = L.geoJSON(mly, {
-      style: (f) => ({color: reciente(f.properties) ? '#2e9e4f' : '#d63a3a', weight: 4, opacity: .85, dashArray: reciente(f.properties) ? null : '4 4'}),
-      onEachFeature: (f, l) => l.bindTooltip(reciente(f.properties) ? 'Con foto reciente (' + esc(f.properties.fecha_mas_reciente) + ')' : 'Sin foto reciente', {sticky: true}),
+  const fuenteCob = cob || mly;
+  if (fuenteCob && $('mlyCob').checked) {
+    capaCob = L.geoJSON(fuenteCob, {
+      style: (f) => ({color: reciente(f.properties, !cob) ? '#2e9e4f' : '#d63a3a', weight: 4, opacity: .85, dashArray: reciente(f.properties, !cob) ? null : '4 4'}),
+      onEachFeature: (f, l) => l.bindTooltip(reciente(f.properties, !cob) ? 'Con foto reciente (' + esc(f.properties.fecha_mas_reciente) + ')' : 'Sin foto reciente', {sticky: true}),
     }).addTo(m);
   }
-  const hay = [capaAncho, capaCob].find(Boolean);
-  if (hay && hay.getBounds().isValid() && fitMly) { m.invalidateSize(); m.fitBounds(hay.getBounds(), {padding: [30, 30], maxZoom: 19}); }
   let l = '';
   if (capaAncho) l += '<b>Ancho (m)</b> · opacidad = confianza<br>' + RANGOS.map((r) => `<span class="sw" style="background:${r[2]}"></span>${r[0]}–${r[1] === 99 ? '+' : r[1]} `).join('');
   if (capaCob) l += '<br><span class="sw" style="background:#2e9e4f"></span>con foto 2023+ <span class="sw" style="background:#d63a3a"></span>sin foto reciente';
@@ -183,36 +155,201 @@ function dibujarMly(fitMly = false) {
 }
 
 function avisoFecha() {
-  const f = (mly?.features || []).map((x) => x.properties.fecha_mas_reciente).filter(Boolean).sort();
+  const f = (mly?.features || []).concat(cob?.features || []).map((x) => x.properties.fecha_mas_reciente).filter(Boolean).sort();
+  const sint = sintetico(mly?.features || []) || sintetico(cob?.features || []) || sintetico(resumen?.categorias || []);
   const partes = [];
-  if (datos.A) partes.push('Polígonos del motor: imagen aérea ~2010');
-  if (capaAncho || capaCob) partes.push('Fotos de calle: ' + (f.length ? `${f[0]} a ${f[f.length - 1]}` : '2023+') + (mly?.features?.some((x) => /sint[ée]tic/i.test(JSON.stringify(x.properties))) ? ' (SINTÉTICO)' : ''));
-  $('aviso').textContent = partes.length ? 'Fecha de la información → ' + partes.join(' · ') : '';
-  $('aviso').style.display = partes.length ? '' : 'none';
+  if (datos.A) partes.push('Polígonos del motor: imagen aérea ~2010 (puede no reflejar obras posteriores)');
+  if (capaAncho || capaCob) partes.push('Fotos de calle: ' + (f.length ? `${f[0]} a ${f[f.length - 1]}` : '2023+'));
+  $('aviso').innerHTML = '<h2>Fechas de la información</h2>' + (partes.length ? partes.map((x) => `<div>${esc(x)}</div>`).join('') : '<span class="small">Sin capas cargadas.</span>') +
+    (sint ? '<div><b>DATOS SINTÉTICOS (no son mediciones reales)</b></div>' : '') +
+    '<div class="small">Mapa base © OpenStreetMap / CARTO. Sin validación independiente &lt; 5 %.</div>';
 }
 
-async function cargarMly() {
-  const via = $('via').value.trim(); mly = null;
-  if (!via || !($('mlyAncho').checked || $('mlyCob').checked)) { dibujarMly(); return; }
-  try {
-    const r = await fetch('/api/mapa/mapillary?' + new URLSearchParams({via, metodo: $('mlyMetodo').value}));
-    if (!r.ok) throw new Error(r.status === 404 ? 'Sin datos de fotos de calle para esta vialidad' : 'Error ' + r.status);
-    mly = await r.json();
-    $('mlyInfo').textContent = `${mly.features.length} tramos de 50 m`;
-  } catch (e) { $('mlyInfo').textContent = e.message; }
-  dibujarMly(true);
+// --- Resumen de la vía ---
+function pintarResumen() {
+  const r = resumen, el = $('resumen');
+  if (!r) { el.innerHTML = '<h2>Resumen de la vía</h2><p class="small">Elija una vialidad arriba para ver sus m², fechas y advertencias.</p>'; return; }
+  const f = r.fotos || {};
+  let h = `<h2>${esc(r.via)}</h2><p class="small">${r.hay_resultado ? 'Resultado del motor «' + esc(r.motor) + '» (guardado, sin recalcular)' : 'Sin resultado del motor guardado'}</p>` +
+    '<table><thead><tr><th>Categoría (m²)</th><th>m²</th><th>Imagen</th></tr></thead><tbody>';
+  for (const [c, t, col] of CATS) {
+    const x = (r.categorias || []).find((y) => y.categoria === c) || {};
+    h += `<tr><td><span class="sw" style="background:${col}"></span>${t}</td><td>${fmt(x.m2)}</td><td class="small">${esc(x.fecha || '—')}</td></tr>`;
+  }
+  h += '</tbody></table>';
+  const fuentes = (r.categorias || []).filter((x) => x.fuente);
+  if (fuentes.length) h += '<details><summary>Fuente de cada dato</summary><ul class="fuentes">' + fuentes.map((x) => `<li><b>${esc(x.categoria)}</b>: ${esc(x.modo || '')} — ${esc(x.fuente)}</li>`).join('') + '</ul></details>';
+  h += '<h2 style="margin-top:12px">Fotos de calle 2023+</h2>';
+  if (!f.hay_datos) h += '<p class="small">Sin capa de fotos para esta vía.</p>';
+  else {
+    h += `<dl><dt>Cobertura de tramos con foto 2023+</dt><dd>${fmt(f.cobertura_pct)} % (${f.tramos_con_foto ?? 0} de ${f.tramos} tramos)</dd>` +
+      `<dt>Fechas de las fotos</dt><dd>${esc(f.fecha_min || '—')} a ${esc(f.fecha_max || '—')}</dd>` +
+      `<dt>Ancho mediano, fotos 2023+</dt><dd>${fmt(f.ancho_mediano_fotos_m)} m</dd>` +
+      `<dt>Ancho mediano, imagen 2010</dt><dd>${fmt(f.ancho_mediano_2010_m)} m</dd>` +
+      `<dt>Diferencia mediana (fotos − 2010)</dt><dd>${f.dif_mediana_pct == null ? '—' : signo(f.dif_mediana_pct) + ' %'}</dd></dl>`;
+  }
+  h += '<h2 style="margin-top:12px">Advertencias</h2>' + (r.advertencias || []).map((a) => `<p class="warn">${esc(a)}</p>`).join('');
+  const q = new URLSearchParams({via: r.via});
+  h += `<div class="btns" style="margin-top:10px"><a class="btn" id="expKml" download href="/api/mapa/via/exportar?${q}&formato=kml">Descargar KML</a>` +
+    `<a class="btn" id="expCsv" download href="/api/mapa/via/exportar?${q}&formato=csv">Descargar CSV</a></div>` +
+    '<p class="small">El KML se abre en Google Earth (solo como visor).</p>';
+  el.innerHTML = h;
 }
-['mlyAncho', 'mlyCob', 'mlyMetodo'].forEach((id) => { $(id).onchange = cargarMly; });
-$('via').addEventListener('change', () => { if ($('mlyAncho').checked || $('mlyCob').checked) cargarMly(); });
-const _render = render; render = function () { _render(); dibujarMly(); };
 
-async function iniciarMly() {
-  try {
-    const info = await (await fetch('/api/mapa/mapillary/vias')).json();
-    $('vias').innerHTML += info.vias.map((v) => `<option value="${esc(v.via)}">`).join('');
-    $('mlyInfo').textContent = info.vias.length ? `${info.vias.length} vías con datos` : 'Aún no hay vías con fotos de calle';
-    const sel = new URLSearchParams(location.search);
-    if (sel.get('mly')) { $('mlyAncho').checked = sel.get('mly') !== 'cob'; $('mlyCob').checked = sel.get('mly') !== 'ancho'; await cargarMly(); }
-  } catch (e) { $('mlyInfo').textContent = 'API de fotos de calle no disponible'; }
+// --- Carga de una vía ---
+async function pedir(nombre, motor, calcular) {
+  const q = new URLSearchParams({nombre}); if (motor) q.set('motor', motor); if (calcular) q.set('calcular', 'true');
+  try { return await get('/api/mapa/resultado?' + q); } catch (e) {
+    throw new Error(e.message === '404' ? 'Sin resultado guardado de esa vialidad y motor' : e.message);
+  }
 }
-iniciar().then(iniciarMly);
+const opcional = (url) => get(url).catch(() => null);
+
+async function cargar(calcular = false) {
+  const nombre = $('via').value.trim(); if (!nombre) return setStatus('Escriba una vialidad', 'err');
+  const id = ++cargaId;
+  setStatus(calcular ? 'Calculando…' : 'Cargando…', 'load');
+  datos = {A: null, B: null}; mly = cob = resumen = null; diagVacio();
+  let err = '';
+  const q = new URLSearchParams({via: nombre});
+  const [rm, rc, rr] = [
+    opcional('/api/mapa/mapillary?' + new URLSearchParams({via: nombre, metodo: $('mlyMetodo').value})),
+    opcional('/api/mapa/mapillary/cobertura?' + q),
+    opcional('/api/mapa/via/resumen?' + new URLSearchParams({via: nombre, motor: $('motorA').value || ''})),
+  ];
+  try {
+    datos.A = await pedir(nombre, $('motorA').value, calcular);
+    datos.B = $('motorB').value ? await pedir(nombre, $('motorB').value, false) : null;
+  } catch (e) { err = e.message; }
+  [mly, cob, resumen] = await Promise.all([rm, rc, rr]);
+  if (id !== cargaId) return;  // otra vía se eligió mientras tanto
+  $('mlyInfo').textContent = mly ? `${mly.features.length} tramos de 50 m` : (cob ? `${cob.features.length} tramos con cobertura` : 'Sin fotos de calle para esta vía');
+  render(); ajustar();
+  if (err && !mly && !cob) setStatus(err, 'err');
+  else setStatus(err ? err + ' (se muestran las fotos de calle)' : 'Listo', err ? 'err' : 'ok');
+  if (history.replaceState) history.replaceState(null, '', '?via=' + encodeURIComponent(nombre));
+}
+
+function elegirVia(nombre) {
+  $('via').value = nombre; cerrarSug();
+  const v = vias.find((x) => norm(x.nombre) === norm(nombre));
+  const ms = v?.motores || [];
+  if (ms.length && !ms.includes($('motorA').value)) $('motorA').value = ms.includes('anterior') ? 'anterior' : ms[0];
+  if (!ms.length) $('motorA').value = $('motorA').options[0]?.value || '';
+  $('motorB').value = '';
+  mostrar('via');
+  return cargar();
+}
+
+// --- Buscador con autocompletado ---
+let sugItems = [], sugIdx = -1;
+function cerrarSug() { $('sug').hidden = true; $('via').setAttribute('aria-expanded', 'false'); sugIdx = -1; }
+function marcarSug() {
+  [...$('sug').children].forEach((li, i) => { li.setAttribute('aria-selected', i === sugIdx ? 'true' : 'false'); if (i === sugIdx) li.scrollIntoView({block: 'nearest'}); });
+}
+function mostrarSug() {
+  const q = norm($('via').value);
+  sugItems = vias.filter((v) => !q || norm(v.nombre).includes(q))
+    .sort((a, b) => (norm(b.nombre).startsWith(q) - norm(a.nombre).startsWith(q)) || (b.prioritaria - a.prioritaria));
+  $('sug').innerHTML = sugItems.map((v, i) => `<li role="option" id="sug${i}" data-i="${i}" aria-selected="false"><span>${esc(v.nombre)}</span>` +
+    `<small>${v.motores.length ? '2010' : ''}${v.motores.length && (v.fotos.length || v.cobertura) ? ' · ' : ''}${v.fotos.length || v.cobertura ? 'fotos 2023+' : ''}${!v.motores.length && !v.fotos.length && !v.cobertura ? 'sin datos aún' : ''}</small></li>`).join('') ||
+    '<li role="option" aria-selected="false"><span>Sin coincidencias (Enter intenta con ese nombre)</span></li>';
+  $('sug').hidden = false; $('via').setAttribute('aria-expanded', 'true'); sugIdx = -1;
+}
+$('via').addEventListener('input', mostrarSug);
+$('via').addEventListener('focus', mostrarSug);
+$('via').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); if ($('sug').hidden) mostrarSug();
+    sugIdx = Math.max(-1, Math.min(sugItems.length - 1, sugIdx + (e.key === 'ArrowDown' ? 1 : -1))); marcarSug();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const v = sugItems[sugIdx] || sugItems.find((x) => norm(x.nombre) === norm($('via').value)) || sugItems[0];
+    elegirVia(v && sugItems.length ? v.nombre : $('via').value.trim());
+  } else if (e.key === 'Escape') cerrarSug();
+});
+$('sug').addEventListener('mousedown', (e) => {
+  const li = e.target.closest('li[data-i]'); if (!li) return;
+  e.preventDefault(); elegirVia(sugItems[+li.dataset.i].nombre);
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#barra')) cerrarSug(); });
+
+// --- Vistas Vía / Ciudad ---
+function mostrar(v) {
+  $('vista-via').hidden = v !== 'via'; $('ciudad').hidden = v !== 'ciudad';
+  $('tabVia').setAttribute('aria-pressed', v === 'via'); $('tabCiudad').setAttribute('aria-pressed', v === 'ciudad');
+  $('barra').hidden = v !== 'via';
+  if (v === 'via') setTimeout(() => Object.values(mapas).forEach((m) => m.invalidateSize()), 0);
+}
+$('tabVia').onclick = () => mostrar('via');
+$('tabCiudad').onclick = () => { mostrar('ciudad'); if (!ciudad) cargarCiudad(); };
+
+let ciudad = null, orden = {col: null, asc: true};
+const colVia = () => ['via', 'vialidad', 'nombre'].find((c) => ciudad.columnas.includes(c)) || ciudad.columnas[0];
+const num = (s) => { const n = parseFloat(String(s ?? '').replace(/,/g, '')); return isNaN(n) || !/^\s*-?[\d.,]+\s*%?\s*$/.test(String(s)) ? null : n; };
+async function cargarCiudad() {
+  try { ciudad = await get('/api/mapa/ciudad'); } catch (e) { $('ciudadFuente').textContent = 'No se pudo cargar la tabla'; return; }
+  $('ciudadFuente').textContent = 'Fuente: ' + ciudad.fuente + ` · ${ciudad.filas.length} vías`;
+  pintarCiudad();
+}
+function pintarCiudad() {
+  if (!ciudad) return;
+  const q = norm($('ciudadFiltro').value), cv = colVia();
+  let filas = ciudad.filas.filter((f) => !q || norm(f[cv]).includes(q));
+  if (orden.col) {
+    const todasNum = filas.every((f) => f[orden.col] === '' || f[orden.col] == null || num(f[orden.col]) != null);
+    const k = (f) => todasNum ? (num(f[orden.col]) ?? -Infinity) : norm(f[orden.col]);
+    filas = [...filas].sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0) * (orden.asc ? 1 : -1));
+  }
+  const cab = ciudad.columnas.map((c) => `<th scope="col" data-c="${esc(c)}" tabindex="0" aria-sort="${orden.col === c ? (orden.asc ? 'ascending' : 'descending') : 'none'}">${esc(c.replace(/_/g, ' '))}</th>`).join('');
+  const cuerpo = filas.map((f) => '<tr>' + ciudad.columnas.map((c) => {
+    if (c === cv) return `<td><a href="?via=${encodeURIComponent(f[c])}" data-via="${esc(f[c])}">${esc(f[c])}</a></td>`;
+    const n = num(f[c]);
+    return `<td title="${esc(f[c])}">${n != null && !/%/.test(f[c]) ? fmt(n) : esc(f[c])}</td>`;
+  }).join('') + '</tr>').join('');
+  $('ciudadTabla').innerHTML = `<thead><tr>${cab}</tr></thead><tbody>${cuerpo}</tbody>`;
+}
+$('ciudadFiltro').oninput = pintarCiudad;
+$('ciudadTabla').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-via]');
+  if (a) { e.preventDefault(); elegirVia(a.dataset.via); return; }
+  const th = e.target.closest('th[data-c]'); if (!th) return;
+  orden = {col: th.dataset.c, asc: orden.col === th.dataset.c ? !orden.asc : true}; pintarCiudad();
+});
+$('ciudadTabla').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('th[data-c]')) e.target.click(); });
+
+// --- Controles ---
+$('cargar').onclick = () => cargar(false);
+$('calcular').onclick = () => cargar(true);
+$('modo').onchange = () => datos.A && render();
+$('motorA').onchange = $('motorB').onchange = () => $('via').value && cargar();
+$('mlyAncho').onchange = $('mlyCob').onchange = () => { dibujarMly(); };
+$('mlyMetodo').onchange = async () => {
+  const via = $('via').value.trim(); if (!via) return;
+  mly = await opcional('/api/mapa/mapillary?' + new URLSearchParams({via, metodo: $('mlyMetodo').value}));
+  $('mlyInfo').textContent = mly ? `${mly.features.length} tramos de 50 m` : 'Sin datos para ese método';
+  dibujarMly();
+};
+
+async function iniciar() {
+  let info = {motor_vigente: '', vias: []}, mot = {vialidades: []};
+  try { [info, mot] = await Promise.all([get('/api/mapa/vias'), get('/api/mapa/vialidades')]); } catch (e) { setStatus('API no disponible', 'err'); }
+  vias = info.vias;
+  const motores = [...new Set([info.motor_vigente, ...mot.vialidades.flatMap((v) => v.motores)].filter(Boolean))];
+  const opt = (m) => `<option value="${esc(m)}">${esc(m)}${m === info.motor_vigente ? ' (vigente)' : ''}</option>`;
+  $('motorA').innerHTML = motores.map(opt).join('');
+  $('motorB').innerHTML = '<option value="">— ninguno —</option>' + motores.map(opt).join('');
+  avisoFecha();
+  const sel = new URLSearchParams(location.search);
+  if (sel.get('mly')) { $('mlyAncho').checked = sel.get('mly') !== 'cob'; $('mlyCob').checked = sel.get('mly') !== 'ancho'; }
+  const v0 = sel.get('via');
+  if (location.hash === '#ciudad') { mostrar('ciudad'); cargarCiudad(); }
+  if (v0) {
+    $('via').value = v0;
+    const m0 = vias.find((v) => norm(v.nombre) === norm(v0))?.motores || [];
+    if (sel.get('a') || m0.length) $('motorA').value = sel.get('a') || (m0.includes('anterior') ? 'anterior' : m0[0]);
+    if (sel.get('b')) $('motorB').value = sel.get('b');
+    await cargar();
+  }
+}
+iniciar();
