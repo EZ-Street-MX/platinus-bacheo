@@ -35,3 +35,8 @@ Todas son opcionales. Ausente en un polígono incierto se muestra «sin diagnós
 - Comparación: si hay resultado del motor en caché (`anterior`, si no el vigente) se añaden `ancho_motor_2010_m` (área medido+inferido en
   ventana de ±30 m con extremos planos ÷ longitud del tramo), `dif_m`, `dif_pct` y `motor_comparado`. Es solo comparación de dos fuentes, no validación.
 - El mapa avisa la fecha de cada fuente (motor: imagen ~2010; fotos: 2023+). Sintético ≠ real: marque `modo`/`SINTÉTICO` en las propiedades.
+
+## Cobertura de fotos por estación (`<slug>_cobertura.geojson`, todas las prioritarias)
+- `FeatureCollection` de `Point` WGS84, uno por estación de 50 m y calzada OSM (sentido `A→B`, `B→A` o `ambos`; sin enlaces/glorietas), de `scripts/calle_lote.py`.
+- `properties`: `estacion` (`<way>:<m>`), `sentido`, `con_foto` (bool: foto Mapillary 2023+ a ≤25 m del punto), `n_fotos`, `fecha_mas_reciente`.
+- Los `<slug>.geojson` de ancho solo existen donde `pct_cubierto ≥ 50`; calzada única (doble sentido o sin opuesta a <60 m): `ancho_m` = ancho de esa calzada, `camellon_m` null. Resumen por vía: `docs/evaluacion/mapa_resumen.csv`.
