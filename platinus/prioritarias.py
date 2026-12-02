@@ -1,6 +1,7 @@
 """Vialidades obligatorias del programa de bacheo (presentación EZ Street, 2026-12-01).
 
-Nombres de consulta ajustados al nombre OSM real. Boulevard Ganaderos no existe por nombre en OSM: se resuelve por alias (platinus/alias.py).
+Nombres de consulta ajustados al nombre OSM real. Boulevard Ganaderos no existe por nombre en OSM:
+se resuelve por alias (platinus/alias.py).
 """
 
 PRIORITARIAS = (

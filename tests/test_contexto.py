@@ -13,7 +13,7 @@ L = 400.0
 GSD = 0.1
 
 
-def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, topologia=None):
+def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, topologia=None, gsd=GSD):
     """road: calzada real; ocultos: partes no visibles; el fondo 'otro' rodea la calzada."""
     visible = road
     for o in ocultos:
@@ -22,7 +22,7 @@ def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, to
     otro = fondo.difference(follaje or Point())
     ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro, "topologia": topologia}
     vias = [(i + 1, e, 20.0) for i, e in enumerate(ejes)]
-    return contexto.reconstruir(visible, vias, GSD, ev)
+    return contexto.reconstruir(visible, vias, gsd, ev)
 
 
 def _recta():
@@ -105,6 +105,15 @@ def test_calzada_mas_ancha_que_la_cota_extendida_va_a_incierto():
     r = _escena(road, [eje])
     assert r["directo"].area < 0.05 * 90 * L
     assert r["incierto"].area > 0.5 * 40 * L
+
+
+def test_saturacion_se_detecta_con_gsd_grueso():
+    # con GSD 1 m la sonda de borde queda a cota + 1.5 m: `local` no debe truncarse a cota + 1 m
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 45, X0 + L, Y0 + 45)  # sin terminador: borde real desconocido
+    r = _escena(road, [eje], gsd=1.0)
+    assert r["incierto"].area > 0.5 * 50 * L
+    assert r["directo"].area < 0.5 * 90 * L
 
 
 def test_estacionamiento_contiguo_no_entra_como_medido():

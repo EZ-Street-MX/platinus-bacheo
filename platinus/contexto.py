@@ -119,6 +119,19 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float |
     return pos, t, nor, paso_real, w_vis, termina
 
 
+def _tiras_visibles(pos, t, nor, paso_real, w_vis, termina):
+    """Unión de las tiras transversales (±ancho visible) de una vía, para saber qué asfalto ya cubre."""
+    hp = paso_real / 2
+    a, b = w_vis[0][:, None], w_vis[1][:, None]
+    ok = (w_vis[0] + w_vis[1]) > 0
+    quad = np.stack([pos + nor * a - t * hp, pos + nor * a + t * hp,
+                     pos - nor * b + t * hp, pos - nor * b - t * hp], axis=1)[ok]  # fmt: skip
+    if not len(quad):
+        return Polygon()
+    pol = shapely.make_valid(shapely.polygons(quad))
+    return unary_union(pol).buffer(0.05)
+
+
 def _extender_cota(
     linea, cota, asfalto, oscuro, dominio, envolvente, pos, nor, w_vis, termina, sat, topologia, gsd=None
 ):
@@ -131,7 +144,7 @@ def _extender_cota(
     ext = min(config.CTX_COTA_MAX_M, 2 * cota)
     if ext <= cota + 1.0 or not any(s.any() for s in sat):
         return
-    local = asfalto.intersection(linea.buffer(ext + 1.0))
+    local = asfalto.intersection(linea.buffer(ext + 1.0 + config.m_gsd(config.SONDA_BORDE_M, gsd)))
     if local.is_empty:
         return
     nuevo = np.zeros((2, len(pos)))
@@ -273,15 +286,25 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     if dominio_ev is not None:
         shapely.prepare(dominio_ev)
     tiras, tiras_inc, tiras_sat, zonas_via = [], [], [], {}
-    envolvente = unary_union([ln.buffer(ct) for _, ln, ct in vias if ln is not None and ln.length > 0])
     topologia = ev.get("topologia")
-    for via_id, linea, cota in vias:
+    # Asfalto que otra calzada objetivo ya mide (tiras con ancho visible <= cota), no el buffer de su eje:
+    # un buffer OSM sin asfalto medido debajo no explica el asfalto contiguo a la cota.
+    modelos, cubierto = {}, []
+    for n_via, (_, linea, cota) in enumerate(vias):
         if linea is None or linea.length <= 0:
             continue
-        local = asfalto.intersection(linea.buffer(cota + 1.0))
+        # la sonda de saturación está a cota + sonda (>= 1.5 px): `local` debe llegar más allá
+        local = asfalto.intersection(linea.buffer(cota + 1.0 + config.m_gsd(config.SONDA_BORDE_M, gsd)))
         if local.is_empty:
             continue
-        pos, t, nor, paso_real, w_vis, termina = _modelo_via(linea, cota, local, oscuro, dominio_ev, gsd)
+        modelos[n_via] = (local, _modelo_via(linea, cota, local, oscuro, dominio_ev, gsd))
+        cubierto.append(_tiras_visibles(*modelos[n_via][1]))
+    envolvente = unary_union(cubierto) if cubierto else vacio
+    shapely.prepare(envolvente)
+    for n_via, (via_id, linea, cota) in enumerate(vias):
+        if n_via not in modelos:
+            continue
+        local, (pos, t, nor, paso_real, w_vis, termina) = modelos[n_via]
         # en un cruce la calle transversal continúa más allá de la cota: no es saturación
         lejos = np.ones(len(pos), bool)
         for pt in topologia or ():
