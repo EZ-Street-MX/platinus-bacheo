@@ -24,6 +24,8 @@ HW_MIN_M, HW_MAX_M = 2.5, 12.0  # semiancho de la banda-plantilla (del prior)
 MIN_CONTRASTE = (
     12.0  # niveles 0-255 entre grupo claro y oscuro del perfil; menos = la vía no se ve -> sin evidencia
 )
+EXG_VEG = 0.08  # ExG sobre el cual el píxel es vegetación (el asfalto INEGI tiene tinte verdoso: ~0.03)
+SAT_PESO = 4.0  # peso del croma (max-min, 0-255) respecto a la luminancia en el perfil
 COB_MIN = 0.8  # cobertura mínima de la banda con pavimento candidato para aceptar una posición
 TOL_COB = 0.03  # posiciones equivalentes al máximo
 GAN_COB = 0.15  # mejora mínima de cobertura sobre el desplazamiento cero para moverlo
@@ -64,7 +66,8 @@ def _normal(tramo: LineString) -> tuple[float, float] | None:
 
 
 def _perfil(tramo: LineString, n, rgb, valida, transform, extra_m: float, paso_m: float = 2.0):
-    """Perfil transversal de luminancia (mediana a lo largo del tramo), s = -extra..extra a 1 m; NaN sin dato.
+    """Perfil transversal de oscuridad + croma (mediana a lo largo del tramo), s = -extra..extra a 1 m.
+    NaN sin dato.
 
     Vegetación (ExG alto) cuenta como clara: un árbol sobre el eje no es pavimento. La mediana ignora
     vehículos y marcas viales. Devuelve (s, perfil).
@@ -72,9 +75,10 @@ def _perfil(tramo: LineString, n, rgb, valida, transform, extra_m: float, paso_m
     from scipy.ndimage import map_coordinates
 
     a = np.moveaxis(rgb, 0, -1).astype(np.float32)
-    lum = a.mean(-1)
+    croma = a.max(-1) - a.min(-1)  # niveles 0-255
+    lum = a.mean(-1) + SAT_PESO * croma  # asfalto = oscuro Y poco cromático (suelo y techos: más cromáticos)
     exg = (2 * a[..., 1] - a[..., 0] - a[..., 2]) / np.maximum(a.sum(-1), 1e-6)
-    lum = np.where(exg > config.SEG_EXG_VEG_TEXTURA, 255.0, lum)
+    lum = np.where(exg > EXG_VEG, 255.0 * (1 + SAT_PESO / 2), lum)
     lum = np.where(valida, lum, -1.0)
     s = np.arange(-extra_m, extra_m + 1e-9, 1.0)
     d = np.arange(0, tramo.length + 1e-9, paso_m)
@@ -99,7 +103,8 @@ def _oscuro(prof: np.ndarray) -> tuple[np.ndarray, float] | None:
     ok = np.isfinite(prof)
     if ok.sum() < 10:
         return None
-    t = otsu_1d(prof[ok] / 255.0) * 255.0
+    esc = 255.0 * (1 + SAT_PESO / 2)
+    t = otsu_1d(prof[ok] / esc) * esc
     osc, cla = prof[ok][prof[ok] <= t], prof[ok][prof[ok] > t]
     if len(osc) < 0.1 * ok.sum() or len(cla) < 0.1 * ok.sum() or cla.mean() - osc.mean() < MIN_CONTRASTE:
         return None
@@ -130,11 +135,11 @@ def _ancho_corrida(osc: np.ndarray, s: np.ndarray, t: float) -> float:
 def estimar_tramo(tramo: LineString, prior, rgb, valida, transform, gsd: float) -> dict:
     """Desplazamiento (dx, dy) en m del prior de un tramo; (0, 0) con motivo si no es fiable.
 
-    Perfil transversal de luminancia (mediana a lo largo del tramo) -> pavimento candidato (grupo oscuro) ->
-    se busca el desplazamiento t (|t| <= COREG_EJE_MAX_M) que cubre la banda del prior con pavimento. Si el
-    prior ya cae en el pavimento no se mueve; entre posiciones equivalentes se elige el centro de la meseta.
-    Sin dos grupos de luminancia
-    (sin evidencia), pico ambiguo (varias mesetas separadas) o pico en el borde de la búsqueda, no se mueve.
+    Perfil transversal de oscuridad + croma (mediana a lo largo del tramo) -> pavimento candidato (grupo
+    oscuro y poco cromático) -> se busca el desplazamiento t (|t| <= COREG_EJE_MAX_M) que cubre la banda del
+    prior con pavimento. Si el prior ya cae en el pavimento no se mueve; entre posiciones equivalentes se elige
+    el centro de la meseta. Sin dos grupos separados (sin evidencia), pico ambiguo (varias mesetas) o pico en
+    el borde de la búsqueda, no se mueve y el motivo queda en el resultado.
     """
     nulo = {"dx_m": 0.0, "dy_m": 0.0, "movido": False, "score": 0.0, "evidencia": False}
     n = _normal(tramo)
