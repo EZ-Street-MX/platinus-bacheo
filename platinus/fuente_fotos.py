@@ -9,6 +9,8 @@ Licencias: Mapillary CC BY-SA 4.0; Panoramax CC BY-SA/ODbL según autor (atribui
 import json
 import math
 import os
+import re
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,22 +26,28 @@ from .fuente_mapillary import slug, token
 Z = 14  # nivel de teselas Mapillary con la capa `image`
 RAIZ = Path(os.getenv("PLATINUS_FOTOS_DIR") or config.DATA_DIR / "fotos")
 URL_MLY = "https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}"
-URL_PANORAMAX = ("https://api.panoramax.xyz/api/search", "https://panoramax.openstreetmap.fr/api/search")
+URL_PANORAMAX = (
+    "https://api.panoramax.xyz/api/search",
+    "https://panoramax.openstreetmap.fr/api/search",
+    "https://panoramax.ign.fr/api/search",
+)
+UA = "PlatinusEscolar/0.1 (proyecto educativo no comercial)"
 GetBytes = Callable[[str, dict], bytes]
 GetJson = Callable[[str, dict], dict]
 
 
 def _http_bytes(url: str, params: dict) -> bytes:
-    for i in range(4):
+    for i in range(5):
         try:
-            r = httpx.get(url, params=params, timeout=60)
+            r = httpx.get(url, params=params, headers={"User-Agent": UA}, timeout=60)
             if r.status_code == 204:
                 return b""
             r.raise_for_status()
             return r.content
         except httpx.HTTPError:
-            if i == 3:
+            if i == 4:
                 raise
+            time.sleep(30 * (i + 1))
     return b""
 
 
@@ -132,7 +140,7 @@ def fotos_panoramax(
 ) -> list[dict]:
     """Fotos Panoramax (STAC /api/search) en bbox, instancias de URL_PANORAMAX; caché por bbox."""
     d = Path(raiz or RAIZ) / "panoramax"
-    f = d / "pnx_{:.4f}_{:.4f}_{:.4f}_{:.4f}.json".format(*bbox)
+    f = d / ("pnx_" + "_".join(f"{v:.4f}" for v in bbox) + ".json")
     if f.is_file():
         return json.loads(f.read_text())
     out: dict[str, dict] = {}
@@ -300,3 +308,66 @@ def fotos_cerca(
 
 
 __all__ = ["slug", "fotos_cerca", "cobertura_calzada", "brechas"]
+
+
+def fotos_commons(
+    bbox: tuple[float, float, float, float],
+    *,
+    raiz: Path | None = None,
+    get: GetJson = _http_json,
+    paso: float = 0.06,
+) -> list[dict]:
+    """Fotos de Wikimedia Commons con coordenadas (geosearch + imageinfo). Fecha: DateTimeOriginal o subida.
+    Celdas de `paso` grados (API ~10 km); caché por celda y bbox. Licencias CC en `licencia`."""
+    d = Path(raiz or RAIZ) / "commons"
+    f = d / ("cm_" + "_".join(f"{v:.4f}" for v in bbox) + ".json")
+    if f.is_file():
+        return json.loads(f.read_text())
+    w, s, e, n = bbox
+    out: dict[str, dict] = {}
+    for i in range(int((e - w) / paso) + 1):
+        for j in range(int((n - s) / paso) + 1):
+            c = (w + i * paso, s + j * paso, min(w + (i + 1) * paso, e), min(s + (j + 1) * paso, n))
+            params = {
+                "action": "query", "format": "json", "generator": "geosearch", "ggsnamespace": 6,
+                "ggslimit": 500, "ggsbbox": f"{c[3]}|{c[0]}|{c[1]}|{c[2]}", "prop": "imageinfo|coordinates",
+                "iiprop": "timestamp|extmetadata", "iiextmetadatafilter": "DateTimeOriginal|LicenseShortName",
+                "colimit": 500,
+            }  # fmt: skip
+            fc = d / f"celda_{c[0]:.4f}_{c[1]:.4f}_{paso}.json"
+            if fc.is_file():
+                paginas = json.loads(fc.read_text())
+            else:
+                paginas = (
+                    get("https://commons.wikimedia.org/w/api.php", params).get("query", {}).get("pages", {})
+                )
+                d.mkdir(parents=True, exist_ok=True)
+                fc.write_text(json.dumps(paginas))
+                time.sleep(3.0)
+            for p in paginas.values():
+                co, ii = (p.get("coordinates") or [None])[0], (p.get("imageinfo") or [None])[0]
+                if not co or not ii:
+                    continue
+                md = ii.get("extmetadata", {})
+                txt = md.get("DateTimeOriginal", {}).get("value", "") or ii["timestamp"]
+                m = re.search(r"(19|20)\d\d(-\d\d)?(-\d\d)?", txt)
+                fecha = (
+                    (m.group(0) + "-01-01")[:10]
+                    if m and len(m.group(0)) == 4
+                    else (m.group(0) if m else ii["timestamp"][:10])
+                )
+                try:
+                    ms = int(datetime.fromisoformat(fecha[:10]).replace(tzinfo=UTC).timestamp() * 1000)
+                except ValueError:
+                    ms = int(
+                        datetime.fromisoformat(ii["timestamp"].replace("Z", "+00:00")).timestamp() * 1000
+                    )
+                out[str(p["pageid"])] = {
+                    "fuente": "commons", "id": str(p["pageid"]), "t": ms, "lon": co["lon"], "lat": co["lat"],
+                    "rumbo": None, "pano": False, "seq": None, "usuario": p["title"],
+                    "licencia": md.get("LicenseShortName", {}).get("value", ""),
+                }  # fmt: skip
+    d.mkdir(parents=True, exist_ok=True)
+    fotos = list(out.values())
+    f.write_text(json.dumps(fotos))
+    return fotos
