@@ -65,3 +65,15 @@ def test_particion_registrada_es_por_calle_y_sin_traslape():
     for i, a in enumerate(vs):
         for b in vs[i + 1 :]:
             assert max(abs(a.x0 - b.x0), abs(a.y0 - b.y0)) >= a.lado_m, (a.id, b.id)
+
+
+def test_adaptador_geojson_unificada(tmp_path):
+    import json
+
+    v = bc.Ventana("t", "x", "bulevar", "evaluacion", "h", 500000.0, 3250000.0, 100)
+    ll = lambda dx, dy: list(bc._T_inv(v.x0 + dx, v.y0 + dy))  # noqa: E731
+    sq = lambda a, b: {"type": "Polygon", "coordinates": [[ll(a, 0), ll(b, 0), ll(b, 100), ll(a, 100), ll(a, 0)]]}  # noqa: E731
+    ruta = tmp_path / "u.json"
+    ruta.write_text(json.dumps({"geometrias_categorias": {"medido": sq(0, 40), "inferido": sq(40, 60), "incierto": sq(60, 70)}}))
+    cl, inf = bc.metodo_geojson(ruta)(v)
+    assert (cl == 1).sum() == 6000 and inf.sum() == 2000 and (cl == 0).sum() == 1000

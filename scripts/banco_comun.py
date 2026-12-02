@@ -6,7 +6,7 @@ tiene positivos (p. ej. huellas de edificios), las métricas que los requieren q
 
 Uso (PLATINUS_DATA_DIR y PLATINUS_INDICE_OSM apuntan a data/ del repo principal):
   python -m scripts.banco_comun definir [--regenerar]
-  python -m scripts.banco_comun referencias            # descarga (con caché) huellas OSM y arma OAM
+  python -m scripts.banco_comun referencias            # m² de huellas OSM (pbf local) por ventana
   python -m scripts.banco_comun evaluar --metodo clasico [--particion evaluacion|ajuste|todas] [--csv RUTA]
   python -m scripts.banco_comun evaluar --metodo geojson:RUTA.json   # salida de unificada (categorías)
   python -m scripts.banco_comun resumen --csv RUTA
@@ -21,7 +21,6 @@ import csv
 import json
 import random
 import resource
-import subprocess
 import time
 import tracemalloc
 import warnings
@@ -45,7 +44,7 @@ DIR_BANCO = RAIZ / "docs" / "evaluacion" / "banco"
 PARTICION = DIR_BANCO / "particion.json"
 SEMILLA = 20261202
 LADO_M = 400
-CORREDOR_M, PRIOR_M = 18.0, 4.0
+CORREDOR_M, PRIOR_M, ENTORNO_M = 18.0, 4.0, 40.0  # ENTORNO: banda donde se evalúan los negativos (huellas)
 EDIF_EROSION_M = 1.5  # negativos conservadores: absorbe desfase de registro/inclinación de fachadas
 # (nombre de búsqueda en el índice OSM, grupo, ventanas máx.)
 CALLES = [
@@ -64,6 +63,7 @@ CAMPOS = (
     "no_asfalto_color_pct", "tiempo_s", "ram_pico_mb",
 )
 _T = Transformer.from_crs(4326, 32612, always_xy=True).transform
+_T_inv = Transformer.from_crs(32612, 4326, always_xy=True).transform
 _ASF, _DESC = 1, 0  # = platinus.segmentacion.ASFALTO / DESCONOCIDO
 
 
@@ -186,63 +186,59 @@ def _mascara(lineas, buf, v: Ventana):
 
 
 def leer_ventana(v: Ventana):
-    """(rgb HWC uint8, prior, corredor) de la ventana; prior/corredor = eje OSM de la calle con búfer 4/18 m."""
+    """(rgb HWC uint8, prior, corredor, entorno) de la ventana; eje OSM de la calle con búfer 4/18/40 m."""
     with rasterio.open(_data() / "ortofotos" / f"{v.hoja}.tif") as r:
         col, fila = round((v.x0 - r.transform.c) / r.transform.a), round((r.transform.f - (v.y0 + v.lado_m)) / -r.transform.e)
         rgb = np.moveaxis(r.read([1, 2, 3], window=Window(col, fila, v.lado_m, v.lado_m)), 0, -1)
     nombre = None if v.grupo == "oam" else v.calle
     lin = _lineas(v.caja, nombre)
-    return rgb, _mascara(lin, PRIOR_M, v), _mascara(lin, CORREDOR_M, v)
+    return rgb, _mascara(lin, PRIOR_M, v), _mascara(lin, CORREDOR_M, v), _mascara(lin, ENTORNO_M, v)
 
 
 # ------------------------------------------------------------------ referencias
 @dataclass
 class Referencia:
     nombre: str
-    ambito: str  # "ventana" o "corredor"
+    ambito: str  # "corredor" (18 m), "entorno_40m" o "ventana" (completa)
     valida: np.ndarray  # donde la referencia habla
     pos: np.ndarray  # asfalto conocido (⊆ valida); vacío si la referencia solo aporta negativos
     tiene_positivos: bool
 
 
-def _overpass_edificios(v: Ventana):
-    w, s = _T_inv(v.x0, v.y0)
-    e, n = _T_inv(v.x0 + v.lado_m, v.y0 + v.lado_m)
-    q = f'[out:json][timeout:60];way["building"]({s:.6f},{w:.6f},{n:.6f},{e:.6f});out geom;'
-    cuerpo = RAIZ / ".cache" / f"q_edif_{v.id}.txt"
-    cuerpo.parent.mkdir(exist_ok=True)
-    cuerpo.write_text(q)
-    for i in range(6):  # el proxy/Overpass corta conexiones de forma intermitente: reintenta y rota espejos
-        url = OVERPASS[i % len(OVERPASS)]
-        r = subprocess.run([str(RAIZ / "scripts/cached_fetch.sh"), url, str(cuerpo), "720"], capture_output=True, text=True)
-        if r.returncode == 0:
-            try:
-                return json.loads(Path(r.stdout.strip().splitlines()[-1]).read_text())
-            except ValueError:  # cuerpo HTML de error: no se cachea como bueno
-                Path(r.stdout.strip().splitlines()[-1]).unlink(missing_ok=True)
-        time.sleep(8)
-    return None
+_EDIF = None
 
 
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter"]
-_T_inv = Transformer.from_crs(32612, 4326, always_xy=True).transform
+def _edificios():
+    """Huellas OSM (extracto data/sonora.osm.pbf, fecha en la cabecera) en UTM, con STRtree. Sin red: reproducible."""
+    global _EDIF
+    if _EDIF is None:
+        import osmium
+        import shapely
+        from shapely.strtree import STRtree
+
+        fab, crudo = osmium.geom.WKBFactory(), []
+
+        class H(osmium.SimpleHandler):
+            def area(self, a):
+                if "building" in a.tags:
+                    crudo.append(fab.create_multipolygon(a))
+
+        H().apply_file(str(_data() / "sonora.osm.pbf"), locations=True)
+        geos = [shapely.transform(shapely.from_wkb(bytes.fromhex(w)), lambda c: np.column_stack(_T(c[:, 0], c[:, 1]))) for w in crudo]
+        geos = [g for g in geos if g.is_valid and 480000 < g.centroid.x < 525000 and 3190000 < g.centroid.y < 3245000]
+        _EDIF = (geos, STRtree(geos))
+    return _EDIF
 
 
 def ref_edificios(v: Ventana) -> Referencia | None:
-    d = _overpass_edificios(v)
-    if d is None:
-        return None
+    geos, arbol = _edificios()
     polis = []
-    for e in d["elements"]:
-        g = e.get("geometry", [])
-        if len(g) >= 4:
-            p = sh_transform(lambda x, y: _T(x, y), Polygon([(q["lon"], q["lat"]) for q in g]))
-            p = p.buffer(-EDIF_EROSION_M)
-            if p.is_valid and not p.is_empty:
-                polis.append(p)
+    for i in arbol.query(v.caja):
+        p = geos[i].buffer(-EDIF_EROSION_M)
+        if not p.is_empty:
+            polis.append(p)
     m = rasterize(polis, out_shape=v.shape, transform=v.transform, dtype="uint8").astype(bool) if polis else np.zeros(v.shape, bool)
-    return Referencia("edificios_osm", "ventana", m, np.zeros(v.shape, bool), False)
+    return Referencia("edificios_osm", "entorno_40m", m, np.zeros(v.shape, bool), False)
 
 
 def ref_oam(v: Ventana, gsd_trabajo=0.325) -> Referencia | None:
@@ -269,7 +265,7 @@ def ref_oam(v: Ventana, gsd_trabajo=0.325) -> Referencia | None:
     c = s.clasificar(rgb, prior)[0]
     frac = lambda m: ndi.zoom(m.astype(np.float32), v.lado_m / n, order=1)[: v.lado_m, : v.lado_m]  # noqa: E731
     asf, ok = frac(c == _ASF) >= 0.5, frac(~nodata) >= 0.99
-    _, _, cor = leer_ventana(v)
+    cor = leer_ventana(v)[2]
     valida = ok & cor
     return Referencia("oam_2020_clasico", "corredor", valida, asf & valida, True)
 
@@ -349,10 +345,10 @@ def no_asfalto_color_pct(rgb, prior, asf):
     return 100.0 * float((no & asf).sum() / asf.sum())
 
 
-def metricas(clases, inferido, ref: Referencia, cor, gsd=1.0) -> dict:
+def metricas(clases, inferido, ref: Referencia, cor, gsd=1.0, ent=None) -> dict:
     px = gsd * gsd
     asf = clases == _ASF
-    amb = cor if ref.ambito == "corredor" else np.ones_like(cor)
+    amb = {"corredor": cor, "entorno_40m": ent if ent is not None else cor}.get(ref.ambito, np.ones_like(cor))
     val = ref.valida & amb
     pr, rf = asf & val, ref.pos & val
     neg = val & ~ref.pos
@@ -377,7 +373,7 @@ def evaluar_metodo(f, ventanas: list[Ventana], extra_ref: Path | None = None, gs
     filas = []
     for v in ventanas:
         refs = referencias_ventana(v, extra_ref)
-        rgb, prior, cor = leer_ventana(v)
+        rgb, prior, cor, ent = leer_ventana(v)
         if (rgb == 0).all(-1).mean() > 0.05:
             continue
         tracemalloc.start()
@@ -391,9 +387,9 @@ def evaluar_metodo(f, ventanas: list[Ventana], extra_ref: Path | None = None, gs
         base = {"ventana": v.id, "calle": v.calle, "grupo": v.grupo, "particion": v.particion,
                 "tiempo_s": round(seg_t, 2), "ram_pico_mb": round(pico, 1), "no_asfalto_color_pct": col}
         if not refs:
-            filas.append({**base, "referencia": "ninguna", **metricas(clases, inf, Referencia("-", "corredor", np.zeros_like(cor), np.zeros_like(cor), False), cor, gsd)})
+            filas.append({**base, "referencia": "ninguna", **metricas(clases, inf, Referencia("-", "corredor", np.zeros_like(cor), np.zeros_like(cor), False), cor, gsd, ent)})
         for r in refs:
-            filas.append({**base, "referencia": r.nombre, **metricas(clases, inf, r, cor, gsd)})
+            filas.append({**base, "referencia": r.nombre, **metricas(clases, inf, r, cor, gsd, ent)})
     return filas
 
 
