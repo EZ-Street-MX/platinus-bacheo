@@ -7,7 +7,7 @@ from pyproj import Transformer
 from platinus import corridor
 
 U2L = Transformer.from_crs(32612, 4326, always_xy=True)
-F = "id,captured_at,camera_type,camera_parameters,computed_geometry,computed_compass_angle,computed_altitude,sequence,sfm_cluster,thumb_2048_url,is_pano"
+F = "id,width,height,computed_rotation,captured_at,camera_type,camera_parameters,computed_geometry,computed_compass_angle,computed_altitude,sequence,sfm_cluster,thumb_2048_url,is_pano"
 H = {"Authorization": "OAuth " + os.environ["MLY"]}
 
 
