@@ -54,12 +54,21 @@ def _meta(ruta: Path, nombre: str) -> None:
     ruta.with_suffix(".meta").write_text(json.dumps({"nombre": nombre}, ensure_ascii=False), encoding="utf-8")
 
 
+def variantes(nombre: str) -> list[str]:
+    """El nombre y su variante Boulevard/Bulevar (OSM e INEGI escriben distinto la misma vía)."""
+    alt = re.sub(r"(?i)\bboulevard\b", "Bulevar", nombre)
+    if alt == nombre:
+        alt = re.sub(r"(?i)\bbulevar\b", "Boulevard", nombre)
+    return [nombre] if alt == nombre else [nombre, alt]
+
+
 def cargar(nombre: str, motor: str | None = None) -> dict | None:
-    ruta = _ruta(nombre, motor or version_motor())
-    try:
-        return json.loads(ruta.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    for n in variantes(nombre):
+        try:
+            return json.loads(_ruta(n, motor or version_motor()).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def listar() -> dict:
@@ -112,11 +121,17 @@ def _dir_mly() -> Path:
     return _raiz() / "mapillary"
 
 
+def dir_evaluacion() -> Path:
+    """`docs/evaluacion` del repo (en Docker: PLATINUS_EVAL_DIR; el paquete vive en site-packages)."""
+    raiz = Path(__file__).resolve().parent.parent
+    return Path(os.getenv("PLATINUS_EVAL_DIR") or raiz / "docs" / "evaluacion")
+
+
 def _cobertura_csv() -> list[dict]:
     import csv
 
     try:
-        ruta = Path(__file__).resolve().parent.parent / "docs" / "evaluacion" / "mapillary_cobertura.csv"
+        ruta = dir_evaluacion() / "mapillary_cobertura.csv"
         with ruta.open(encoding="utf-8") as f:
             return list(csv.DictReader(f))
     except OSError:
@@ -128,7 +143,7 @@ def listar_mapillary() -> dict:
     for m, patron in _METODOS.items():
         sufijo = patron.format(slug="")
         for f in sorted(_dir_mly().glob("*" + sufijo)):
-            if (m == "sfm") != f.name.endswith("_3d.geojson"):
+            if (m == "sfm") != f.name.endswith("_3d.geojson") or f.name.endswith("_cobertura.geojson"):
                 continue
             slug = f.name[: -len(sufijo)]
             vias.setdefault(slug, {"via": slug, "metodos": []})["metodos"].append(m)
@@ -171,12 +186,24 @@ def _asfalto_motor(nombre: str):
     return None
 
 
+def _leer_mly(via: str, patron: str) -> dict | None:
+    for n in variantes(via):
+        try:
+            return json.loads((_dir_mly() / patron.format(slug=_etiqueta(n))).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def cargar_cobertura(via: str) -> dict | None:
+    """`<slug>_cobertura.geojson`: tramos con `n_fotos` y `fecha_mas_reciente` (0/nulo: sin foto)."""
+    return _leer_mly(via, "{slug}_cobertura.geojson")
+
+
 def cargar_mapillary(via: str, metodo: str = "imagen", comparar: bool = True) -> dict | None:
     slug = _etiqueta(via)
-    ruta = _dir_mly() / _METODOS[metodo].format(slug=slug)
-    try:
-        fc = json.loads(ruta.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    fc = _leer_mly(via, _METODOS[metodo])
+    if fc is None:
         return None
     fc["metodo_capa"] = metodo
     if comparar:
@@ -214,6 +241,14 @@ def api_mly(
     fc = cargar_mapillary(via, metodo, comparar)
     if fc is None:
         raise HTTPException(404, "Sin datos de fotos de calle para esa vialidad y método")
+    return fc
+
+
+@router.get("/mapillary/cobertura")
+def api_mly_cobertura(via: Annotated[str, Query(min_length=1, max_length=120)]) -> dict:
+    fc = cargar_cobertura(via)
+    if fc is None:
+        raise HTTPException(404, "Sin capa de cobertura para esa vialidad")
     return fc
 
 

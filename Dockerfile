@@ -17,6 +17,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm
 COPY pyproject.toml ./
 COPY platinus ./platinus
 COPY web ./web
+# Tablas de docs/evaluacion que lee el mapa (mapa_resumen.csv, mapillary_cobertura.csv)
+COPY docs/evaluacion ./docs/evaluacion
+ENV PLATINUS_EVAL_DIR=/app/docs/evaluacion
 RUN pip install --no-cache-dir .
 COPY --from=indice /app/data/indice_hermosillo.sqlite ./data/indice_hermosillo.sqlite
 # Datos mutables (ortofotos, resultados del mapa, proyectos) en /datos: montar un volumen para conservarlos al actualizar.

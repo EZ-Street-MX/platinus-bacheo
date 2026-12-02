@@ -35,3 +35,13 @@ Todas son opcionales. Ausente en un polígono incierto se muestra «sin diagnós
 - Comparación: si hay resultado del motor en caché (`anterior`, si no el vigente) se añaden `ancho_motor_2010_m` (área medido+inferido en
   ventana de ±30 m con extremos planos ÷ longitud del tramo), `dif_m`, `dif_pct` y `motor_comparado`. Es solo comparación de dos fuentes, no validación.
 - El mapa avisa la fecha de cada fuente (motor: imagen ~2010; fotos: 2023+). Sintético ≠ real: marque `modo`/`SINTÉTICO` en las propiedades.
+
+## Interfaz del mapa (`/mapa.html`)
+- Buscador con autocompletado: las 51 prioritarias + toda vía con resultado o fotos en caché (`GET /api/mapa/vias`). Boulevard/Bulevar se tratan como la misma vía.
+- Al elegir: polígonos 2010 (motor `anterior` si existe), fotos 2023+ (ancho), cobertura (`<slug>_cobertura.geojson`: tramos con `n_fotos` y
+  `fecha_mas_reciente`; `GET /api/mapa/mapillary/cobertura?via=`) y zoom. Resumen: `GET /api/mapa/via/resumen?via=[&motor=]` (m² por categoría con
+  fecha/fuente, % de tramos con foto 2023+, ancho mediano fotos vs 2010, advertencias; siempre incluye «sin validación independiente < 5 %»).
+- Vista «Ciudad»: `GET /api/mapa/ciudad` devuelve `docs/evaluacion/mapa_resumen.csv` con las columnas que tenga (la columna `via`, `vialidad` o `nombre`
+  enlaza a la vía; tabla ordenable). Sin el CSV, muestra solo la disponibilidad de datos por vía.
+- Exportar: `GET /api/mapa/via/exportar?via=&formato=kml|csv` (KML: polígonos por categoría y tramos de fotos con ancho; solo visor Google Earth).
+- Prueba e2e con datos sintéticos: `python -m scripts.e2e_mapa_mly <carpeta_capturas>`.
