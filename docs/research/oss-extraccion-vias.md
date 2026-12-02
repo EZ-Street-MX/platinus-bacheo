@@ -5,8 +5,9 @@ Banco: 6 recortes 400x400 m de `data/bench_vision/` (INEGI 2010, 1 m), métricas
 campo: son métricas de **coherencia**, no precisión. Scripts de la prueba: no se versionan (scratch); pesos en `models/oss/` (fuera de git).
 
 ## Restricción de acceso que condiciona todo
-Desde este entorno **no resuelven** huggingface.co, Google Drive, Dropbox, Zenodo, download.pytorch.org, dl.fbaipublicfiles.com
-ni github.com (páginas/releases por API). Sí: GitHub (git/raw), PyPI y `s3.amazonaws.com`. Por eso solo son descargables los pesos
+Desde este entorno **no resuelven** Google Drive, Dropbox, Zenodo, download.pytorch.org, dl.fbaipublicfiles.com
+ni github.com (páginas/releases por API). Hugging Face SÍ funciona (corrección posterior, ver sección HF; la primera
+ronda lo creyó bloqueado por error de sondeo). Sí: GitHub (git/raw), PyPI y `s3.amazonaws.com`. Por eso solo son descargables los pesos
 alojados en S3 público (bucket `spacenet-dataset`, `spacenet-model-weights/`) o dentro de git. Candidatos "con pesos" fuera de ahí
 quedan **no verificados** (no es juicio de calidad).
 
@@ -52,3 +53,29 @@ No se evalúa precisión; ni siquiera la coherencia mínima (cubrir el eje conoc
    desde allí) sobre este mismo banco; reutilizar el mismo script (carga restringida de pickle: solo clases torch/pytorch_zoo).
 4. Seguridad: los .pth de SpaceNet son pickles de modelo completo; se cargaron con Unpickler que solo admite `torch`,
    `pytorch_zoo` y `collections`. Mantener esa práctica.
+
+## Ronda 2: Hugging Face (ancho completo)
+Búsqueda en la API de HF (dlinknet, linknet, road segmentation, deepglobe, massachusetts, openearthmap, loveda, spacenet, potsdam):
+**no hay D-LinkNet/NL-LinkNet ni modelos Massachusetts**. Los "deepglobe" de HF son SegFormer de uso de suelo (sin clase vía).
+Con clase vía de ancho completo solo: `kishan4444/upernet-swin-openearthmap-road-segmentation` (UperNet+Swin, 239 MB, 8 clases
+OpenEarthMap, clase 3 = road; sin licencia declarada en el repo; datos OEM CC-BY-NC-SA, uso personal NC admitido) y
+`teohyc/Satellite-Road-Segmentation-UNet` (U-Net binaria, MIT, 124 MB). Otros (odil111 openearthmap UNet/SegFormer, LoveDA
+SegFormer, Potsdam) sin clase vía explícita o no verificados. Pesos en `models/oss/hf_*`.
+
+| Calle | clásico px | UperNet-OEM esc.1: px / cubre eje / fuera / no-asf. dentro / IoU clásico | esc.2 |
+|---|---|---|---|
+| Solidaridad | 20649 | 500 / 1 % / 89 % / 0.2 % / .02 | 1131 / 2 % / .03 |
+| Periférico Sur | 12547 | 9087 / 86 % / 37 % / 11 % / .57 | 9913 / 91 % / .66 |
+| Quiroga | 23658 | 1 / 0 % | 479 / 1 % / .01 |
+| Fco. Serna | 3525 | 370 / 1.5 % / 74 % / 96 % / .04 | 379 / .04 |
+| Benito Juárez | 13202 | 3168 / 79 % / 19 % / 1 % / .24 | 3469 / 79 % / .26 |
+| L. P. Gaxiola | 13744 | 5595 / 90 % / 48 % / 1 % / .41 | 5607 / 88 % / .41 |
+
+Tiempo (4 hilos): 31 s/km² (esc.1), 45-80 s/km² (esc.2); clásico 0.8 s/km². U-Net teohyc: pmax 0.06-0.31, 0 px en las 6 calles
+(inservible a 1 m, entrenado a 256 px reescalado).
+Lectura: UperNet-OEM es el primer modelo que sí reconoce vía (cubre 79-91 % del eje en 3 calles, estable entre escalas, casi sin
+no-asfalto por color), pero falla en Solidaridad (vía limpia para el clásico: 1 %), Quiroga y Serna; y en las que acierta marca
+mucho menos área que el clásico (Benito Juárez 3.2 k vs 13.2 k px) con 19-48 % fuera del eje. No supera al clásico ni es
+fiable (comportamiento inconsistente entre calles, sin verdad de campo). Se mantiene la decisión: **sin `vision_oss.py`**.
+Posible uso futuro: voto complementario/seed de eje donde coincide; requeriría ajuste fino (prohibido sin etiquetas) o más
+calles para saber cuándo falla. Entrenado a 0.25-0.5 m: el submuestreo a 1 m es la causa probable.
