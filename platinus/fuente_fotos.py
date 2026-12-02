@@ -371,3 +371,15 @@ def fotos_commons(
     fotos = list(out.values())
     f.write_text(json.dumps(fotos))
     return fotos
+
+
+def mapilio_bytes_teselas(
+    bbox: tuple[float, float, float, float], *, z: int = 12, get: GetBytes = _http_bytes
+) -> int:
+    """Bytes totales de las teselas vectoriales de Mapilio (`geo.mapilio.com/{map,features}/{x}/{y}/{z}`) sobre bbox.
+    0 = sin cobertura Mapilio (Hermosillo, 2026-12-02). Sin fotos individuales ni fecha en esas capas."""
+    total = 0
+    for capa in ("map", "features"):
+        for x, y in teselas_bbox(*bbox, z=z):
+            total += len(get(f"https://geo.mapilio.com/{capa}/{x}/{y}/{z}", {}))
+    return total
