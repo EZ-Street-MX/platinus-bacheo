@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+import shapely
 from shapely import from_wkb, to_wkb
 from shapely.affinity import translate
 from shapely.geometry import Point, Polygon
@@ -161,6 +162,23 @@ def medir(
     return r
 
 
+def _dominio(geoms):
+    """Zona con datos de imagen (unión de todas las clases) con holgura de 0.1 m.
+
+    Las clases salen de vectorizar un mismo ráster: forman una cobertura sin solapes, así que
+    coverage_union es lineal; buffer sobre la unión de 20 km (Solidaridad) tardaba > 25 min.
+    """
+    gs = [g for g in geoms if g is not None and not g.is_empty]
+    if not gs:
+        return None
+    partes = shapely.get_parts(gs)
+    try:
+        u = shapely.coverage_union_all(partes)
+    except shapely.errors.GEOSException:
+        u = unary_union(partes)
+    return u.buffer(0.1, quad_segs=1, join_style="mitre")
+
+
 def _medir(
     nombre: str,
     orto,
@@ -209,7 +227,7 @@ def _medir(
             {
                 "sombra": sombra, "follaje": _u(VEGETACION), "desconocido": _u(DESCONOCIDO),
                 "nopavimento": _u(CONCRETO, BANQUETA, CAMELLON), "otro": _u(OTRO),
-                "dominio": unary_union(list(por_clase.values())).buffer(0.1),
+                "dominio": _dominio(por_clase.values()),
                 "topologia": puntos_topologia(corredor),
             },
         )  # fmt: skip

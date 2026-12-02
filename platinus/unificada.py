@@ -206,25 +206,41 @@ def _asegurar_inegi(nombre: str) -> list[str]:
     )
 
 
+def _area_en(franjas, geoms) -> np.ndarray:
+    """Área de cada franja cubierta por `geoms` (polígonos sin solapes entre sí), con índice espacial."""
+    partes = [p for g in geoms if g is not None and not g.is_empty for p in shapely.get_parts(g)]
+    res = np.zeros(len(franjas))
+    if not partes:
+        return res
+    partes = np.array(partes, dtype=object)
+    i, j = shapely.STRtree(partes).query(franjas, predicate="intersects")
+    np.add.at(res, i, shapely.area(shapely.intersection(franjas[i], partes[j])))
+    return res
+
+
 def _tramos_sin_evidencia(corr, zona_estimada, resultado):
     """Tramos con imagen válida pero poco asfalto visible cerca del eje vigente."""
     clases = resultado["geometrias_clases"]
     pavimento = _a_utm(clases.get("directo"))
     # Clases base vectorizadas por medicion. Las zonas NoData quedan fuera.
-    datos = unary_union([
+    # Clases base vectorizadas por medicion (sin solapes entre sí). Las zonas NoData quedan fuera.
+    datos = [
         _a_utm(g) for nombre, g in clases.items()
         if nombre in {"asfalto", "concreto", "banqueta", "camellon", "vegetacion", "desconocido", "otro"}
-    ])
+    ]  # fmt: skip
     candidatos = []
     for via in corr.vias:
         doble = corr.sentidos[via.id] == corridor.SENT_AMBOS
         ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_M, config.RANGO_ANCHO_CARRIL_M)
-        for eje in area.cortar(via.linea, config.EVID_TRAMO_M):
-            franja = eje.buffer(config.EVID_FRANJA_M, cap_style="flat")
-            if franja.area == 0 or datos.intersection(franja).area < config.EVID_DATOS_MIN * franja.area:
-                continue
-            if pavimento.intersection(franja).area < config.EVID_PAVIMENTO_MIN * franja.area:
-                candidatos.append(area.buffer_linea(eje, ancho.nom_m).intersection(zona_estimada))
+        ejes = list(area.cortar(via.linea, config.EVID_TRAMO_M))
+        if not ejes:
+            continue
+        franjas = shapely.buffer(np.array(ejes, dtype=object), config.EVID_FRANJA_M, cap_style="flat")
+        a = shapely.area(franjas)
+        con_datos = _area_en(franjas, datos) >= config.EVID_DATOS_MIN * a
+        sin_pav = _area_en(franjas, [pavimento]) < config.EVID_PAVIMENTO_MIN * a
+        for i in np.flatnonzero(con_datos & sin_pav & (a > 0)):
+            candidatos.append(area.buffer_linea(ejes[i], ancho.nom_m).intersection(zona_estimada))
     return unary_union(candidatos)
 
 
