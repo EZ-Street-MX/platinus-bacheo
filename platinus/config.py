@@ -233,3 +233,21 @@ EXIST_CONTRASTE_RB_MAX = 0.02  # |(r-b) banda - lateral| bajo esto = sin contras
 EXIST_BORDE_MAX = 1.3  # gradiente en los límites de banda / gradiente lateral: sin bordes lineales bajo esto
 EXIST_PAV_MIN = 0.35  # fracción de la banda tipo pavimento bajo la cual no parece pavimento
 EXIST_VEG_MAX = 0.5  # fracción de vegetación de la banda sobre la cual no parece pavimento
+
+# Segmentadores fundacionales opcionales (vision_fundacional.py): apagados; pesos en models/hf
+FUND_ACTIVO = os.getenv("PLATINUS_VISION_FUNDACIONAL", "0") == "1"
+FUND_MODELOS_DIR = os.getenv("PLATINUS_FUND_MODELOS", "models/hf")
+FUND_HILOS = int(os.getenv("PLATINUS_FUND_HILOS", "2"))
+FUND_SAM_REPO = "facebook/sam2.1-hiera-tiny"  # Apache-2.0
+FUND_DINO_REPO = "facebook/dinov2-small"  # Apache-2.0
+FUND_BUSCA_M = 14.0  # búsqueda lateral del pavimento respecto al eje (m)
+FUND_ANCHO_M = 5.0  # ancho de la franja oscura buscada (m)
+FUND_CONTRASTE_MIN = 6.0  # niveles 0-255: flancos - franja; menos = la vía no se ve -> incierto
+FUND_SPAN_M = 8.0  # separación de los puntos positivos a lo largo del eje (m)
+FUND_NEG_M = 6.0  # desplazamiento lateral de los puntos negativos (m)
+FUND_VENTANA_M = 200.0  # ventana de SAM (re-escalada a 1024 px)
+FUND_DESBORDE_M = 25.0  # máscara con >5 % a más de esto del eje ajustado = desbordada
+FUND_IOU_MIN = 0.5  # iou predicho mínimo de SAM
+FUND_DINO_ESCALA = 3  # re-escalado previo a DINOv2 (parche ~4.7 m a 1 m/px)
+FUND_AUC_MIN = 0.9  # AUC de validación cruzada espacial mínima del clasificador auto-supervisado
+FUND_CHI2_ASFALTO = 16.27  # chi2(3, 0.999): color Lab compatible con el núcleo ajustado (borde)
