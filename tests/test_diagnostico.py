@@ -37,7 +37,9 @@ def test_senal_raster_sombra_vegetacion_material():
 
 
 def test_baja_resolucion_y_vehiculo():
-    assert d.causa_por_senal({"v": 0.4, "sombra": 0, "veg": 0, "pav": 0.9}, 5, 0.8, 1.0)[0] == "baja_resolucion"
+    assert (
+        d.causa_por_senal({"v": 0.4, "sombra": 0, "veg": 0, "pav": 0.9}, 5, 0.8, 1.0)[0] == "baja_resolucion"
+    )
     e = {"v": 0.4, "sombra": 0, "veg": 0, "pav": 0.1}
     assert d.causa_por_senal(e, 10, 3, 0.3)[0] == "vehiculo"
 
@@ -51,3 +53,16 @@ def test_causa_base_no_se_reasigna():
 def test_csv(tmp_path):
     d.escribir_csv(tmp_path / "a.csv", {"v": {"sombra": 2.0, "fallo_algoritmo": 3.0}})
     assert "v,2.0" in (tmp_path / "a.csv").read_text() and "5.0" in (tmp_path / "a.csv").read_text()
+
+
+def test_geometria_plana_acepta_featurecollection():
+    from platinus import geo
+
+    fc = d.a_featurecollection(
+        d.particionar([("fallo_algoritmo", "x", box(0, 0, 2, 2))], box(0, 0, 2, 2)),
+        lambda g: __import__("shapely").geometry.mapping(g),
+    )
+    assert geo.geometria_plana(fc)["type"] in ("Polygon", "MultiPolygon")
+    assert geo.geometria_plana({"type": "Polygon", "coordinates": []})["type"] == "Polygon"
+    assert fc["features"][0]["properties"]["causa"] == "fallo_algoritmo"
+    assert set(fc["features"][0]["properties"]) >= {"causa", "metodos", "acuerdo", "confianza"}

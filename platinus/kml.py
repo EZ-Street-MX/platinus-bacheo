@@ -4,6 +4,8 @@ import io
 import zipfile
 from xml.etree import ElementTree as ET
 
+from . import geo
+
 _NS = "http://www.opengis.net/kml/2.2"
 
 
@@ -91,7 +93,7 @@ def _carpetas_unificadas(carpeta: ET.Element, v: dict) -> None:
     m2 = v.get("m2_por_categoria", {})
     meta = v.get("categorias_meta", {})
     for clave, titulo, _, _ in _CATEGORIAS_KML:
-        geom = v["geometrias_categorias"].get(clave)
+        geom = geo.geometria_plana(v["geometrias_categorias"].get(clave))
         if not geom:
             continue
         sub = ET.SubElement(carpeta, "Folder")

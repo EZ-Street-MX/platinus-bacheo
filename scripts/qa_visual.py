@@ -28,6 +28,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from platinus import geo  # noqa: E402
+
 AVISO = "revisión visual opcional; no forma parte del cálculo"
 COLORES = {  # orden de dibujo: el último queda encima
     "excluido": (128, 128, 128),
@@ -46,7 +48,7 @@ def geometrias_utm(vialidad: dict) -> dict:
     out = {}
     for k, v in (vialidad.get("geometrias_categorias") or {}).items():
         if v:
-            g = shapely.transform(shape(v.get("geometry", v)), lambda a: np.column_stack(t(a[:, 0], a[:, 1])))
+            g = shapely.transform(shape((lambda g: g.get("geometry", g))(geo.geometria_plana(v))), lambda a: np.column_stack(t(a[:, 0], a[:, 1])))
             if not g.is_empty:
                 out[k] = g
     return out

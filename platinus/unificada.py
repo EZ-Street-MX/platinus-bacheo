@@ -48,6 +48,7 @@ MIN_ESTIMADO_CALIBRACION_M2 = 100.0
 
 
 def _a_utm(geojson: dict | None):
+    geojson = geo.geometria_plana(geojson)  # acepta FeatureCollection (diagnóstico por polígono)
     if not geojson:
         return shapely.Polygon()
     return shapely.transform(shape(geojson), lambda c: np.column_stack(geo._IDA.transform(c[:, 0], c[:, 1])))
@@ -403,6 +404,8 @@ def medir_vialidad(
         "estimado": geo.a_geojson(estimado), "incierto": geo.a_geojson(incierto),
         "excluido": geo.a_geojson(excluido),
     }  # fmt: skip
+    if trozos:  # contrato del mapa (docs/contrato-diagnostico.md): incierto = FeatureCollection con causa
+        gc["incierto"] = diagnostico.a_featurecollection(trozos, geo.a_geojson)
     img_txt = "; ".join(fuentes_img) or "sin imagen"
     fecha_txt = ", ".join(sorted(set(fechas_img))) or "n/d"
     meta_cat = {
@@ -433,7 +436,6 @@ def medir_vialidad(
             "neta_asfalto_m2": total,
             "no_confirmado_m2": m2["incierto"],
             "incierto_causas_m2": diagnostico.m2_por_causa(trozos),
-            "incierto_diagnostico": diagnostico.a_featurecollection(trozos, geo.a_geojson),
             "excluido_m2": round(excluido.area, 2),
             "rango_neta_m2": tot_int,
             "geometria": geo.a_geojson(unary_union([directo, inferido, estimado])),

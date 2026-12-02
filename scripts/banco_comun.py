@@ -396,11 +396,13 @@ def metodo_geojson(ruta: Path):
     """Salida de unificada: {categoria: geometría 4326} (geometrias_categorias) o FeatureCollection con 'categoria'.
 
     Devuelve f(ventana) -> (clases, inferido): asfalto = medido ∪ inferido; incierto = clase 0 en la categoría 'incierto'."""
+    from platinus import geo
+
     d = json.loads(Path(ruta).read_text())
     if d.get("type") == "FeatureCollection":
         d = {f["properties"]["categoria"]: f["geometry"] for f in d["features"]}
     d = d.get("geometrias_categorias", d)
-    geos = {k: sh_transform(lambda x, y, z=None: _T(x, y), shape(g)) for k, g in d.items() if g}
+    geos = {k: sh_transform(lambda x, y, z=None: _T(x, y), shape(geo.geometria_plana(g))) for k, g in d.items() if g}
 
     def f(v: Ventana):
         r = lambda k: (

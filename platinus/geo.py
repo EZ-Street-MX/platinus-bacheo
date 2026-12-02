@@ -49,3 +49,11 @@ def solo_poligonos(geom: BaseGeometry) -> BaseGeometry:
     if not partes:
         return Polygon()
     return partes[0] if len(partes) == 1 else MultiPolygon(partes)
+
+
+def geometria_plana(gj: dict | None) -> dict | None:
+    """GeoJSON de una categoría -> geometría GeoJSON: acepta geometría o FeatureCollection (diagnóstico)."""
+    if not gj or gj.get("type") != "FeatureCollection":
+        return gj
+    partes = [shapely.geometry.shape(f["geometry"]) for f in gj.get("features", []) if f.get("geometry")]
+    return shapely.geometry.mapping(shapely.union_all(partes)) if partes else None
