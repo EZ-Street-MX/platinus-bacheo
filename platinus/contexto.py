@@ -18,8 +18,8 @@ from shapely.ops import unary_union
 from . import calzada, config, geo
 from .segmentacion import DESCONOCIDO, OTRO, textura_local
 
-
 # ------------------------------------------------------------------ detector de sombra (raster)
+
 
 def _interseccion_robusta(a, b):
     """a ∩ b; ante TopologyException (segmentos casi coincidentes) reintenta sobre rejilla de 1 mm."""
@@ -31,6 +31,7 @@ def _interseccion_robusta(a, b):
             return a.intersection(b)
         except shapely.errors.GEOSException:
             return shapely.intersection(a, b, grid_size=0.001)
+
 
 def detectar_sombra(
     rgb: np.ndarray, clases: np.ndarray, asfalto: np.ndarray, gsd: float | None = None
@@ -179,9 +180,7 @@ def _extender_cota(
         for j, i in enumerate(idx):
             if not ok[j]:
                 continue
-            seg = LineString(
-                [pos[i] + signo * nor[i] * (cota + 0.2), pos[i] + signo * nor[i] * w[j]]
-            )
+            seg = LineString([pos[i] + signo * nor[i] * (cota + 0.2), pos[i] + signo * nor[i] * w[j]])
             if envolvente is not None and seg.intersection(envolvente).length > 0.1:
                 ok[j] = False
             elif any(np.hypot(pos[i, 0] - pt.x, pos[i, 1] - pt.y) <= ext for pt in topologia or ()):
@@ -332,14 +331,23 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
                 & ~shapely.contains_xy(envolvente, px, py)  # otra calzada objetivo ya cubre ese asfalto
             )
         _extender_cota(
-            linea, cota, asfalto, oscuro, dominio_ev, envolvente, pos, nor, w_vis, termina, sat,
-            topologia, gsd,
+            linea,
+            cota,
+            asfalto,
+            oscuro,
+            dominio_ev,
+            envolvente,
+            pos,
+            nor,
+            w_vis,
+            termina,
+            sat,
+            topologia,
+            gsd,
         )
         uso, estado, valido = {}, {}, {}
         for k in (0, 1):
-            bloquea = _bloqueo_estaciones(
-                linea, pos, paso_real, topologia, nopav, (1.0, -1.0)[k], nor
-            )
+            bloquea = _bloqueo_estaciones(linea, pos, paso_real, topologia, nopav, (1.0, -1.0)[k], nor)
             uso[k], estado[k], valido[k] = _borde_lado(w_vis[k], termina[k], paso_real, bloquea, gsd)
         hp = paso_real / 2
         tiras_via = []
