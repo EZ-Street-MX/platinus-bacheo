@@ -28,7 +28,7 @@ Cota saturada (asfalto sigue más allá de la cota OSM, fuera de otra calzada y 
 INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibración n=1). Imagen de 2010: obras posteriores no aparecen.
 
 ## Descartado con prueba (no repetir; detalle en `docs/research/`)
-Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS (6–7 m/px; GeoEye/WorldView
+Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS/SIIV/post-2010 (6–10 m/px; GeoEye/WorldView
 solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,988), SAR Umbra/Capella (0 escenas),
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
 Video y captura manual: excluidos por el usuario.
@@ -38,6 +38,8 @@ Video y captura manual: excluidos por el usuario.
 - Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
-1. Cota adaptativa hecha (`_extender_cota`, techo p90 vecinos); revisar visualmente Solidaridad (riesgo: recorte unilateral subestima). Medir las 51 PRIORITARIAS: `python scripts/medir_bulevares_inegi.py`.
-2. Revisar PRs de Codex #118 (posteriores a 2010) y #119 (lotes); integrar #117 en `docs/VALIDACION.md`.
-3. Recalibrar estimado con más tramos (`unificada.calibrar_estimado`).
+1. Motor inteligente (2026-12-02), issues #132–#137, ramas `claude/<frente>` en `.claude/worktrees/`: A1 OSS vías, A2 fundacionales,
+   A3+A6 línea base/causas de incertidumbre/ablación, A8 banco común (en curso); A4 sombras y A5 geometría esperan a A3+A6.
+   Integrar solo lo que mejore el banco común sin falsas mediciones; luego mapa de diagnóstico (causa por polígono).
+2. Lote 51: `docs/evaluacion/prioritarias_inegi.csv` (0 vías con 0 %); repetir `scripts/validar_prioritarias.py` tras integrar.
+3. INEGI sin imágenes descargables > 2010 (`docs/research/inegi-post2010.md`); recientes: otras fuentes (#127).
