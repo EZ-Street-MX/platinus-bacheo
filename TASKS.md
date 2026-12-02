@@ -24,6 +24,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 ## Mantenimiento
 - [ ] Revisión mensual de herramientas de optimización (próxima 2027-01)
 
-## Reasignado (Codex sin tokens, 2026-12-01) → agentes Claude en worktrees
-- #120/#121 integración → `claude/integra-codex` · #125 alias/fragmentos → `claude/alias-vialidades` · #122 GSD → `claude/gsd-parametros`
-- Pendientes sin agente: #123 (INEGI vs OAM), #124 (QA visual)
+## Frentes en paralelo (2026-12-02) — PR de integración #131
+- A integración/merge (Claude dirección) · B lote+tiempos #126 `claude/frente-b-lote` · C investigación #127 (ChatGPT; sin actividad en #117)
+- D visión 1 m #128 `claude/frente-d-vision` · E validación #129 `claude/frente-e-validacion` · F rendimiento #130 (Claude)
+- Operación normal sin LLM: verificado (`grep` sin clientes LLM en `platinus/`).
