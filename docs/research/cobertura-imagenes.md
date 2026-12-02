@@ -38,16 +38,16 @@ Solidaridad (26), Orci, Progreso (42), Mendoza (47), Yáñez (50). Razón domina
 | Wikimedia Commons (`fotos_commons`, geosearch+imageinfo) | 330 fotos con coordenadas en la ciudad (2020+: ≈140, monumentos/plazas); solo 21 a ≤25 m de las 51 vías; ganancia ≈0 (14 de Abril +1.9 pp). Exige User-Agent y límite 429 estricto (celdas con caché) |
 | Flickr | `api.flickr.com` responde pero exige **clave de API** (error 100). Cuenta gratuita no comercial: https://www.flickr.com/services/apps/create/noncommercial/ (el usuario debe crearla; luego `FLICKR_KEY`). Expectativa baja: fotos sueltas, no secuencias |
 | Bee Maps / Hivemapper | API (`beemaps.com/api/developer`, docs en `/api/developer/docs`) exige clave Basic y cobra créditos por consulta y USD por vista de imagen: **de pago, descartado**. Hivemapper web sin API pública |
-| Mapilio | App web (`mapilio.com/app`) lee teselas vectoriales de `geo.mapilio.com/map/{x}/{y}/{z}`, `…/features/{x}/{y}/{z}` y `geo.mapilio.com/mapilio/ows` (WFS); `api.mapilio.com` es solo API de ML. **Pendiente: permitir `geo.mapilio.com`, `end.mapilio.com`, `cdn.mapilio.com`** para medir cobertura Hermosillo |
+| Mapilio (`geo.mapilio.com/{map,features}/x/y/z`) | **Sin cobertura**: teselas vacías (0 bytes) sobre la ciudad en z8 y z12 (también CDMX), mientras Estambul/Paris/Ankara devuelven datos. WFS (`/mapilio/ows`) no publica capas. Sus Términos (`mapilio.com/terms`, `/licenses`) son JS dinámico, no legibles automatizado; sin cobertura, moot. `fuente_fotos.mapilio_bytes_teselas` repite la prueba |
 | KartaView (`api.openstreetcam.org`) | TLS sin respuesta (origen caído); `kartaview.org/1.0/...` 404 |
-| Wikiloc, Trek View, Zenodo/figshare/Kaggle/Mendeley | Wikiloc sin API de fotos; Trek View y los repositorios de datos siguen bloqueados (Hugging Face sí). Sin dataset geotag de México hallado |
+| Zenodo / figshare (API) | Búsquedas Hermosillo/Sonora × street, imagery, geotag, pavement, dashcam, baches: solo encuestas CC BY (caminabilidad 2023, seguridad vial Paseo de las Quintas) y biología; 0 fotos de calle. Mapillary Vistas metadata = 20k imágenes globales, sin uso. figshare: nada relevante |
+| Wikiloc, Trek View | Wikiloc sin API de fotos; Trek View sin acceso. Ningún dataset geotag de México hallado |
 | OAM / Maxar Open Data | 1 escena OAM (2020, 0.3 km²); Maxar 55 eventos, ninguno en México |
 
 Resultado combinado (Mapillary+Panoramax+Commons): sin cambio material (global 2023+ 41.9 %, 18 vías <10 %, 10 vías ≥80 %).
 
-## Hosts a permitir (exactos)
-`geo.mapilio.com`, `end.mapilio.com`, `cdn.mapilio.com` (única fuente nueva con posibilidad real). Opcional: `zenodo.org`, `api.figshare.com`.
-Prohibidos: Google/Bing/Apple/Yandex.
+## Hosts a permitir
+Ninguno pendiente que cambie el resultado. Prohibidos: Google/Bing/Apple/Yandex.
 
 ## Conclusión
 Con fuentes abiertas accesibles, la cobertura reciente de las 51 vías es ~42 % de estaciones; ~16 vías <10 %. Cerrar brechas exige captura nueva
