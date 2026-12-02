@@ -9,7 +9,6 @@ dentro de la banda. Un tramo se mueve solo si el pico es alto, único y supera a
 from __future__ import annotations
 
 import numpy as np
-from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from shapely import affinity
 from shapely.geometry import LineString
@@ -95,7 +94,8 @@ def _perfil(tramo: LineString, n, rgb, valida, transform, extra_m: float, paso_m
 
 def _oscuro(prof: np.ndarray) -> tuple[np.ndarray, float] | None:
     """Pavimento candidato del perfil: bajo el umbral de Otsu si hay dos grupos separados (>= MIN_CONTRASTE
-    niveles y >= 10 % cada uno); si no, la vía no se distingue de su entorno (None). Devuelve (máscara, separación)."""
+    niveles y >= 10 % cada uno); si no, la vía no se distingue de su
+    entorno (None). Devuelve (máscara, separación)."""
     ok = np.isfinite(prof)
     if ok.sum() < 10:
         return None
@@ -130,9 +130,10 @@ def _ancho_corrida(osc: np.ndarray, s: np.ndarray, t: float) -> float:
 def estimar_tramo(tramo: LineString, prior, rgb, valida, transform, gsd: float) -> dict:
     """Desplazamiento (dx, dy) en m del prior de un tramo; (0, 0) con motivo si no es fiable.
 
-    Perfil transversal de luminancia (mediana a lo largo del tramo) -> pavimento candidato (grupo oscuro) -> se busca
-    el desplazamiento t (|t| <= COREG_EJE_MAX_M) que cubre la banda del prior con pavimento. Si el prior ya cae en
-    el pavimento no se mueve; entre posiciones equivalentes se elige el centro de la meseta. Sin dos grupos de luminancia
+    Perfil transversal de luminancia (mediana a lo largo del tramo) -> pavimento candidato (grupo oscuro) ->
+    se busca el desplazamiento t (|t| <= COREG_EJE_MAX_M) que cubre la banda del prior con pavimento. Si el
+    prior ya cae en el pavimento no se mueve; entre posiciones equivalentes se elige el centro de la meseta.
+    Sin dos grupos de luminancia
     (sin evidencia), pico ambiguo (varias mesetas separadas) o pico en el borde de la búsqueda, no se mueve.
     """
     nulo = {"dx_m": 0.0, "dy_m": 0.0, "movido": False, "score": 0.0, "evidencia": False}
@@ -172,9 +173,10 @@ def estimar_tramo(tramo: LineString, prior, rgb, valida, transform, gsd: float) 
 
 
 def _consistentes(info_linea: list[dict]) -> None:
-    """Continuidad a lo largo del eje. (1) Atípico: difiere > SALTO_MAX_M de sus dos vecinos con evidencia, que
-    coinciden entre sí. (2) Sin respaldo: un desplazamiento >= RESPALDO_M (afirmación extraordinaria) exige un
-    vecino movido en el mismo sentido (|dt| <= SALTO_MAX_M). Ambos casos se anulan: el tramo queda sin mover."""
+    """Continuidad a lo largo del eje. (1) Atípico: difiere > SALTO_MAX_M de sus dos vecinos con evidencia,
+    que coinciden entre sí. (2) Sin respaldo: un desplazamiento >= RESPALDO_M (afirmación extraordinaria)
+    exige un
+    vecino movido en el mismo sentido (|dt| <= SALTO_MAX_M). Ambos casos se anulan: tramo sin mover."""
     t = [i["t_m"] if i.get("movido") else None for i in info_linea]
     for k, i in enumerate(info_linea):
         if not i.get("movido"):
@@ -219,7 +221,8 @@ def _radio_region(tr: LineString, otros) -> float:
 def alinear_prior(lineas: list[LineString], prior, ruta_imagen, gsd: float | None = None, leer=None):
     """Prior desplazado por tramo (partición plana alrededor de cada tramo de eje) + info por tramo.
 
-    Nunca lanza: ante cualquier fallo de lectura devuelve el prior original. Tramos sin evidencia (sin contraste,
+    Nunca lanza: ante cualquier fallo de lectura devuelve el prior original. Tramos sin evidencia (sin
+    contraste,
     ambiguos, atípicos) no se mueven y su motivo queda en info.
     """
     from . import raster
