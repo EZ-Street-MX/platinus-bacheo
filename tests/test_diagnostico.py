@@ -30,8 +30,9 @@ def test_piezas_fuera_del_incierto_no_suman():
 
 def test_senal_raster_sombra_vegetacion_material():
     ind = [("indeterminada", "residual_sin_explicar", box(0, 0, 10, 10))]
-    for color, esperado in [((5, 5, 5), "sombra"), ((40, 160, 40), "vegetacion"),
-                            ((220, 220, 215), "confusion_material"), ((110, 110, 108), "falta_contraste")]:  # fmt: skip
+    casos = [((5, 5, 5), "sombra"), ((40, 160, 40), "vegetacion"),
+             ((220, 220, 215), "confusion_material"), ((110, 110, 108), "falta_contraste")]  # fmt: skip
+    for color, esperado in casos:
         t = d.particionar(ind, box(0, 0, 10, 10), ruta="x", gsd_m=0.5, leer=_leer(color))
         assert t[0]["causa"] == esperado, (color, t[0])
 

@@ -62,7 +62,7 @@ def test_mitad_medida_mitad_estimada_sin_doble_conteo(entorno):
     assert m2["estimado"] == pytest.approx(3500, rel=0.06)
     assert m2["estimado"] + m2["incierto"] == pytest.approx(7000, rel=0.06)
     assert v["cobertura_imagen_pct"] == pytest.approx(50, abs=5)
-    inc = v["geometrias_categorias"]["incierto"]  # contrato del mapa: FeatureCollection con causa por polígono
+    inc = v["geometrias_categorias"]["incierto"]  # contrato del mapa: FeatureCollection con causa
     assert inc["type"] == "FeatureCollection" and inc["features"]
     assert sum(f["properties"]["area_m2"] for f in inc["features"]) == pytest.approx(m2["incierto"], rel=0.01)
     assert all({"causa", "metodos", "confianza"} <= set(f["properties"]) for f in inc["features"])
