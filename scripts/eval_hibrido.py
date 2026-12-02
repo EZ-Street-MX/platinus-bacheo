@@ -10,6 +10,7 @@ Etiqueta de calibración por tramo: el clásico marca >= FP_MIN_PX píxeles de a
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import resource
@@ -123,19 +124,19 @@ def calibrar(filas: list[dict]) -> dict:
     return out
 
 
-def _wrapper(extra: list):
+def _wrapper(extra: list, presupuesto: float | None = None):
     def f(rgb, prior, gsd=1.0):
         t0, ru = time.perf_counter(), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        r = hv.analizar(rgb, prior, gsd)
+        r = hv.analizar(rgb, prior, gsd, presupuesto_s_km2=presupuesto)
         extra.append({"t": time.perf_counter() - t0, "rss0": ru, "r": r})
         return r["clases"]
 
     return f
 
 
-def evaluar(vs, csv_out: Path) -> list[dict]:
+def evaluar(vs, csv_out: Path, presupuesto: float | None = None) -> list[dict]:
     extra: list[dict] = []
-    filas = b.evaluar_metodo(_wrapper(extra), vs)
+    filas = b.evaluar_metodo(_wrapper(extra, presupuesto), vs)
     # evaluar_metodo salta ventanas sin imagen; las filas llevan 'ventana', alineamos por orden de ejecución
     ids = []
     for r in filas:
@@ -169,11 +170,49 @@ def evaluar(vs, csv_out: Path) -> list[dict]:
     return filas
 
 
+def comparar(base: Path, hib: Path, particion: str) -> None:
+    """Híbrido vs clásico en las mismas ventanas: FP sobre huellas, % incierto, superficie, tiempo, RAM."""
+
+    def leer(r):
+        return [f for f in csv.DictReader(r.open()) if particion in ("todas", f["particion"])]
+
+    h = leer(hib)
+    ids = {f["ventana"] for f in h}
+    c = [f for f in leer(base) if f["ventana"] in ids]
+    for nombre, fs in (("clasico", c), ("hibrido", h)):
+        r = b.resumen(fs)
+        e = [f for f in fs if f["referencia"] == "edificios_osm"]
+        sup = sum(float(f["area_pred_m2"]) for f in e)
+        print(
+            nombre,
+            "| n", len({f["ventana"] for f in fs}),
+            "| superficie_m2", round(sup),
+            "| incierto_medio_%", round(float(np.mean([float(f["incierto_pct"]) for f in e])), 2),
+            "| t_medio_s", round(float(np.mean([float(f["tiempo_s"]) for f in e])), 2),
+            "| t_total_s", round(sum(float(f["tiempo_s"]) for f in e), 1),
+            "| ram_pico_mb_max", max(float(f["ram_pico_mb"]) for f in e),
+        )  # fmt: skip
+        for k, v in r.items():
+            print("  ", k, {x: v[x] for x in v if x in ("n_ventanas", "fp_neg", "iou", "error_sup_pct")})
+    ex = hib.with_suffix(".estados.json")
+    if ex.exists():
+        d = json.loads(ex.read_text())
+        px = {}
+        for w in d.values():
+            for k, n in w["estado_px"].items():
+                px[k] = px.get(k, 0) + n
+        tr = [t for w in d.values() for t in w["tramos"]]
+        print("estado_px", px, "| tramos", len(tr), "| difíciles", sum(t["dificil"] for t in tr))
+        print("t_modelos_s total", round(sum(w["t_modelos_s"] for w in d.values()), 1))
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("cmd", choices=["calibrar", "evaluar"])
+    p.add_argument("cmd", choices=["calibrar", "evaluar", "comparar"])
     p.add_argument("--particion", default="evaluacion", choices=["ajuste", "evaluacion", "todas"])
     p.add_argument("--csv", type=Path, default=b.DIR_BANCO / "resultados_hibrido.csv")
+    p.add_argument("--base", type=Path, default=b.DIR_BANCO / "resultados_clasico.csv")
+    p.add_argument("--presupuesto", type=float, help="s/km² de modelos (por defecto config)")
     p.add_argument("--max", type=int, default=0, help="limitar ventanas (pruebas)")
     p.add_argument("--sd", type=Path, help="directorio con npz de SAM2/DINO por ventana (calibrar)")
     a = p.parse_args(argv)
@@ -187,11 +226,14 @@ def main(argv=None) -> int:
         for k, v in res["por_caracteristica"].items():
             print(k, json.dumps(v))
         return 0
+    if a.cmd == "comparar":
+        comparar(a.base, a.csv, a.particion)
+        return 0
     if a.particion != "todas":
         vs = [v for v in vs if v.particion == a.particion]
     if a.max:
         vs = vs[: a.max]
-    filas = evaluar(vs, a.csv)
+    filas = evaluar(vs, a.csv, a.presupuesto)
     print(
         len(filas),
         "filas ->",

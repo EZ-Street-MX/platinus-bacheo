@@ -202,7 +202,7 @@ def voto_upernet(rgb: np.ndarray, prior: np.ndarray, gsd_m: float | None = 1.0) 
 
     import torch
     from scipy import ndimage as ndi
-    from transformers import AutoImageProcessor, UperNetForSemanticSegmentation
+    from transformers import UperNetForSemanticSegmentation
 
     from . import vision_fundacional as vf
 
@@ -212,15 +212,14 @@ def voto_upernet(rgb: np.ndarray, prior: np.ndarray, gsd_m: float | None = 1.0) 
     vf._entorno_hf()
     torch.set_num_threads(config.FUND_HILOS)
     if "upernet" not in vf._CACHE:
-        vf._CACHE["upernet"] = (
-            AutoImageProcessor.from_pretrained(str(d)),
-            UperNetForSemanticSegmentation.from_pretrained(str(d)).eval(),
-        )
-    proc, mod = vf._CACHE["upernet"]
+        vf._CACHE["upernet"] = UperNetForSemanticSegmentation.from_pretrained(str(d)).eval()
+    mod = vf._CACHE["upernet"]
     h, w = prior.shape
-    x = proc(images=rgb[..., :3], return_tensors="pt", do_resize=False)
+    mean, std = np.array([0.485, 0.456, 0.406], np.float32), np.array([0.229, 0.224, 0.225], np.float32)
+    x = torch.from_numpy(((rgb[..., :3].astype(np.float32) / 255 - mean) / std).transpose(2, 0, 1))[None]
+    x = torch.nn.functional.pad(x, (0, -w % 32, 0, -h % 32), mode="replicate")
     with torch.no_grad():
-        lg = mod(**x).logits
+        lg = mod(pixel_values=x).logits
     lg = torch.nn.functional.interpolate(lg, size=(h, w), mode="bilinear", align_corners=False)
     via = (lg.argmax(1)[0] == 3).numpy()
     cerca = ndi.distance_transform_edt(~prior.astype(bool)) * (gsd_m or 1.0) <= config.HIBV_CORREDOR_M
