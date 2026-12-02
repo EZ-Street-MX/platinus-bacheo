@@ -253,7 +253,7 @@ FUND_AUC_MIN = 0.9  # AUC de validación cruzada espacial mínima del clasificad
 FUND_CHI2_ASFALTO = 16.27  # chi2(3, 0.999): color Lab compatible con el núcleo ajustado (borde)
 
 
-# Motor híbrido de visión por tramo (hibrido_vision.py): apagado; pesos en FUND_MODELOS_DIR. docs/research/motor-hibrido.md
+# Motor híbrido de visión por tramo (hibrido_vision.py): apagado. Ver docs/research/motor-hibrido.md
 HIBV_ACTIVO = os.getenv("PLATINUS_HIBRIDO", "0") == "1"
 HIBV_UPERNET = (
     os.getenv("PLATINUS_HIBV_UPERNET", "0") == "1"
@@ -273,7 +273,7 @@ HIBV_MARGEN_M = 30.0  # margen del recorte alrededor de los tramos difíciles (m
 HIBV_CROP_MIN_M = 200.0  # lado mínimo del recorte (DINOv2 necesita píxeles de eje y anillo)
 HIBV_VOTOS_MIN = 2  # métodos que deben marcar asfalto para "medido"; 1 voto = incierto
 HIBV_SOMBRA_REL = 0.6  # píxel en sombra si L < esta fracción de la mediana del corredor
-# Umbrales de dificultad (tramo difícil si cualquiera se cruza); calibrados con ventanas de ajuste (ver motor-hibrido.md)
+# Umbrales de dificultad (difícil si cualquiera se cruza); calibrados con ventanas de ajuste (motor-hibrido.md)
 HIBV_CONTRASTE_MIN = 12.0  # niveles 0-255 (franja oscura vs flancos); menos = difícil
 HIBV_SOMBRA_MAX = 0.15
 HIBV_VEG_MAX = 0.15
