@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,7 +18,7 @@ sys.path.insert(0, str(RAIZ))
 from platinus import mapa  # noqa: E402
 from platinus.prioritarias import PRIORITARIAS  # noqa: E402
 
-MOTOR = "anterior"
+MOTOR = os.getenv("PLATINUS_MAPA_MOTOR", "anterior")  # etiqueta en la caché del mapa
 # Vías ya medidas con otra etiqueta de nombre: no se recalculan.
 YA_MEDIDAS = {"Boulevard Solidaridad": "Bulevar Solidaridad"}
 
