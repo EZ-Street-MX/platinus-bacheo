@@ -40,3 +40,20 @@ def test_lote_por_defecto_usa_prioritarias(tmp_path, monkeypatch):
     monkeypatch.setattr(lote, "fila_vialidad", fila)
     assert lote.main(["--csv", str(tmp_path / "x.csv")]) == 0
     assert vistas == list(PRIORITARIAS)
+
+
+def test_lote_recalcula_si_cambia_version_y_extra(tmp_path, monkeypatch):
+    vistas = []
+    monkeypatch.setattr(lote, "Http", lambda: None)
+    monkeypatch.setattr(lote, "version_motor", lambda: "v1")
+    monkeypatch.setattr(lote, "fila_vialidad", lambda n, h: vistas.append(n) or {
+        "vialidad": n, "errores": "", "version_motor": "v1", "tiempo_s": 1})
+    ruta = tmp_path / "x.csv"
+    assert lote.main(["--extra", "--csv", str(ruta)]) == 0
+    assert "Periférico Sur" in vistas
+    n = len(vistas)
+    lote.main(["--extra", "--csv", str(ruta)])
+    assert len(vistas) == n
+    monkeypatch.setattr(lote, "version_motor", lambda: "v2")
+    lote.main(["--extra", "--csv", str(ruta)])
+    assert len(vistas) == 2 * n

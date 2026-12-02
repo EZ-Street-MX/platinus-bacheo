@@ -2,8 +2,10 @@
 
 import argparse
 import csv
+import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from platinus import ciudad, config, fuente_inegi, names, unificada
@@ -11,8 +13,21 @@ from platinus.vigia_imagenes import Http
 
 CAMPOS = (
     "vialidad", "longitud_m", "medido_m2", "inferido_m2", "incierto_m2", "estimado_m2",
-    "cobertura_pct", "hojas", "m2_por_m", "anomalias", "errores",
+    "cobertura_pct", "hojas", "m2_por_m", "anomalias", "errores", "tiempo_s", "version_motor",
 )
+EXTRA = ("Periférico Sur",)
+
+
+def version_motor():
+    try:
+        return subprocess.run(["git", "describe", "--always"], capture_output=True, text=True,
+                              check=True, cwd=Path(__file__).parent).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return "desconocida"
+
+
+def vigente(fila, version):
+    return not fila.get("errores") and fila.get("version_motor") == version
 
 
 def leer_csv(ruta):
@@ -20,9 +35,9 @@ def leer_csv(ruta):
         return []
     with ruta.open(encoding="utf-8", newline="") as archivo:
         lector = csv.DictReader(archivo)
-        if tuple(lector.fieldnames or ()) != CAMPOS:
+        if not set(lector.fieldnames or ()) <= set(CAMPOS):
             raise ValueError(f"columnas inesperadas en {ruta}")
-        return list(lector)
+        return [{k: f.get(k) or "" for k in CAMPOS} for f in lector]
 
 
 def guardar_csv(ruta, filas):
@@ -42,6 +57,14 @@ def guardar_csv(ruta, filas):
 
 
 def fila_vialidad(nombre, http):
+    t0 = time.monotonic()
+    fila = _fila_vialidad(nombre, http)
+    fila["tiempo_s"] = round(time.monotonic() - t0, 1)
+    fila["version_motor"] = version_motor()
+    return fila
+
+
+def _fila_vialidad(nombre, http):
     hojas = fuente_inegi.asegurar_vialidad(nombre, http=http)
     carpeta = config.DATA_DIR / "ortofotos"
     v = unificada.medir_vialidad(nombre, carpeta=carpeta, registrar_calibracion=False)["vialidades"][0]
@@ -72,13 +95,14 @@ def main(argv=None):
     parser.add_argument("--limite", type=int, default=10)
     parser.add_argument("--catalogo", action="store_true", help="usar catálogo, no PRIORITARIAS")
     parser.add_argument("--csv", type=Path, default=Path("docs/evaluacion/inegi_bulevares.csv"))
+    parser.add_argument("--extra", action="store_true", help="añadir vialidades extra (Periférico Sur)")
     args = parser.parse_args(argv)
     if args.limite < 1:
         parser.error("--limite debe ser positivo")
     if not args.vialidades and not args.catalogo:  # por defecto: las vialidades obligatorias del usuario
         from platinus.prioritarias import PRIORITARIAS
 
-        return _medir_lista(list(PRIORITARIAS), args.csv)
+        return _medir_lista(list(PRIORITARIAS) + (list(EXTRA) if args.extra else []), args.csv)
     catalogo, _ = ciudad.catalogo(clases=["troncal", "primaria", "secundaria"])
     catalogo.sort(key=lambda v: (-v["longitud_ejes_m"], v["id"]))
     candidatos = {v["id"]: v["nombre"] for v in catalogo}
@@ -90,7 +114,8 @@ def main(argv=None):
                 if nombre.casefold().startswith(("boulevard ", "bulevar "))]
     seleccion = claves or bulevares[:args.limite]
     filas = leer_csv(args.csv)
-    completas = {names.normalize(fila["vialidad"]) for fila in filas if not fila["errores"]}
+    version = version_motor()
+    completas = {names.normalize(fila["vialidad"]) for fila in filas if vigente(fila, version)}
     http = Http()
     for clave in seleccion:
         if clave in completas:
@@ -111,7 +136,8 @@ def main(argv=None):
 
 def _medir_lista(nombres: list[str], ruta: Path) -> int:
     filas = leer_csv(ruta)
-    completas = {names.normalize(f["vialidad"]) for f in filas if not f["errores"]}
+    version = version_motor()
+    completas = {names.normalize(f["vialidad"]) for f in filas if vigente(f, version)}
     http = Http()
     for nombre in nombres:
         clave = names.normalize(nombre)
