@@ -45,3 +45,7 @@ Todas son opcionales. Ausente en un polígono incierto se muestra «sin diagnós
   enlaza a la vía; tabla ordenable). Sin el CSV, muestra solo la disponibilidad de datos por vía.
 - Exportar: `GET /api/mapa/via/exportar?via=&formato=kml|csv` (KML: polígonos por categoría y tramos de fotos con ancho; solo visor Google Earth).
 - Prueba e2e con datos sintéticos: `python -m scripts.e2e_mapa_mly <carpeta_capturas>`.
+## Cobertura de fotos por estación (`<slug>_cobertura.geojson`, todas las prioritarias)
+- `FeatureCollection` de `Point` WGS84, uno por estación de 50 m y calzada OSM (sentido `A→B`, `B→A` o `ambos`; sin enlaces/glorietas), de `scripts/calle_lote.py`.
+- `properties`: `estacion` (`<way>:<m>`), `sentido`, `con_foto` (bool: foto Mapillary 2023+ a ≤25 m del punto), `n_fotos`, `fecha_mas_reciente`.
+- Los `<slug>.geojson` de ancho solo existen donde `pct_cubierto ≥ 50`; calzada única (doble sentido o sin opuesta a <60 m): `ancho_m` = ancho de esa calzada, `camellon_m` null. Resumen por vía: `docs/evaluacion/mapa_resumen.csv`.
