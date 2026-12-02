@@ -15,7 +15,7 @@ rojizo (r-b>ref+0.05) o verde (ExG>0.06) respecto a la mediana del eje (criterio
 | Benito Juárez | idem | 13202 / 6138 / 4903 | 1.2 / 0.8 / 0.0 % | 0 / 3.5 / 8.3 % | - / .46 / .37 |
 | L. P. Gaxiola | idem | 13744 / 6613 / 5534 | 2.6 / 1.2 / 0.0 % | 0 / 3.6 / 6.0 % | - / .48 / .40 |
 
-Estabilidad en solape de hojas contiguas (8 ventanas, IoU asfalto, mediana): clásico 0.89, kmeans 0.75, gmm 0.79
+Estabilidad en solape de hojas contiguas (8 ventanas, IoU asfalto, mediana): clásico 0.87, kmeans 0.75, gmm 0.79
 (kmeans colapsa a 0.0 en una ventana). El clásico es el más estable.
 
 Hallazgos
