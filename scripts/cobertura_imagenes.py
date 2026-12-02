@@ -10,12 +10,20 @@ from platinus import prioritarias
 OUT = Path("docs/evaluacion")
 
 
+CIUDAD = (-111.08378, 29.00818, -110.88163, 29.20635)  # bbox de las 51 vías
+
+
 def main() -> None:
+    commons = ff.fotos_commons(CIUDAD)
     filas, huecos = [], []
     for v in prioritarias.PRIORITARIAS:
         cals = ff.calzadas(v)
         bb = ff.bbox_calzadas(cals)
-        por_fuente = {"mapillary": ff.fotos_mapillary(bb), "panoramax": ff.fotos_panoramax(bb)}
+        por_fuente = {
+            "mapillary": ff.fotos_mapillary(bb),
+            "panoramax": ff.fotos_panoramax(bb),
+            "commons": commons,
+        }
         for fuente, fotos in por_fuente.items():
             for sen, lineas in sorted(cals.items()):
                 m = ff.cobertura_calzada(lineas, fotos)

@@ -5,6 +5,9 @@ Boulevard Quiroga,mapillary,ambos,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Quiroga,panoramax,A→B,296,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Quiroga,panoramax,B→A,296,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Quiroga,panoramax,ambos,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Quiroga,commons,A→B,296,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Quiroga,commons,B→A,296,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Quiroga,commons,ambos,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Quiroga,todas,A→B,296,2.0,2.4,1.0,0.0,42.9,2023-10-28,149,9,4
 Boulevard Quiroga,todas,B→A,296,5.1,7.4,7.1,0.0,42.2,2023-10-28,244,6,3
 Boulevard Quiroga,todas,ambos,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
@@ -12,6 +15,8 @@ Calle Navarrete,mapillary,A→B,106,96.2,96.2,88.7,0.0,100.0,2025-01-11,3047,16,
 Calle Navarrete,mapillary,B→A,108,97.2,97.2,87.0,0.0,100.0,2025-01-11,3067,16,4
 Calle Navarrete,panoramax,A→B,106,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Navarrete,panoramax,B→A,108,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Navarrete,commons,A→B,106,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Navarrete,commons,B→A,108,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Navarrete,todas,A→B,106,96.2,96.2,88.7,0.0,100.0,2025-01-11,3047,16,4
 Calle Navarrete,todas,B→A,108,97.2,97.2,87.0,0.0,100.0,2025-01-11,3067,16,4
 Boulevard Colosio,mapillary,A→B,206,94.2,94.2,73.8,0.0,95.1,2025-07-15,5027,31,6
@@ -20,8 +25,11 @@ Boulevard Colosio,mapillary,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Colosio,panoramax,A→B,206,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Colosio,panoramax,B→A,184,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Colosio,panoramax,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Colosio,commons,A→B,206,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Colosio,commons,B→A,184,0.0,0.0,0.0,0.0,0.0,2021-09-17,1,1,1
+Boulevard Colosio,commons,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Colosio,todas,A→B,206,94.2,94.2,73.8,0.0,95.1,2025-07-15,5027,31,6
-Boulevard Colosio,todas,B→A,184,100.0,100.0,85.3,0.0,100.0,2025-07-15,5171,28,5
+Boulevard Colosio,todas,B→A,184,100.0,100.0,85.3,0.0,100.0,2025-07-15,5172,29,6
 Boulevard Colosio,todas,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Solidaridad,mapillary,A→B,330,38.8,38.8,25.8,0.0,74.5,2025-07-14,1258,30,6
 Boulevard Solidaridad,mapillary,B→A,332,19.6,19.6,3.6,0.0,73.8,2025-07-14,1200,27,6
@@ -29,46 +37,62 @@ Boulevard Solidaridad,mapillary,ambos,74,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Solidaridad,panoramax,A→B,330,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Solidaridad,panoramax,B→A,332,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Solidaridad,panoramax,ambos,74,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Solidaridad,commons,A→B,330,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Solidaridad,commons,B→A,332,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Solidaridad,commons,ambos,74,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Solidaridad,todas,A→B,330,38.8,38.8,25.8,0.0,74.5,2025-07-14,1258,30,6
 Boulevard Solidaridad,todas,B→A,332,19.6,19.6,3.6,0.0,73.8,2025-07-14,1200,27,6
 Boulevard Solidaridad,todas,ambos,74,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle López del Castillo,mapillary,B→A,116,4.3,4.3,1.7,0.0,6.0,2025-07-14,165,8,4
 Calle López del Castillo,panoramax,B→A,116,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle López del Castillo,commons,B→A,116,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle López del Castillo,todas,B→A,116,4.3,4.3,1.7,0.0,6.0,2025-07-14,165,8,4
 Boulevard Progreso,mapillary,A→B,140,53.6,53.6,53.6,0.0,53.6,2023-10-29,1323,14,2
 Boulevard Progreso,mapillary,B→A,140,30.0,30.0,1.4,0.0,30.0,2023-10-29,1056,15,2
 Boulevard Progreso,panoramax,A→B,140,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Progreso,panoramax,B→A,140,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Progreso,commons,A→B,140,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Progreso,commons,B→A,140,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Progreso,todas,A→B,140,53.6,53.6,53.6,0.0,53.6,2023-10-29,1323,14,2
 Boulevard Progreso,todas,B→A,140,30.0,30.0,1.4,0.0,30.0,2023-10-29,1056,15,2
 Avenida Mendoza,mapillary,A→B,78,76.9,76.9,74.4,0.0,100.0,2025-07-16,1860,17,3
 Avenida Mendoza,mapillary,ambos,55,3.6,3.6,1.8,0.0,96.4,2023-10-10,23,2,1
 Avenida Mendoza,panoramax,A→B,78,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida Mendoza,panoramax,ambos,55,0.0,0.0,0.0,0.0,0.0,,0,0,0
-Avenida Mendoza,todas,A→B,78,76.9,76.9,74.4,0.0,100.0,2025-07-16,1860,17,3
+Avenida Mendoza,commons,A→B,78,0.0,0.0,0.0,0.0,0.0,2025-05-22,6,1,6
+Avenida Mendoza,commons,ambos,55,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida Mendoza,todas,A→B,78,76.9,76.9,74.4,0.0,100.0,2025-07-16,1866,18,9
 Avenida Mendoza,todas,ambos,55,3.6,3.6,1.8,0.0,96.4,2023-10-10,23,2,1
 Boulevard García Morales,mapillary,A→B,121,0.0,0.0,0.0,0.0,99.2,,0,0,0
 Boulevard García Morales,mapillary,B→A,119,0.8,0.8,0.0,0.0,100.0,2023-10-10,8,2,1
 Boulevard García Morales,panoramax,A→B,121,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard García Morales,panoramax,B→A,119,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard García Morales,commons,A→B,121,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard García Morales,commons,B→A,119,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard García Morales,todas,A→B,121,0.0,0.0,0.0,0.0,99.2,,0,0,0
 Boulevard García Morales,todas,B→A,119,0.8,0.8,0.0,0.0,100.0,2023-10-10,8,2,1
 Boulevard Kino,mapillary,A→B,36,0.0,2.8,0.0,0.0,100.0,2021-12-14,5,1,1
 Boulevard Kino,mapillary,B→A,37,0.0,2.7,0.0,0.0,100.0,2021-12-14,6,2,1
 Boulevard Kino,panoramax,A→B,36,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Kino,panoramax,B→A,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Kino,commons,A→B,36,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Kino,commons,B→A,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Kino,todas,A→B,36,0.0,2.8,0.0,0.0,100.0,2021-12-14,5,1,1
 Boulevard Kino,todas,B→A,37,0.0,2.7,0.0,0.0,100.0,2021-12-14,6,2,1
 Boulevard Rodríguez,mapillary,A→B,37,18.9,18.9,2.7,0.0,100.0,2025-07-15,103,7,4
 Boulevard Rodríguez,mapillary,B→A,37,21.6,21.6,16.2,0.0,100.0,2025-07-15,100,7,4
 Boulevard Rodríguez,panoramax,A→B,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Rodríguez,panoramax,B→A,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Rodríguez,commons,A→B,37,0.0,0.0,0.0,0.0,2.7,,0,0,0
+Boulevard Rodríguez,commons,B→A,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Rodríguez,todas,A→B,37,18.9,18.9,2.7,0.0,100.0,2025-07-15,103,7,4
 Boulevard Rodríguez,todas,B→A,37,21.6,21.6,16.2,0.0,100.0,2025-07-15,100,7,4
 Calle Monteverde,mapillary,B→A,160,85.0,85.0,82.5,0.0,85.0,2025-07-14,1620,17,5
 Calle Monteverde,mapillary,ambos,25,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Monteverde,panoramax,B→A,160,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Monteverde,panoramax,ambos,25,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Monteverde,commons,B→A,160,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Monteverde,commons,ambos,25,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Monteverde,todas,B→A,160,85.0,85.0,82.5,0.0,85.0,2025-07-14,1620,17,5
 Calle Monteverde,todas,ambos,25,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Reforma,mapillary,A→B,245,71.0,71.0,63.7,0.0,73.5,2025-07-14,1767,25,6
@@ -77,6 +101,9 @@ Calle Reforma,mapillary,ambos,9,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Reforma,panoramax,A→B,245,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Reforma,panoramax,B→A,20,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Reforma,panoramax,ambos,9,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Reforma,commons,A→B,245,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Reforma,commons,B→A,20,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Reforma,commons,ambos,9,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Reforma,todas,A→B,245,71.0,71.0,63.7,0.0,73.5,2025-07-14,1767,25,6
 Calle Reforma,todas,B→A,20,10.0,10.0,0.0,0.0,10.0,2023-10-28,31,3,3
 Calle Reforma,todas,ambos,9,0.0,0.0,0.0,0.0,0.0,,0,0,0
@@ -84,39 +111,52 @@ Boulevard Vildósola,mapillary,A→B,65,100.0,100.0,43.1,0.0,100.0,2023-10-28,88
 Boulevard Vildósola,mapillary,B→A,65,100.0,100.0,86.2,0.0,100.0,2023-10-28,875,9,3
 Boulevard Vildósola,panoramax,A→B,65,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Vildósola,panoramax,B→A,65,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Vildósola,commons,A→B,65,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Vildósola,commons,B→A,65,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Vildósola,todas,A→B,65,100.0,100.0,43.1,0.0,100.0,2023-10-28,888,9,3
 Boulevard Vildósola,todas,B→A,65,100.0,100.0,86.2,0.0,100.0,2023-10-28,875,9,3
 Boulevard Morelos,mapillary,A→B,109,100.0,100.0,94.5,0.0,100.0,2023-10-25,1642,10,2
 Boulevard Morelos,mapillary,B→A,108,100.0,100.0,88.9,0.0,100.0,2023-10-25,1432,9,2
 Boulevard Morelos,panoramax,A→B,109,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Morelos,panoramax,B→A,108,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Morelos,commons,A→B,109,0.0,0.0,0.0,0.0,1.8,,0,0,0
+Boulevard Morelos,commons,B→A,108,0.0,0.0,0.0,0.0,0.9,,0,0,0
 Boulevard Morelos,todas,A→B,109,100.0,100.0,94.5,0.0,100.0,2023-10-25,1642,10,2
 Boulevard Morelos,todas,B→A,108,100.0,100.0,88.9,0.0,100.0,2023-10-25,1432,9,2
 Boulevard Luis Encinas,mapillary,A→B,149,51.7,51.7,34.2,0.0,98.0,2025-07-16,1041,23,6
 Boulevard Luis Encinas,mapillary,B→A,155,56.8,56.8,41.9,0.0,89.7,2025-07-16,1062,23,6
 Boulevard Luis Encinas,panoramax,A→B,149,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Luis Encinas,panoramax,B→A,155,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Luis Encinas,commons,A→B,149,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Luis Encinas,commons,B→A,155,0.6,0.6,0.0,0.0,1.3,2025-04-03,3,1,3
 Boulevard Luis Encinas,todas,A→B,149,51.7,51.7,34.2,0.0,98.0,2025-07-16,1041,23,6
-Boulevard Luis Encinas,todas,B→A,155,56.8,56.8,41.9,0.0,89.7,2025-07-16,1062,23,6
+Boulevard Luis Encinas,todas,B→A,155,57.4,57.4,41.9,0.0,89.7,2025-07-16,1065,24,9
 Calle Nayarit,mapillary,A→B,1,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Nayarit,mapillary,B→A,44,34.1,34.1,25.0,0.0,100.0,2025-07-16,210,10,3
 Calle Nayarit,mapillary,ambos,18,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Nayarit,panoramax,A→B,1,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Nayarit,panoramax,B→A,44,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Nayarit,panoramax,ambos,18,0.0,0.0,0.0,0.0,0.0,,0,0,0
-Calle Nayarit,todas,A→B,1,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Nayarit,commons,A→B,1,0.0,0.0,0.0,0.0,100.0,,0,0,0
+Calle Nayarit,commons,B→A,44,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Nayarit,commons,ambos,18,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Nayarit,todas,A→B,1,0.0,0.0,0.0,0.0,100.0,,0,0,0
 Calle Nayarit,todas,B→A,44,34.1,34.1,25.0,0.0,100.0,2025-07-16,210,10,3
 Calle Nayarit,todas,ambos,18,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida José S. Healy,mapillary,A→B,70,91.4,91.4,78.6,0.0,91.4,2025-07-16,1154,12,3
 Avenida José S. Healy,panoramax,A→B,70,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida José S. Healy,commons,A→B,70,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida José S. Healy,todas,A→B,70,91.4,91.4,78.6,0.0,91.4,2025-07-16,1154,12,3
 Calle José Carmelo,mapillary,B→A,64,98.4,98.4,93.8,0.0,98.4,2025-07-16,1762,19,4
 Calle José Carmelo,panoramax,B→A,64,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle José Carmelo,commons,B→A,64,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle José Carmelo,todas,B→A,64,98.4,98.4,93.8,0.0,98.4,2025-07-16,1762,19,4
 Calle Ángel García Aburto,mapillary,A→B,40,5.0,5.0,2.5,0.0,5.0,2023-10-29,39,3,2
 Calle Ángel García Aburto,mapillary,ambos,1,0.0,0.0,0.0,0.0,100.0,,0,0,0
 Calle Ángel García Aburto,panoramax,A→B,40,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Ángel García Aburto,panoramax,ambos,1,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Ángel García Aburto,commons,A→B,40,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Ángel García Aburto,commons,ambos,1,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Ángel García Aburto,todas,A→B,40,5.0,5.0,2.5,0.0,5.0,2023-10-29,39,3,2
 Calle Ángel García Aburto,todas,ambos,1,0.0,0.0,0.0,0.0,100.0,,0,0,0
 Boulevard Lázaro Cárdenas,mapillary,A→B,152,7.2,7.2,0.7,0.0,7.9,2023-10-29,80,6,3
@@ -125,13 +165,18 @@ Boulevard Lázaro Cárdenas,mapillary,ambos,126,0.8,0.8,0.0,0.0,0.8,2025-08-17,1
 Boulevard Lázaro Cárdenas,panoramax,A→B,152,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Lázaro Cárdenas,panoramax,B→A,115,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Lázaro Cárdenas,panoramax,ambos,126,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Lázaro Cárdenas,commons,A→B,152,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Lázaro Cárdenas,commons,B→A,115,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Lázaro Cárdenas,commons,ambos,126,0.8,0.8,0.0,0.0,0.8,2024-05-30,1,1,1
 Boulevard Lázaro Cárdenas,todas,A→B,152,7.2,7.2,0.7,0.0,7.9,2023-10-29,80,6,3
 Boulevard Lázaro Cárdenas,todas,B→A,115,1.7,1.7,0.9,0.0,2.6,2023-10-29,64,6,2
-Boulevard Lázaro Cárdenas,todas,ambos,126,0.8,0.8,0.0,0.0,0.8,2025-08-17,19,1,1
+Boulevard Lázaro Cárdenas,todas,ambos,126,1.6,1.6,0.0,0.0,1.6,2025-08-17,20,2,2
 Avenida José López Portillo,mapillary,A→B,74,9.5,9.5,2.7,0.0,9.5,2023-10-29,101,8,2
 Avenida José López Portillo,mapillary,B→A,73,8.2,8.2,2.7,0.0,8.2,2023-10-29,102,8,2
 Avenida José López Portillo,panoramax,A→B,74,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida José López Portillo,panoramax,B→A,73,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida José López Portillo,commons,A→B,74,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida José López Portillo,commons,B→A,73,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida José López Portillo,todas,A→B,74,9.5,9.5,2.7,0.0,9.5,2023-10-29,101,8,2
 Avenida José López Portillo,todas,B→A,73,8.2,8.2,2.7,0.0,8.2,2023-10-29,102,8,2
 Paseo Río Sonora Norte,mapillary,A→B,46,52.2,52.2,50.0,0.0,52.2,2023-10-28,265,4,2
@@ -140,6 +185,9 @@ Paseo Río Sonora Norte,mapillary,ambos,20,100.0,100.0,95.0,0.0,100.0,2023-10-28
 Paseo Río Sonora Norte,panoramax,A→B,46,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Paseo Río Sonora Norte,panoramax,B→A,187,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Paseo Río Sonora Norte,panoramax,ambos,20,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Paseo Río Sonora Norte,commons,A→B,46,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Paseo Río Sonora Norte,commons,B→A,187,0.0,0.0,0.0,0.0,0.5,,0,0,0
+Paseo Río Sonora Norte,commons,ambos,20,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Paseo Río Sonora Norte,todas,A→B,46,52.2,52.2,50.0,0.0,52.2,2023-10-28,265,4,2
 Paseo Río Sonora Norte,todas,B→A,187,89.3,89.3,78.1,0.0,89.3,2023-10-28,1719,17,4
 Paseo Río Sonora Norte,todas,ambos,20,100.0,100.0,95.0,0.0,100.0,2023-10-28,399,7,2
@@ -149,6 +197,9 @@ Paseo Río Sonora Sur,mapillary,ambos,20,100.0,100.0,95.0,0.0,100.0,2023-10-28,3
 Paseo Río Sonora Sur,panoramax,A→B,180,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Paseo Río Sonora Sur,panoramax,B→A,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Paseo Río Sonora Sur,panoramax,ambos,20,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Paseo Río Sonora Sur,commons,A→B,180,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Paseo Río Sonora Sur,commons,B→A,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Paseo Río Sonora Sur,commons,ambos,20,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Paseo Río Sonora Sur,todas,A→B,180,87.8,87.8,86.7,0.0,87.8,2023-10-28,1749,13,3
 Paseo Río Sonora Sur,todas,B→A,3,100.0,100.0,100.0,0.0,100.0,2023-10-23,23,1,1
 Paseo Río Sonora Sur,todas,ambos,20,100.0,100.0,95.0,0.0,100.0,2023-10-28,399,7,2
@@ -158,6 +209,9 @@ Carlos Quintero Arce,mapillary,ambos,40,2.5,2.5,2.5,0.0,2.5,2023-10-26,28,2,1
 Carlos Quintero Arce,panoramax,A→B,87,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Carlos Quintero Arce,panoramax,B→A,89,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Carlos Quintero Arce,panoramax,ambos,40,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Carlos Quintero Arce,commons,A→B,87,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Carlos Quintero Arce,commons,B→A,89,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Carlos Quintero Arce,commons,ambos,40,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Carlos Quintero Arce,todas,A→B,87,71.3,71.3,66.7,0.0,78.2,2025-01-11,1314,19,4
 Carlos Quintero Arce,todas,B→A,89,70.8,70.8,60.7,0.0,78.7,2025-01-11,1310,17,4
 Carlos Quintero Arce,todas,ambos,40,2.5,2.5,2.5,0.0,2.5,2023-10-26,28,2,1
@@ -165,10 +219,13 @@ Boulevard Ganaderos,mapillary,A→B,12,58.3,58.3,16.7,0.0,66.7,2023-10-23,69,3,1
 Boulevard Ganaderos,mapillary,B→A,16,68.8,68.8,25.0,0.0,68.8,2023-10-23,56,3,1
 Boulevard Ganaderos,panoramax,A→B,12,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Ganaderos,panoramax,B→A,16,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Ganaderos,commons,A→B,12,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Ganaderos,commons,B→A,16,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Ganaderos,todas,A→B,12,58.3,58.3,16.7,0.0,66.7,2023-10-23,69,3,1
 Boulevard Ganaderos,todas,B→A,16,68.8,68.8,25.0,0.0,68.8,2023-10-23,56,3,1
 Calle Leandro P. Gaxiola,mapillary,ambos,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Leandro P. Gaxiola,panoramax,ambos,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Leandro P. Gaxiola,commons,ambos,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Leandro P. Gaxiola,todas,ambos,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Rosales,mapillary,A→B,14,64.3,64.3,14.3,0.0,71.4,2025-07-15,90,3,2
 Calle Rosales,mapillary,B→A,48,87.5,87.5,85.4,0.0,87.5,2025-07-15,288,7,5
@@ -176,11 +233,15 @@ Calle Rosales,mapillary,ambos,38,10.5,10.5,7.9,0.0,13.2,2023-10-26,57,2,2
 Calle Rosales,panoramax,A→B,14,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Rosales,panoramax,B→A,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Rosales,panoramax,ambos,38,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Rosales,commons,A→B,14,0.0,0.0,0.0,0.0,7.1,,0,0,0
+Calle Rosales,commons,B→A,48,2.1,2.1,0.0,0.0,6.2,2026-08-29,2,1,2
+Calle Rosales,commons,ambos,38,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Rosales,todas,A→B,14,64.3,64.3,14.3,0.0,71.4,2025-07-15,90,3,2
-Calle Rosales,todas,B→A,48,87.5,87.5,85.4,0.0,87.5,2025-07-15,288,7,5
+Calle Rosales,todas,B→A,48,87.5,87.5,85.4,0.0,87.5,2026-08-29,290,8,7
 Calle Rosales,todas,ambos,38,10.5,10.5,7.9,0.0,13.2,2023-10-26,57,2,2
 Calle Pino Suárez,mapillary,A→B,32,12.5,21.9,3.1,0.0,28.1,2025-01-11,107,8,4
 Calle Pino Suárez,panoramax,A→B,32,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Pino Suárez,commons,A→B,32,0.0,0.0,0.0,0.0,3.1,,0,0,0
 Calle Pino Suárez,todas,A→B,32,12.5,21.9,3.1,0.0,28.1,2025-01-11,107,8,4
 Calle General Reyes,mapillary,A→B,65,100.0,100.0,100.0,0.0,100.0,2025-07-15,1007,10,3
 Calle General Reyes,mapillary,B→A,12,100.0,100.0,100.0,0.0,100.0,2023-10-29,208,2,1
@@ -188,6 +249,9 @@ Calle General Reyes,mapillary,ambos,86,96.5,96.5,96.5,0.0,96.5,2025-07-15,1155,1
 Calle General Reyes,panoramax,A→B,65,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle General Reyes,panoramax,B→A,12,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle General Reyes,panoramax,ambos,86,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle General Reyes,commons,A→B,65,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle General Reyes,commons,B→A,12,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle General Reyes,commons,ambos,86,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle General Reyes,todas,A→B,65,100.0,100.0,100.0,0.0,100.0,2025-07-15,1007,10,3
 Calle General Reyes,todas,B→A,12,100.0,100.0,100.0,0.0,100.0,2023-10-29,208,2,1
 Calle General Reyes,todas,ambos,86,96.5,96.5,96.5,0.0,96.5,2025-07-15,1155,11,5
@@ -195,6 +259,8 @@ Benito Juárez,mapillary,B→A,29,0.0,0.0,0.0,0.0,20.7,,0,0,0
 Benito Juárez,mapillary,ambos,95,0.0,0.0,0.0,0.0,2.1,,0,0,0
 Benito Juárez,panoramax,B→A,29,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Benito Juárez,panoramax,ambos,95,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Benito Juárez,commons,B→A,29,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Benito Juárez,commons,ambos,95,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Benito Juárez,todas,B→A,29,0.0,0.0,0.0,0.0,20.7,,0,0,0
 Benito Juárez,todas,ambos,95,0.0,0.0,0.0,0.0,2.1,,0,0,0
 Camino del Seri,mapillary,A→B,109,96.3,96.3,45.0,0.0,96.3,2023-10-26,1867,9,2
@@ -203,11 +269,15 @@ Camino del Seri,mapillary,ambos,167,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Camino del Seri,panoramax,A→B,109,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Camino del Seri,panoramax,B→A,107,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Camino del Seri,panoramax,ambos,167,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Camino del Seri,commons,A→B,109,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Camino del Seri,commons,B→A,107,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Camino del Seri,commons,ambos,167,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Camino del Seri,todas,A→B,109,96.3,96.3,45.0,0.0,96.3,2023-10-26,1867,9,2
 Camino del Seri,todas,B→A,107,99.1,99.1,91.6,0.0,99.1,2023-10-26,1874,10,2
 Camino del Seri,todas,ambos,167,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Vado del Río,mapillary,ambos,6,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Vado del Río,panoramax,ambos,6,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Vado del Río,commons,ambos,6,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Vado del Río,todas,ambos,6,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Francisco Serna,mapillary,A→B,104,1.9,2.9,1.9,0.0,4.8,2023-10-26,48,4,3
 Boulevard Francisco Serna,mapillary,B→A,104,1.9,2.9,1.0,0.0,4.8,2023-10-26,49,4,3
@@ -215,6 +285,9 @@ Boulevard Francisco Serna,mapillary,ambos,37,8.1,8.1,2.7,0.0,75.7,2023-10-26,28,
 Boulevard Francisco Serna,panoramax,A→B,104,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Francisco Serna,panoramax,B→A,104,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Francisco Serna,panoramax,ambos,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Francisco Serna,commons,A→B,104,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Francisco Serna,commons,B→A,104,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Francisco Serna,commons,ambos,37,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Francisco Serna,todas,A→B,104,1.9,2.9,1.9,0.0,4.8,2023-10-26,48,4,3
 Boulevard Francisco Serna,todas,B→A,104,1.9,2.9,1.0,0.0,4.8,2023-10-26,49,4,3
 Boulevard Francisco Serna,todas,ambos,37,8.1,8.1,2.7,0.0,75.7,2023-10-26,28,2,2
@@ -222,14 +295,19 @@ Avenida Doctor Paliza,mapillary,A→B,19,0.0,0.0,0.0,0.0,89.5,2023-10-26,5,1,1
 Avenida Doctor Paliza,mapillary,ambos,16,6.2,6.2,0.0,0.0,6.2,2025-07-15,18,2,2
 Avenida Doctor Paliza,panoramax,A→B,19,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida Doctor Paliza,panoramax,ambos,16,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida Doctor Paliza,commons,A→B,19,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida Doctor Paliza,commons,ambos,16,0.0,0.0,0.0,0.0,12.5,,0,0,0
 Avenida Doctor Paliza,todas,A→B,19,0.0,0.0,0.0,0.0,89.5,2023-10-26,5,1,1
-Avenida Doctor Paliza,todas,ambos,16,6.2,6.2,0.0,0.0,6.2,2025-07-15,18,2,2
+Avenida Doctor Paliza,todas,ambos,16,6.2,6.2,0.0,0.0,18.8,2025-07-15,18,2,2
 Boulevard Real del Arco,mapillary,A→B,43,11.6,11.6,7.0,0.0,14.0,2025-01-11,142,8,4
 Boulevard Real del Arco,mapillary,B→A,41,9.8,9.8,4.9,0.0,22.0,2025-01-11,91,8,5
 Boulevard Real del Arco,mapillary,ambos,9,11.1,11.1,0.0,0.0,88.9,2023-10-26,14,1,1
 Boulevard Real del Arco,panoramax,A→B,43,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Real del Arco,panoramax,B→A,41,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Real del Arco,panoramax,ambos,9,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Real del Arco,commons,A→B,43,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Real del Arco,commons,B→A,41,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Real del Arco,commons,ambos,9,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Real del Arco,todas,A→B,43,11.6,11.6,7.0,0.0,14.0,2025-01-11,142,8,4
 Boulevard Real del Arco,todas,B→A,41,9.8,9.8,4.9,0.0,22.0,2025-01-11,91,8,5
 Boulevard Real del Arco,todas,ambos,9,11.1,11.1,0.0,0.0,88.9,2023-10-26,14,1,1
@@ -239,6 +317,9 @@ Calle Gastón Madrid,mapillary,ambos,43,23.3,23.3,18.6,0.0,27.9,2025-07-15,105,4
 Calle Gastón Madrid,panoramax,A→B,2,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Gastón Madrid,panoramax,B→A,2,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Gastón Madrid,panoramax,ambos,43,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Gastón Madrid,commons,A→B,2,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Gastón Madrid,commons,B→A,2,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Gastón Madrid,commons,ambos,43,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Gastón Madrid,todas,A→B,2,0.0,0.0,0.0,0.0,0.0,2025-07-14,14,1,1
 Calle Gastón Madrid,todas,B→A,2,50.0,50.0,0.0,0.0,100.0,2025-07-14,18,1,1
 Calle Gastón Madrid,todas,ambos,43,23.3,23.3,18.6,0.0,27.9,2025-07-15,105,4,2
@@ -246,28 +327,37 @@ Boulevard Ignacio Salazar,mapillary,A→B,35,0.0,0.0,0.0,0.0,82.9,,0,0,0
 Boulevard Ignacio Salazar,mapillary,B→A,52,1.9,1.9,1.9,0.0,53.8,2023-10-29,22,2,2
 Boulevard Ignacio Salazar,panoramax,A→B,35,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Ignacio Salazar,panoramax,B→A,52,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Ignacio Salazar,commons,A→B,35,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Ignacio Salazar,commons,B→A,52,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Ignacio Salazar,todas,A→B,35,0.0,0.0,0.0,0.0,82.9,,0,0,0
 Boulevard Ignacio Salazar,todas,B→A,52,1.9,1.9,1.9,0.0,53.8,2023-10-29,22,2,2
 Avenida Mazatán,mapillary,ambos,48,10.4,10.4,6.2,0.0,10.4,2023-10-29,63,5,1
 Avenida Mazatán,panoramax,ambos,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida Mazatán,commons,ambos,48,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida Mazatán,todas,ambos,48,10.4,10.4,6.2,0.0,10.4,2023-10-29,63,5,1
 Calle José Obregón,mapillary,B→A,2,100.0,100.0,50.0,0.0,100.0,2025-01-11,60,5,2
 Calle José Obregón,mapillary,ambos,33,12.1,12.1,3.0,0.0,12.1,2025-07-14,102,8,3
 Calle José Obregón,panoramax,B→A,2,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle José Obregón,panoramax,ambos,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle José Obregón,commons,B→A,2,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle José Obregón,commons,ambos,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle José Obregón,todas,B→A,2,100.0,100.0,50.0,0.0,100.0,2025-01-11,60,5,2
 Calle José Obregón,todas,ambos,33,12.1,12.1,3.0,0.0,12.1,2025-07-14,102,8,3
 Calle Gustavo Muñoz,mapillary,ambos,41,9.8,9.8,4.9,0.0,14.6,2025-07-14,101,6,2
 Calle Gustavo Muñoz,panoramax,ambos,41,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Gustavo Muñoz,commons,ambos,41,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Gustavo Muñoz,todas,ambos,41,9.8,9.8,4.9,0.0,14.6,2025-07-14,101,6,2
 Arreola,mapillary,ambos,41,9.8,9.8,4.9,0.0,12.2,2025-07-14,96,6,2
 Arreola,panoramax,ambos,41,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Arreola,commons,ambos,41,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Arreola,todas,ambos,41,9.8,9.8,4.9,0.0,12.2,2025-07-14,96,6,2
 Calle Gándara,mapillary,ambos,49,10.2,10.2,4.1,0.0,12.2,2025-07-14,108,6,3
 Calle Gándara,panoramax,ambos,49,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Gándara,commons,ambos,49,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Gándara,todas,ambos,49,10.2,10.2,4.1,0.0,12.2,2025-07-14,108,6,3
 Calle Américas,mapillary,ambos,55,0.0,0.0,0.0,0.0,1.8,,0,0,0
 Calle Américas,panoramax,ambos,55,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Américas,commons,ambos,55,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Américas,todas,ambos,55,0.0,0.0,0.0,0.0,1.8,,0,0,0
 Calle 14 de Abril,mapillary,A→B,10,20.0,20.0,10.0,0.0,20.0,2025-01-11,37,3,2
 Calle 14 de Abril,mapillary,B→A,10,10.0,10.0,10.0,0.0,20.0,2025-01-11,36,3,2
@@ -275,35 +365,47 @@ Calle 14 de Abril,mapillary,ambos,33,12.1,12.1,9.1,0.0,18.2,2025-07-14,76,7,3
 Calle 14 de Abril,panoramax,A→B,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle 14 de Abril,panoramax,B→A,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle 14 de Abril,panoramax,ambos,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle 14 de Abril,commons,A→B,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle 14 de Abril,commons,B→A,10,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle 14 de Abril,commons,ambos,33,3.0,3.0,0.0,0.0,3.0,2025-05-22,8,1,8
 Calle 14 de Abril,todas,A→B,10,20.0,20.0,10.0,0.0,20.0,2025-01-11,37,3,2
 Calle 14 de Abril,todas,B→A,10,10.0,10.0,10.0,0.0,20.0,2025-01-11,36,3,2
-Calle 14 de Abril,todas,ambos,33,12.1,12.1,9.1,0.0,18.2,2025-07-14,76,7,3
+Calle 14 de Abril,todas,ambos,33,15.2,15.2,9.1,0.0,21.2,2025-07-14,84,8,11
 Calle General Piña,mapillary,B→A,51,100.0,100.0,100.0,0.0,100.0,2025-07-16,1635,29,4
 Calle General Piña,mapillary,ambos,105,76.2,76.2,76.2,0.0,76.2,2025-07-15,691,7,3
 Calle General Piña,panoramax,B→A,51,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle General Piña,panoramax,ambos,105,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle General Piña,commons,B→A,51,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle General Piña,commons,ambos,105,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle General Piña,todas,B→A,51,100.0,100.0,100.0,0.0,100.0,2025-07-16,1635,29,4
 Calle General Piña,todas,ambos,105,76.2,76.2,76.2,0.0,76.2,2025-07-15,691,7,3
 Calle Yáñez,mapillary,B→A,57,94.7,94.7,66.7,0.0,94.7,2025-07-14,780,6,4
 Calle Yáñez,mapillary,ambos,56,3.6,3.6,3.6,0.0,5.4,2025-07-14,146,4,3
 Calle Yáñez,panoramax,B→A,57,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Yáñez,panoramax,ambos,56,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Yáñez,commons,B→A,57,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Yáñez,commons,ambos,56,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Yáñez,todas,B→A,57,94.7,94.7,66.7,0.0,94.7,2025-07-14,780,6,4
 Calle Yáñez,todas,ambos,56,3.6,3.6,3.6,0.0,5.4,2025-07-14,146,4,3
 Calle Garmendia,mapillary,A→B,61,4.9,4.9,1.6,0.0,16.4,2025-01-11,34,3,2
 Calle Garmendia,mapillary,ambos,23,0.0,30.4,30.4,0.0,30.4,2022-09-14,343,8,1
 Calle Garmendia,panoramax,A→B,61,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Garmendia,panoramax,ambos,23,0.0,0.0,0.0,0.0,0.0,,0,0,0
-Calle Garmendia,todas,A→B,61,4.9,4.9,1.6,0.0,16.4,2025-01-11,34,3,2
+Calle Garmendia,commons,A→B,61,0.0,0.0,0.0,0.0,1.6,,0,0,0
+Calle Garmendia,commons,ambos,23,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Garmendia,todas,A→B,61,4.9,4.9,1.6,0.0,18.0,2025-01-11,34,3,2
 Calle Garmendia,todas,ambos,23,0.0,30.4,30.4,0.0,30.4,2022-09-14,343,8,1
 Avenida Quintana Roo,mapillary,ambos,49,14.3,14.3,4.1,0.0,16.3,2025-07-16,106,8,2
 Avenida Quintana Roo,panoramax,ambos,49,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida Quintana Roo,commons,ambos,49,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida Quintana Roo,todas,ambos,49,14.3,14.3,4.1,0.0,16.3,2025-07-16,106,8,2
 Calle Quijada,mapillary,ambos,47,0.0,0.0,0.0,0.0,8.5,,0,0,0
 Calle Quijada,panoramax,ambos,47,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Calle Quijada,commons,ambos,47,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Calle Quijada,todas,ambos,47,0.0,0.0,0.0,0.0,8.5,,0,0,0
 Avenida Luis Orci,mapillary,ambos,73,27.4,27.4,16.4,0.0,31.5,2025-07-15,391,12,4
 Avenida Luis Orci,panoramax,ambos,73,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Avenida Luis Orci,commons,ambos,73,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Avenida Luis Orci,todas,ambos,73,27.4,27.4,16.4,0.0,31.5,2025-07-15,391,12,4
 Boulevard Las Torres,mapillary,A→B,33,3.0,3.0,0.0,0.0,6.1,2023-10-29,19,2,2
 Boulevard Las Torres,mapillary,B→A,33,3.0,3.0,0.0,0.0,6.1,2023-10-29,19,2,2
@@ -311,6 +413,9 @@ Boulevard Las Torres,mapillary,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Las Torres,panoramax,A→B,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Las Torres,panoramax,B→A,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Las Torres,panoramax,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Las Torres,commons,A→B,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Las Torres,commons,B→A,33,0.0,0.0,0.0,0.0,0.0,,0,0,0
+Boulevard Las Torres,commons,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0
 Boulevard Las Torres,todas,A→B,33,3.0,3.0,0.0,0.0,6.1,2023-10-29,19,2,2
 Boulevard Las Torres,todas,B→A,33,3.0,3.0,0.0,0.0,6.1,2023-10-29,19,2,2
 Boulevard Las Torres,todas,ambos,3,0.0,0.0,0.0,0.0,0.0,,0,0,0

@@ -3,7 +3,7 @@
 Medida: % de estaciones cada 50 m (por calzada OSM A→B / B→A / ambos) con ≥1 foto a ≤25 m. Datos: `docs/evaluacion/cobertura_imagenes.csv`
 (51 vías × fuente × calzada: 2023+, 2020+, 2020+ a ≤10 m, panorámica, cualquier época, fecha más reciente, nº secuencias/usuarios) y
 `docs/evaluacion/cobertura_brechas.csv` (tramos sin foto 2020+, con razón y coordenada). Código: `platinus/fuente_fotos.py`,
-`scripts/cobertura_imagenes.py`, `tests/test_fuente_fotos.py` (sin red). Caché `data/fotos/`.
+`scripts/cobertura_imagenes.py` (fuentes: mapillary, panoramax, commons, todas), `tests/test_fuente_fotos.py` (sin red). Caché `data/fotos/`.
 
 ## Resultado: NO se alcanza 100 %; el techo es Mapillary
 | Métrica (51 vías, estaciones agrupadas) | ≥80 % | 50–80 % | <50 % | <10 % |
@@ -31,19 +31,23 @@ Quiroga 5/42, Á. García Aburto 5/7, López Portillo 9/9, G. Muñoz 10/15, Arre
 Solidaridad (26), Orci, Progreso (42), Mendoza (47), Yáñez (50). Razón dominante: Mapillary no tiene secuencias recientes en esas calles
 (calles interiores) o solo una calzada recorrida. Los tramos «ambos» (vías bidireccionales de OSM) suelen dar 0 %.
 
-## Otras fuentes (consultas reales 2026-12-02)
+## Otras fuentes (consultas reales 2026-12-02; hosts ya permitidos)
 | Fuente | Resultado |
 |---|---|
-| Panoramax (`api.panoramax.xyz`, `panoramax.openstreetmap.fr`) | 0 fotos: search vacío, teselas `/api/map` 204 en Hermosillo/Sonora. Integrado en `fuente_fotos.fotos_panoramax` (repetir cuando cambie) |
-| KartaView (`api.openstreetcam.org`) | Conecta el proxy pero el TLS no responde (origen caído); `kartaview.org/1.0/list/nearby-photos` = 404. Sin datos |
-| OAM | 1 escena (2020-01-17, 7.5 cm, ≈0.3 km², colonia); sin nuevas |
-| Maxar Open Data | 55 eventos; ninguno en México |
-| Panorámicas / Hivemapper / Flickr / Commons / Wikiloc / Mapilio | Bloqueados por el proxy (ver abajo); no probados |
+| Panoramax (`api.panoramax.xyz`, `.openstreetmap.fr`, `panoramax.ign.fr`) | 0 fotos: search vacío en Hermosillo/Sonora; teselas 204. Integrado (`fotos_panoramax`) |
+| Wikimedia Commons (`fotos_commons`, geosearch+imageinfo) | 330 fotos con coordenadas en la ciudad (2020+: ≈140, monumentos/plazas); solo 21 a ≤25 m de las 51 vías; ganancia ≈0 (14 de Abril +1.9 pp). Exige User-Agent y límite 429 estricto (celdas con caché) |
+| Flickr | `api.flickr.com` responde pero exige **clave de API** (error 100). Cuenta gratuita no comercial: https://www.flickr.com/services/apps/create/noncommercial/ (el usuario debe crearla; luego `FLICKR_KEY`). Expectativa baja: fotos sueltas, no secuencias |
+| Bee Maps / Hivemapper | API (`beemaps.com/api/developer`, docs en `/api/developer/docs`) exige clave Basic y cobra créditos por consulta y USD por vista de imagen: **de pago, descartado**. Hivemapper web sin API pública |
+| Mapilio | App web (`mapilio.com/app`) lee teselas vectoriales de `geo.mapilio.com/map/{x}/{y}/{z}`, `…/features/{x}/{y}/{z}` y `geo.mapilio.com/mapilio/ows` (WFS); `api.mapilio.com` es solo API de ML. **Pendiente: permitir `geo.mapilio.com`, `end.mapilio.com`, `cdn.mapilio.com`** para medir cobertura Hermosillo |
+| KartaView (`api.openstreetcam.org`) | TLS sin respuesta (origen caído); `kartaview.org/1.0/...` 404 |
+| Wikiloc, Trek View, Zenodo/figshare/Kaggle/Mendeley | Wikiloc sin API de fotos; Trek View y los repositorios de datos siguen bloqueados (Hugging Face sí). Sin dataset geotag de México hallado |
+| OAM / Maxar Open Data | 1 escena OAM (2020, 0.3 km²); Maxar 55 eventos, ninguno en México |
+
+Resultado combinado (Mapillary+Panoramax+Commons): sin cambio material (global 2023+ 41.9 %, 18 vías <10 %, 10 vías ≥80 %).
 
 ## Hosts a permitir (exactos)
-`commons.wikimedia.org`, `api.flickr.com`, `www.flickr.com`, `live.staticflickr.com`, `upload.wikimedia.org`, `panoramax.ign.fr`,
-`api.mapilio.com`, `api.beesmaps.com` / `hivemapper.com`, `wikiloc.com`. Expectativa baja: fotos sueltas (Commons/Flickr) no cubren calles
-50 m a 50 m; Bee Maps/Hivemapper requiere clave (probable tier de pago o solicitud). Prohibidos: Google/Bing/Apple/Yandex.
+`geo.mapilio.com`, `end.mapilio.com`, `cdn.mapilio.com` (única fuente nueva con posibilidad real). Opcional: `zenodo.org`, `api.figshare.com`.
+Prohibidos: Google/Bing/Apple/Yandex.
 
 ## Conclusión
 Con fuentes abiertas accesibles, la cobertura reciente de las 51 vías es ~42 % de estaciones; ~16 vías <10 %. Cerrar brechas exige captura nueva

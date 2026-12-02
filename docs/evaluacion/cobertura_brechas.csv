@@ -203,12 +203,13 @@ Boulevard Luis Encinas,B→A,0,92,solo fotos anteriores a 2020,-110.98817,29.093
 Boulevard Luis Encinas,B→A,0,150,solo fotos anteriores a 2020,-110.97409,29.09178
 Boulevard Luis Encinas,B→A,0,30,solo fotos anteriores a 2020,-110.97381,29.09166
 Boulevard Luis Encinas,B→A,0,250,solo fotos anteriores a 2020,-110.93591,29.07871
-Boulevard Luis Encinas,B→A,650,1493,solo fotos anteriores a 2020,-110.94209,29.08084
+Boulevard Luis Encinas,B→A,650,700,foto 2020+ a 25-50 m (fuera de umbral),-110.94209,29.08084
+Boulevard Luis Encinas,B→A,750,1493,solo fotos anteriores a 2020,-110.94306,29.08113
 Boulevard Luis Encinas,B→A,0,186,solo fotos anteriores a 2020,-110.93418,29.07801
 Boulevard Luis Encinas,B→A,650,1050,solo fotos anteriores a 2020,-110.93013,29.07837
 Boulevard Luis Encinas,B→A,0,50,solo fotos anteriores a 2020,-110.95031,29.08317
 Boulevard Luis Encinas,B→A,400,581,solo fotos anteriores a 2020,-110.99322,29.09397
-Calle Nayarit,A→B,0,47,ninguna foto a menos de 50 m,-110.95314,29.09523
+Calle Nayarit,A→B,0,47,solo fotos anteriores a 2020,-110.95314,29.09523
 Calle Nayarit,B→A,0,500,solo fotos anteriores a 2020,-110.95368,29.09517
 Calle Nayarit,B→A,550,650,solo fotos anteriores a 2020,-110.95928,29.09448
 Calle Nayarit,B→A,700,950,solo fotos anteriores a 2020,-110.9608,29.09428
@@ -242,7 +243,8 @@ Boulevard Lázaro Cárdenas,B→A,0,1250,solo fotos anteriores a 2020,-110.99236
 Boulevard Lázaro Cárdenas,B→A,1300,1894,ninguna foto a menos de 50 m,-110.98087,29.11834
 Boulevard Lázaro Cárdenas,B→A,0,24,ninguna foto a menos de 50 m,-110.99269,29.1245
 Boulevard Lázaro Cárdenas,B→A,0,3250,ninguna foto a menos de 50 m,-110.97814,29.05177
-Boulevard Lázaro Cárdenas,ambos,0,2600,ninguna foto a menos de 50 m,-111.02178,29.13111
+Boulevard Lázaro Cárdenas,ambos,0,750,ninguna foto a menos de 50 m,-111.02178,29.13111
+Boulevard Lázaro Cárdenas,ambos,800,2600,ninguna foto a menos de 50 m,-111.01385,29.13304
 Boulevard Lázaro Cárdenas,ambos,2650,3148,ninguna foto a menos de 50 m,-110.99699,29.12671
 Boulevard Lázaro Cárdenas,ambos,0,1800,ninguna foto a menos de 50 m,-111.02368,29.13062
 Boulevard Lázaro Cárdenas,ambos,0,1200,ninguna foto a menos de 50 m,-111.04091,29.12498
@@ -349,10 +351,10 @@ Boulevard Francisco Serna,ambos,0,24,solo fotos anteriores a 2020,-110.96463,29.
 Avenida Doctor Paliza,A→B,0,550,solo fotos anteriores a 2020,-110.97331,29.0733
 Avenida Doctor Paliza,A→B,0,244,solo fotos anteriores a 2020,-110.96749,29.07382
 Avenida Doctor Paliza,A→B,0,134,solo fotos anteriores a 2020,-110.97467,29.07314
-Avenida Doctor Paliza,ambos,0,150,foto 2020+ a 25-50 m (fuera de umbral),-110.95826,29.07464
+Avenida Doctor Paliza,ambos,0,150,solo fotos anteriores a 2020,-110.95826,29.07464
 Avenida Doctor Paliza,ambos,0,350,ninguna foto a menos de 50 m,-110.965,29.07403
 Avenida Doctor Paliza,ambos,0,100,foto 2020+ a 25-50 m (fuera de umbral),-110.96131,29.07436
-Avenida Doctor Paliza,ambos,150,299,ninguna foto a menos de 50 m,-110.95978,29.0745
+Avenida Doctor Paliza,ambos,150,299,solo fotos anteriores a 2020,-110.95978,29.0745
 Boulevard Real del Arco,A→B,50,450,foto 2020+ a 25-50 m (fuera de umbral),-110.9797,29.08453
 Boulevard Real del Arco,A→B,550,950,foto 2020+ a 25-50 m (fuera de umbral),-110.97995,29.08897
 Boulevard Real del Arco,A→B,0,150,ninguna foto a menos de 50 m,-110.98247,29.08311
@@ -420,7 +422,7 @@ Calle 14 de Abril,A→B,50,450,ninguna foto a menos de 50 m,-110.96932,29.08642
 Calle 14 de Abril,B→A,0,450,solo fotos anteriores a 2020,-110.97,29.08986
 Calle 14 de Abril,ambos,50,1150,solo fotos anteriores a 2020,-110.97011,29.09075
 Calle 14 de Abril,ambos,1200,1250,ninguna foto a menos de 50 m,-110.97178,29.10103
-Calle 14 de Abril,ambos,1300,1600,foto 2020+ a 25-50 m (fuera de umbral),-110.97192,29.10192
+Calle 14 de Abril,ambos,1300,1550,foto 2020+ a 25-50 m (fuera de umbral),-110.97192,29.10192
 Calle General Piña,ambos,4000,4696,ninguna foto a menos de 50 m,-110.97219,29.14661
 Calle General Piña,ambos,0,50,ninguna foto a menos de 50 m,-110.97297,29.15715
 Calle General Piña,ambos,0,482,ninguna foto a menos de 50 m,-110.97231,29.15284
@@ -432,7 +434,7 @@ Calle Yáñez,ambos,0,1250,ninguna foto a menos de 50 m,-110.96363,29.12657
 Calle Yáñez,ambos,0,300,foto 2020+ a 25-50 m (fuera de umbral),-110.96624,29.1429
 Calle Yáñez,ambos,0,575,ninguna foto a menos de 50 m,-110.96543,29.13776
 Calle Garmendia,A→B,0,1500,solo fotos anteriores a 2020,-110.95664,29.08947
-Calle Garmendia,A→B,0,282,ninguna foto a menos de 50 m,-110.95406,29.07621
+Calle Garmendia,A→B,0,282,solo fotos anteriores a 2020,-110.95406,29.07621
 Calle Garmendia,A→B,0,250,foto 2020+ a 25-50 m (fuera de umbral),-110.95455,29.07872
 Calle Garmendia,A→B,300,678,solo fotos anteriores a 2020,-110.9551,29.08138
 Calle Garmendia,A→B,50,500,solo fotos anteriores a 2020,-110.95585,29.08536
