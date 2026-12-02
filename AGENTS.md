@@ -22,7 +22,7 @@
   Resultados negativos en `docs/research/`.
 - **Consumo de tokens (prioridad alta)**: leer por rangos/grep, nunca archivos completos sin necesidad; salidas ≤ 30 líneas
   (`| tail`, `| head`, `-q`); pruebas relevantes primero (`-k`), suite completa solo antes de PR; procesamiento masivo con
-  scripts Python; no consultar GitHub repetidamente; no esperar con sondeos ni ciclos de notificaciones; imágenes solo si
+  scripts Python; no consultar GitHub repetidamente; no esperar con sondeos ni ciclos de notificaciones (si hay que esperar: una sola espera `while kill -0 <PID>; do sleep 60; done`; nunca `pgrep -f`, se detecta a sí mismo); imágenes solo si
   son indispensables y reducidas; no repetir lo ya documentado; respuestas extremadamente breves; caché para consultas externas
   (`scripts/cached_fetch.sh`, `scripts/docs.sh`); máx. 3 reintentos por fallo.
 - **Modelos**: Sonnet principal; Haiku para búsqueda/resúmenes; Opus solo con petición explícita o fallo tras 3 intentos.

@@ -148,3 +148,5 @@ distintas pueden diferir por cambios reales de la vía entre 2010 y 2020.
   Camino del Seri, Boulevard Francisco Serna, Avenida Mazatán, Avenida Quintana Roo.
 - m2/m fuera de [6,60] (criterio provisional): Calle Leandro P. Gaxiola 5.78, Vado del Río 4.69 y las de cobertura 0 con 0.0.
 - Sin referencia independiente: son cifras del motor, no validación de precisión.
+
+> Parcial 2026-12-02: 8 vialidades con 0 % de cobertura en este lote son sospechosas (antes tenían cobertura); pendiente de revisión antes de usar sus cifras.
