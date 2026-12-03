@@ -5,7 +5,8 @@ terreno, ≥ 3 m a lo largo del perfil, sobre huella OSM/Microsoft con colchón 
 motor más allá del límite pasa a `incierto` (causa `limite_fisico_mds`; puede ser obra posterior a
 2019 o error del MDS), salvo la parte cubierta por una huella de edificio, que pasa a `excluido`.
 Sin MDS para la estación: sin efecto (v6).
-El MDS deja de ser prueba independiente para el motor que lo usa. Activar: PLATINUS_MDS_LIMITE=1.
+El MDS deja de ser prueba independiente para el motor que lo usa.
+Activo por defecto; desactivar: PLATINUS_MDS_LIMITE=0 (= v6).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ _CACHE: dict = {}
 
 
 def activo() -> bool:
-    return os.getenv("PLATINUS_MDS_LIMITE", "0").strip().lower() in {"1", "true", "si", "sí", "on"}
+    return os.getenv("PLATINUS_MDS_LIMITE", "1").strip().lower() in {"1", "true", "si", "sí", "on"}
 
 
 def huellas_utm(bbox=None):
