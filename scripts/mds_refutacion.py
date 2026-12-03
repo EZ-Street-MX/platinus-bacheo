@@ -173,7 +173,8 @@ def main() -> None:
         print(f"{nombre[:28]:28s} cob={cob[nombre]:5.1f}% tope={area:10.0f} n_tramo_lado={sum(r['via'] == nombre for r in filas)}")
     # tramos y tasas
     out = RAIZ / "docs" / "evaluacion"
-    with (out / "mds_tramos.csv").open("w", newline="", encoding="utf-8") as f:
+    suf = "" if (va, vb) == ("v5", "v6") else f"_{va}_{vb}"  # otros pares: archivos aparte, sin tocar rango_m2
+    with (out / f"mds_tramos{suf}.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(filas[0]))
         w.writeheader()
         w.writerows(filas)
@@ -202,12 +203,18 @@ def main() -> None:
             a, b = ic_boot(vc, rs, lambda m: dif(m, **kw))
             fila |= {f"dif_{va}_menos_{vb}_pp": round(dif(rs, **kw), 1), "ic_dif": f"[{a:.1f}; {b:.1f}]"}
             tasas.append(fila)
-    with (out / "mds_tasas.csv").open("w", newline="", encoding="utf-8") as f:
+    with (out / f"mds_tasas{suf}.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(tasas[0]))
         w.writeheader()
         w.writerows(tasas)
     # rango_m2.csv: añade columnas sin tocar las demás
     ruta = out / "rango_m2.csv"
+    if suf:
+        print(f"tope total {sum(tope.values()):,.0f} m²")
+        for t in tasas:
+            if t["variante"] == "primario":
+                print(t)
+        return
     with ruta.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     for r in rows:
