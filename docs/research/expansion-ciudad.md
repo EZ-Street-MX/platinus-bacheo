@@ -22,11 +22,29 @@ en git: `docs/evaluacion/expansion_ciudad.csv` y `expansion_ciudad_resumen.json`
 | Tramos post-2017 | 23.3 km (0.64 % de la red); 16.5 km sin evidencia de calzada en S2 |
 | m2 estimados (mín – est – máx) | 32,960 – 53,398 – 85,492 (residential 19 k, service 10 k, primary 8 k, trunk 6 k) |
 
+## Extensión 2010→2017 (Landsat 5 → Landsat 8, 30 m)
+`scripts/landsat_compuestos.py` (Planetary Computer, SAS gratuito; 8 escenas mar-jun cada una, máscara QA_PIXEL) y
+`scripts/expansion_ciudad.py --periodo 2010_2017` (misma metodología y z=3; ventana 150 m = 5 px, 2 ha = 22 px; máscara a 10 m).
+El ancho S2 de los tramos se mide sobre el compuesto S2 2017. Salidas: `data/resultados/reciente_ciudad_2010_2017/`,
+`docs/evaluacion/expansion_ciudad_2010_2017{.csv,_resumen.json}`. Reportado por separado de 2017→2025.
+
+| | 2010→2017 | 2017→2025 |
+|---|---|---|
+| Zona (z=3) | 24.4 km2 | 9.8 km2 |
+| km OSM en zona (% de 3,640 km) | 108.3 km (2.98 %) | 23.3 km (0.64 %) |
+| km sin evidencia de calzada en S2 | 79.6 | 16.5 |
+| m2 estimados mín – est – máx | 104,913 – 179,011 – 331,530 | 32,960 – 53,398 – 85,492 |
+| Sensibilidad z=2.5 / z=2.0 (km, %) | 182 (5.0 %) / 298 (8.2 %) | 56 (1.5 %) / 184 (5.1 %) |
+
+Acumulado z=3: ~131 km (3.6 %) de red OSM posterior al vuelo INEGI 2010 (zonas casi sin traslape; sumar con cautela).
+Validación débil: `posible_obra_nueva` (cambio_sentinel2, 2017→2025) cae 10.9 % en la zona 2010→2017 y `sin_cambio` 1.4 %.
+**Efecto sobre el motor v7** (ortofoto 2010; 51 vías, polígonos incierto/rechazado): solo 2.7 % de los de causa `fallo_algoritmo`
+(29 mil de 759 mil m2) y <2 % de las demás causas caen en la zona 2010→2017: en esas 51 vías el incierto NO se explica sobre todo
+por obra posterior a 2010 detectable con esta heurística. La zona afecta sobre todo a la periferia fuera de las 51 vías.
+
 ## Limitaciones (importantes)
-- **"Antes" es 2017, no 2010.** Landsat 5 existe en Element84/MPC (LT05 2010, nubes 0 %), pero los píxeles no son accesibles aquí:
-  `usgs-landsat` (S3) es requester-pays (403) y `landsateuwest.blob.core.windows.net` está bloqueado por el proxy. Por tanto el
-  crecimiento 2010→2017 NO se detecta; con Landsat 5 (30 m) se podría extender. El "antes" 2010 se probó con la textura (desv.
-  del gris en 10x10 px) de las 41 hojas INEGI 1 m: no separa tramos nuevos de viejos (a umbral 14, 41 % vs 43 %), descartada.
+- (Superado por la extensión) Con solo S2, el "antes" era 2017. La textura de la ortofoto INEGI 1 m como "antes" 2010 se probó y
+  no separa tramos nuevos de viejos (umbral 14: 41 % vs 43 %); descartada.
 - **Muy sensible al umbral y sin verdad terreno**: z=2.0 → 49.5 km2 de zona, 184 km (5.1 %), 0.51–1.21 M m2; z=2.5 → 22 km2,
   56 km (1.5 %), 0.11–0.27 M m2; z=3.0 → 9.8 km2, 23 km (0.64 %). Validación débil: de 248 tramos `posible_obra_nueva`
   (cambio_sentinel2) solo 1.2 % (z=3) a 23 % (z=2) caen en la zona; los 13,871 polígonos "via_no_visible" del motor v4 casi no
