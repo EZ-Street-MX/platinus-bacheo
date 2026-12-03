@@ -71,6 +71,8 @@ def _fuentes() -> dict[str, tuple[str, Path]]:
                            ("rec", "reciente_ciudad_2010_2017", "*.geojson")):
         pref = f"{tipo}/" + ("10_" if sub.endswith("2017") else "")
         for p in sorted((r / sub).glob(pat)) if (r / sub).is_dir() else []:
+            if tipo == "v7" and (r / "v8" / p.name).exists():  # vías prioritarias: motor vigente v8
+                p = r / "v8" / p.name
             out[f"{pref}{p.stem}"] = (tipo, p)
     return out
 
