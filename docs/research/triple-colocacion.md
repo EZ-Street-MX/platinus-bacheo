@@ -44,3 +44,19 @@ lados saturados a la cota 28.3 %; tramos con algún lado saturado 58.3 %; con la
 - n efectivo menor (tramos contiguos autocorrelacionados; el bootstrap por vía lo compensa solo en parte, 17 vías); 63 % de tramos con B cae en cruces.
 - Cobertura de B: 19 vías (calles pequeñas, 8–12 m), poco representativas de bulevares; σ_C sobre calles estrechas es de la magnitud del ancho.
 - Cambio real no detectado por S2 (heurística) contamina σ_A y σ_B.
+
+### Variograma del borde por clase de ancho (#154)
+
+`python -m scripts.variograma_borde --residuos RUTA.csv` ajusta residuos
+motor menos Mapillary por clase, emparejados dentro de un mismo way y por
+estación métrica, con bootstrap de vías. La meseta descuenta 5.29² m² de
+varianza Mapillary, suponiendo error independiente entre tramos. Se
+divide la varianza de ancho restante entre dos para obtener la varianza
+por borde bajo el supuesto de lados independientes. El IC teórico usa
+σ_A = σ_b√(2ℓP) sobre medido + inferido. No cubre cambios, sesgos ni la
+incertidumbre por datos faltantes.
+
+Con `anchos_fusionados.csv` se obtuvieron 557, 32 y 321 pares en las tres
+clases. Ningún ajuste identificó un alcance interior positivo con los
+límites fijados de 20–2400 m. El CSV deja los parámetros vacíos y el
+presupuesto evita crear intervalos por variograma para esas clases.

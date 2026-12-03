@@ -80,7 +80,7 @@ def perimetro_utm(geoms_4326: list) -> float:
     return float(u.simplify(SIMPLIFICA_M, preserve_topology=True).length)
 
 
-def presupuesto_via(v: dict, slug: str = "") -> list[dict]:
+def presupuesto_via(v: dict, slug: str = "", parametros=None) -> list[dict]:
     """Filas (una por σ_b × modelo) para una vialidad del JSON de resultados."""
     cat = v.get("m2_por_categoria") or {}
     med, inf, inc = (float(cat.get(k) or 0.0) for k in ("medido", "inferido", "incierto"))
@@ -94,6 +94,10 @@ def presupuesto_via(v: dict, slug: str = "") -> list[dict]:
         "incierto_m2": round(inc, 1),
         "perimetro_m": round(p, 1),
         "sigma_cuantizacion_m2": round(sq, 1),
+        "clase_ancho": "",
+        "ell_m": "",
+        "ic95_inferior_m2": "",
+        "ic95_superior_m2": "",
     }
     filas = []
     for sb in SIGMAS_B_M:
@@ -113,6 +117,17 @@ def presupuesto_via(v: dict, slug: str = "") -> list[dict]:
                     "nota": NOTA,
                 }
             )
+    if parametros:
+        clase, ell, sb = parametros
+        sigma = sb * math.sqrt(2 * ell * p)
+        lo, hi = intervalo(a, 0, sigma)
+        filas.append(base | {
+            "clase_ancho": clase, "ell_m": ell, "sigma_b_m": sb, "modelo": "variograma",
+            "sigma_area_m2": round(sigma, 1),
+            "ic95_inferior_m2": round(lo, 1), "ic95_superior_m2": round(hi, 1),
+            "ic95_inf_m2": "", "ic95_sup_m2": "", "semiancho_rel_pct": "",
+            "nota": "IC95 teórico de borde sobre medido+inferido; sin validación independiente",
+        })
     return filas
 
 
@@ -130,13 +145,32 @@ def main(argv=None) -> int:
     datos = Path(os.environ.get("PLATINUS_DATA_DIR", "data"))
     ap.add_argument("--dir", type=Path, default=datos / "resultados" / "nuevo")
     ap.add_argument("--csv", type=Path, default=CSV_DEF)
+    from scripts.variograma_borde import FUSIONADOS, SALIDA, clase_ancho
+
+    ap.add_argument("--variograma", type=Path, default=SALIDA)
+    ap.add_argument("--anchos", type=Path, default=FUSIONADOS, help="CSV con anchos Mapillary por tramo")
     a = ap.parse_args(argv)
+    variograma, anchos = {}, {}
+    if a.variograma.is_file():
+        with a.variograma.open(encoding="utf-8") as archivo:
+            variograma = {
+                r["clase_ancho"]: (r["clase_ancho"], float(r["ell_m"]), float(r["sigma_b_m"]))
+                for r in csv.DictReader(archivo) if r["ell_m"] and r["sigma_b_m"]
+            }
+    if variograma and a.anchos.is_file():
+        with a.anchos.open(encoding="utf-8") as archivo:
+            for r in csv.DictReader(archivo):
+                ancho = float(r.get("B") or r.get("B_2023_m") or "nan")
+                if math.isfinite(ancho) and ancho > 0 and not r.get("excluido"):
+                    anchos.setdefault(r["via"], []).append(ancho)
     filas = []
     for ruta in sorted(a.dir.glob("*.json")):
         d = json.loads(ruta.read_text())
         for v in d.get("vialidades", []):
             if v.get("encontrada"):
-                filas += presupuesto_via(v, ruta.stem)
+                valores = anchos.get(ruta.stem)
+                parametros = variograma.get(clase_ancho(statistics.median(valores))) if valores else None
+                filas += presupuesto_via(v, ruta.stem, parametros)
     if not filas:
         print("sin resultados en", a.dir)
         return 1
