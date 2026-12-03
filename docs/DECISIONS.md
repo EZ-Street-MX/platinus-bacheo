@@ -80,3 +80,10 @@ Las entradas caducan a los siete días y se limita el espacio por tipo de result
 
 
 | 26 | 2026-12-01 | #118: Detectar tramos sin respaldo de imagen histórica por cobertura y fracción visible en franjas de 25 × 6 m. Indicar posible cambio sin fechar la obra. | criterio de revisión (heurística) | codex |
+
+## Decisiones 2026-12-03 (panel y cadena v3→v7)
+- Resultado oficial = rango entre motores (inferior v7, superior v5) + incierto aparte: `docs/research/panel-decision.md`.
+- No ajustar umbrales del motor contra Mapillary/OAM (sobreajuste; MAE en piso de ruido de la referencia).
+- `vias_nuevas` (#148, Codex): tramo `sin_evidencia_calzada` si ancho < 2.5 m o máx < 3 m; `muy_baja` si (máx−mín)/est > 1.5.
+  Heurísticas de presentación (no calibradas): solo controlan qué se muestra como estimado reciente, nunca el medido.
+- UperNet/SAM2 fuera del motor mientras sean la única referencia independiente (ref OAM).
