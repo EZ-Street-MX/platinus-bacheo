@@ -126,6 +126,8 @@ TOLERANCIA_ANCHO_M = 1.0  # tope = mediana local + esto; heurística, calibrar c
 
 # Reconstrucción contextual (v5, platinus/contexto.py). Heurística, calibrar con validación: TODO el bloque.
 GAP_MAX_M = 40.0  # distancia máx. entre estaciones fiables para interpolar un borde oculto
+GAP_MAX_OCLUIDO_M = 100.0  # idem si el tramo tiene firma de oclusión (sombra/follaje tras el asfalto visible)
+FRACCION_OCLUIDO_MIN = 0.6  # fracción mínima de estaciones del tramo con esa firma
 BORDE_PERSISTENCIA_M = 20.0  # un borde es fiable si el mismo terminador no-vial persiste a lo largo de esto
 FRACCION_PERSISTENCIA = 0.6  # fracción de estaciones con terminador no-vial en la ventana de persistencia
 SONDA_BORDE_M = 0.5  # distancia tras el fin del asfalto donde se comprueba que hay no-vial
