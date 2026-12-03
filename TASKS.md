@@ -31,3 +31,4 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 
 - [~] (codex, #139) Flujo de autoetiquetado y evaluación listo en borrador; faltan las hojas exactas del banco.
 - [~] (codex, #147) Lint de scripts en CI, PR para revisión.
+- [~] (codex, #145) Métricas de borde y área compartidas, PR para revisión.

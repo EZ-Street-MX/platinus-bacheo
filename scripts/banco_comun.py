@@ -90,6 +90,9 @@ CAMPOS = (
     "no_asfalto_color_pct",
     "tiempo_s",
     "ram_pico_mb",
+    "boundary_iou_2px",
+    "boundary_iou_1m",
+    "error_absoluto_medio_area_pct",
 )
 _T = Transformer.from_crs(4326, 32612, always_xy=True).transform
 _T_inv = Transformer.from_crs(32612, 4326, always_xy=True).transform
@@ -469,6 +472,15 @@ def metricas(clases, inferido, ref: Referencia, cor, gsd=1.0, ent=None) -> dict:
         "incierto_pct": round(100 * ((clases == _DESC) & cor).sum() / max(cor.sum(), 1), 2),
     }
     if ref.tiene_positivos and rf.any():
+        from platinus.metricas import medir_mascaras
+
+        dos_px = medir_mascaras(asf, ref.pos, valida=val)
+        un_m = medir_mascaras(asf, ref.pos, radio_px=max(1, round(1 / gsd)), valida=val)
+        m.update(
+            boundary_iou_2px=dos_px["boundary_iou"],
+            boundary_iou_1m=un_m["boundary_iou"],
+            error_absoluto_medio_area_pct=dos_px["error_absoluto_area_pct"],
+        )
         tp = (pr & rf).sum()
         u = (pr | rf).sum()
         m.update(
