@@ -31,6 +31,7 @@ from . import (
     diagnostico,
     geo,
     hibrido,
+    material_indicios,
     medicion,
     pipeline,
     raster,
@@ -458,6 +459,12 @@ def medir_vialidad(
             "advertencias": avisos,
         }
     )
+    if config.MATERIAL_INDICIOS:
+        try:
+            poli = unary_union([directo, inferido, estimado])
+            v["material_indicios"] = material_indicios.para_via(corr, poli)
+        except Exception as exc:  # noqa: BLE001 - capa informativa, nunca rompe la medición
+            v["material_indicios"] = {"error": str(exc)[:120]}
     v["fuentes"] = (
         [f for f in v["fuentes"] if not f.startswith("Anchos:")]
         + ["Anchos estimados: carriles × ancho (supuesto), intervalo empírico, sin puntos de control"]
