@@ -73,8 +73,8 @@ def _imagen_sombra(gsd=0.5, n=400, sombra=(5.0, 8.0), bordillo=8.5, v_sombra=0.1
 def test_sombra_junto_a_bordillo_v6_corta_carril_real(monkeypatch):
     """LIMITACIÓN DOCUMENTADA (auditoría panel, no es un criterio de aceptación de precisión).
 
-    Asfalto real hasta 8.5 m (bordillo) con sombra de 5 a 8 m. El primer escalón del perfil es la entrada de la
-    sombra (|Δ|=0.15 > umbral 0.08), no el bordillo: v6 recorta a ~5 m y pierde ~3.5 m de carril real por lado.
+    Asfalto real hasta 8.5 m (bordillo) con sombra de 5 a 8 m. El primer escalón es la entrada de la
+    sombra (|Δ|=0.15 > 0.08), no el bordillo: v6 recorta a ~5 m y pierde ~3.5 m de carril real por lado.
     Esta prueba fija el comportamiento actual; si cambia (v7) debe revisarse a propósito."""
     monkeypatch.setattr(config, "BORDE_MODO", "escalon")
     pos, nor = _estaciones()
@@ -86,7 +86,7 @@ def test_sombra_junto_a_bordillo_v6_corta_carril_real(monkeypatch):
 
 
 def test_sombra_tenue_no_corta(monkeypatch):
-    """Una sombra con |Δ brillo| < umbral (0.08) no dispara el corte; solo el bordillo (si cae a >= 1 m del borde)."""
+    """Sombra con |Δ brillo| < umbral (0.08): no dispara el corte; el bordillo (a < 1 m del borde) tampoco."""
     monkeypatch.setattr(config, "BORDE_MODO", "escalon")
     pos, nor = _estaciones()
     w = np.full((2, len(pos)), 9.0)
