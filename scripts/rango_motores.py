@@ -23,15 +23,22 @@ def main() -> None:
     filas, tot = [], [0.0, 0.0, 0.0]
     for p in sorted((RES / bajo).glob("*.json")):
         q = RES / alto / p.name
-        if not q.exists():
+        if not q.exists() or not p.with_suffix(".meta").exists():  # sin .meta = archivo de prueba suelto
             continue
-        (b, inc), (a, _) = m2(json.loads(p.read_text())), m2(json.loads(q.read_text()))
+        db = json.loads(p.read_text())
+        (b, inc), (a, _) = m2(db), m2(json.loads(q.read_text()))
+        causas: dict[str, float] = {}
+        for v in db.get("vialidades", []):
+            for k, x in (v.get("incierto_causas_m2") or {}).items():
+                causas[k] = causas.get(k, 0.0) + x
         meta = p.with_suffix(".meta")
         nombre = json.loads(meta.read_text()).get("nombre", p.stem) if meta.exists() else p.stem
         lo, hi = min(a, b), max(a, b)
         filas.append({"via": nombre, f"inferior_m2_{bajo}": round(lo), f"superior_m2_{alto}": round(hi),
                       "amplitud_pct": round(100 * (hi - lo) / hi, 1) if hi else "",
-                      f"incierto_m2_{bajo}": round(inc)})
+                      f"incierto_m2_{bajo}": round(inc),
+                      "causas_incierto_m2": json.dumps(
+                          {k: round(x) for k, x in sorted(causas.items(), key=lambda t: -t[1]) if x >= 1})})
         tot = [tot[0] + lo, tot[1] + hi, tot[2] + inc]
     filas.sort(key=lambda r: -r[f"superior_m2_{alto}"])
     nom = "rango_m2.csv" if (bajo, alto) == ("v6", "v5") else f"rango_m2_{bajo}.csv"

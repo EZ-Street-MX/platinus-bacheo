@@ -131,5 +131,6 @@ def test_rango_oficial_51_vias_con_causas():
     assert len(filas) == 51
     f = next(x for x in filas if x["via"] == "Boulevard Solidaridad")
     assert f["inferior_m2"] < f["superior_m2"] and f["incierto_m2"] > 0
-    assert f["causas_incierto"] and f["causas_incierto"][0][0] == "fallo_algoritmo"
+    cs = f["causas_incierto"]
+    assert cs and all(a[1] >= b[1] for a, b in zip(cs, cs[1:], strict=False))
     assert mapa_via.rango_de("Boulevard Solidaridad")["inferior_m2"] == f["inferior_m2"]

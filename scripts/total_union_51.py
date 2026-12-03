@@ -1,6 +1,6 @@
 """Total de las 51 vías sin doble conteo: unión geométrica de medido+inferido (y de incierto) por motor.
 
-Uso: python scripts/total_union_51.py [motor ...]  (por defecto v7 v5). Lee docs/evaluacion/rango_m2_v7.csv para la lista.
+Uso: python scripts/total_union_51.py [motor ...] (por defecto v7 v5); lista: docs/evaluacion/rango_m2_v7.csv.
 """
 import csv
 import json

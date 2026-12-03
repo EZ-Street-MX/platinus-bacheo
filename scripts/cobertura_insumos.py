@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Cobertura de insumos INEGI (ortofoto 1 m y MDS/MDT 1.5 m) sobre la red OSM vehicular de la mancha urbana.
 
 Uso: PLATINUS_DATA_DIR=<data> python scripts/cobertura_insumos.py [--puntos-catalogo]

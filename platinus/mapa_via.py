@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import statistics
 from datetime import date
@@ -72,7 +73,12 @@ def tabla_rango() -> list[dict]:
         t = _toks(r["via"])
         hit = [c for k, c in causas if k == t] or [c for k, c in causas if t and (t <= k or k <= t)]
         cs = None
-        if len(hit) == 1:
+        if r.get("causas_incierto_m2"):
+            try:
+                cs = [(c, float(x)) for c, x in json.loads(r["causas_incierto_m2"]).items()]
+            except (ValueError, TypeError, AttributeError):
+                cs = None
+        if cs is None and len(hit) == 1:
             cs = sorted(((c, _num(hit[0].get(c)) or 0.0) for c in _CAUSAS if (_num(hit[0].get(c)) or 0) > 0),
                         key=lambda x: -x[1])
         out.append({"via": r["via"], "inferior_m2": _num(r.get("inferior_m2_v7")),
@@ -329,7 +335,7 @@ def api_vias() -> dict:
 def api_rango() -> dict:
     """Rango oficial de las vías prioritarias (inferior v7 – superior v5, incierto aparte) y causas."""
     filas = tabla_rango()
-    return {"fuente": "docs/evaluacion/rango_m2_v7.csv + incertidumbre_causas.csv", "filas": filas,
+    return {"fuente": "docs/evaluacion/rango_m2_v7.csv (causas del JSON v7)", "filas": filas,
             "total": {k: round(sum(f[k] or 0 for f in filas), 1)
                       for k in ("inferior_m2", "superior_m2", "incierto_m2")}}
 

@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Cobertura de ortofoto INEGI 2010 y MDS/MDT 1.5 m para las 51 vías prioritarias (docs/evaluacion/colosio_componentes_51.csv).
 Uso: PLATINUS_DATA_DIR=<data> python scripts/cobertura_insumos_51.py [--descargar]
 Solo lee data/resultados; con --descargar baja hojas INEGI faltantes (ortofoto color 1 m y MDS/MDT) y recalcula.
@@ -68,7 +69,7 @@ def calcular(ejes: dict) -> list[dict]:
             f[f"cob_{k}_pct"] = round(100 * (1 - m / L), 1) if L else ""
             f[f"tramos_sin_{k}"] = len(gs)
             f["pts"][k] = [g.interpolate(x) for g in gs for x in list(range(0, int(g.length), 1500)) + [g.length]]
-            f[f"ejemplo_{k}"] = " | ".join("%.4f,%.4f" % t.transform(*g.interpolate(0.5, normalized=True).coords[0])[::-1]
+            f[f"ejemplo_{k}"] = " | ".join("%.4f,%.4f" % t.transform(*g.interpolate(0.5, normalized=True).coords[0])[::-1]  # noqa: UP031
                                           for g in gs[:3])
         filas.append(f)
     return filas
