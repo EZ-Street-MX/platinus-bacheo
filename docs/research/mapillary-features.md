@@ -30,5 +30,37 @@ Estado: CRITERIO FIJADO ANTES DE MIRAR RESULTADOS (commit previo a cualquier cif
 - Opcional (cruces): las líneas de alto/cruce peatonal son puntos en la API (sin extensión), por lo que no dan el ancho total del
   cruce; se documenta como no factible con esta fuente salvo que el resultado indique lo contrario.
 
-## Resultados
-(pendiente de corrida única)
+## Resultados (corrida única, criterio sin cambios; 2026-12-03)
+Script `scripts/mapillary_features.py` (551 consultas HTTP, 0 celdas saturadas); tramos en `docs/evaluacion/mapillary_features.csv`,
+tasas en `mapillary_features_tasas.csv`. Motores v5 y v8 (`data/resultados`). Muestra: 12 426 tramos-lado con polígono en ambos;
+**3 611 (29 %) con objeto de borde** (tope), 42 de 51 vías. Los demás quedan censurados (no violan, no cuentan en la tasa).
+
+Tasa de violación (%) por clase de ancho (ancho de v8), IC 95 % bootstrap por vía:
+
+| clase | n tramo-lado | vías | v5 | v8 | v5 − v8 (pp) |
+|---|---|---|---|---|---|
+| <12 m | 1279 | 38 | 51.1 [46.1; 55.3] | 34.1 [27.9; 40.0] | 17.0 [12.7; 20.9] |
+| 12–15 m | 905 | 35 | 63.9 [56.8; 70.6] | 56.1 [48.4; 63.1] | 7.7 [5.0; 11.5] |
+| ≥15 m | 1427 | 37 | 78.2 [72.0; 83.0] | 67.9 [62.1; 74.0] | 10.3 [6.7; 13.8] |
+| todas | 3611 | 42 | 65.0 [58.7; 69.8] | 53.0 [46.8; 58.5] | 12.0 [9.2; 14.8] |
+
+Sensibilidad «todas» v5/v8: margen 0 m 62.1/49.2; margen 1.5 m 70.8/59.0; con semáforos 66.1/54.0; objetos ≥ 5 m del eje 54.5/40.7.
+La diferencia v5 − v8 queda entre 11.7 y 13.8 pp y su IC no incluye 0 en ninguna variante (ver CSV).
+
+## Lectura
+- Según la regla fijada: v5 viola más que v8 en las tres clases (IC de la diferencia sin 0): v8 sobrestima menos. Coincide con el MDS
+  (v5 > v6), con otra fuente independiente y otra geometría de tope.
+- **v8 viola en 53 % de los tramos-lado con objeto**, mucho más que con el MDS (6 %). No se afirma que sea error del motor: el criterio
+  es muy ruidoso. Diagnóstico posterior a la corrida (no cambia el criterio): mediana de (semiancho v8 − distancia al objeto) = −0.1 m
+  (percentiles 10/90: −10.1 / +6.4 m), es decir, postes y semiancho coinciden en mediana: los postes están al borde de la calzada y la
+  geolocalización de Mapillary (varios metros) más el uso del mínimo entre varios objetos sesgan el tope hacia abajo, de modo que
+  ~50 % es lo esperado aun con motor exacto. El exceso > 3 m (fuera de ese ruido plausible) es 24.5 % de los tramos-lado con objeto y
+  > 5 m es 14.1 %; ese subconjunto es el que merece revisión (vías con más violaciones: Colosio 244/531, Reforma 176/258,
+  General Reyes 175/257, Camino del Seri 167/301, General Piña 164/214, Monteverde 146/222).
+- Tope débil y parcial: solo 29 % de los tramos-lado tiene objeto; poste retranqueado tras banqueta no refuta nada; no es medición de
+  asfalto, no promueve nada a «medido» y no se afirma < 5 %. Sin ajuste de umbrales del motor.
+- Utilidad real: **comparación relativa v5 vs v8** (robusta al ruido, mismo tope), no la tasa absoluta.
+
+## Cruces (opcional)
+No factible: `marking--discrete--stop-line` y crosswalk son puntos sin extensión en `map_features`, por lo que no dan el ancho total del
+cruce; no se comparó con v8. Quedaría como trabajo con las imágenes (segmentación), fuera de esta tarea.
