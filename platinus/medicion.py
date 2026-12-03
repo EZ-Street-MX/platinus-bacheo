@@ -317,12 +317,13 @@ def _medir(
         {"causa": c, "detalle": d, "geometria": geo.a_geojson(g)}
         for c, d, g in ctx.get("incierto_causas", []) if g is not None and not g.is_empty
     ]
+    geoms_bordes = geo.a_geojson_lote([ln for _, _, _, ln in ctx["bordes"]])
     bordes = {
         "type": "FeatureCollection",
         "features": [
-            {"type": "Feature", "geometry": geo.a_geojson(ln),
+            {"type": "Feature", "geometry": gj,
              "properties": {"via_id": vid, "lado": lado, "estado": ESTADOS_BORDE[est]}}
-            for vid, lado, est, ln in ctx["bordes"]
+            for (vid, lado, est, _), gj in zip(ctx["bordes"], geoms_bordes, strict=True)
         ],
     }  # fmt: skip
     contiguo_m2 = float(contiguo.area) if contiguo is not None else 0.0
@@ -578,7 +579,7 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
                 probs, _ = _predecir(segmentador, respaldo.array, None)
                 yield respaldo, np.zeros_like(probs)
 
-        mosaico = raster.mosaico(con_probs(), recorte, tmp / "probs.tif")
+        mosaico = raster.mosaico(con_probs(), recorte, tmp / "probs.tif", compress=None)  # temporal
         with rasterio.open(mosaico) as src:
             transform = src.transform
             clases = np.empty((src.height, src.width), dtype=np.uint8)
