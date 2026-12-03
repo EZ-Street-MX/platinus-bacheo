@@ -38,6 +38,57 @@ def _clave(nombre: str) -> str:
     return mapa._etiqueta(re.sub(r"(?i)\bboulevard\b", "Bulevar", nombre))
 
 
+_GENERICAS = {"boulevard", "bulevar", "avenida", "calle", "calzada", "de", "del", "la", "el"}
+_CAUSAS = ("sombra", "vehiculo", "vegetacion", "baja_resolucion", "falta_contraste", "confusion_material",
+           "error_geometrico", "desfase_imagen_mapa", "cambio_historico", "sin_informacion",
+           "fallo_algoritmo")
+
+
+def _toks(nombre: str) -> frozenset:
+    return frozenset(t for t in _clave(nombre).lower().split("-") if t not in _GENERICAS)
+
+
+def _num(x) -> float | None:
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _leer_csv(nombre: str) -> list[dict]:
+    try:
+        with (mapa.dir_evaluacion() / nombre).open(encoding="utf-8-sig", newline="") as f:
+            return list(csv.DictReader(f))
+    except (OSError, csv.Error):
+        return []
+
+
+def tabla_rango() -> list[dict]:
+    """Rango oficial por vía (`rango_m2_v7.csv`: inferior v7 – superior v5; incierto aparte) + causas del
+    incierto (`incertidumbre_causas.csv`; solo hay causas para algunas vías: el resto queda en None)."""
+    causas = [(_toks(r["via"]), r) for r in _leer_csv("incertidumbre_causas.csv")]
+    out = []
+    for r in _leer_csv("rango_m2_v7.csv"):
+        t = _toks(r["via"])
+        hit = [c for k, c in causas if k == t] or [c for k, c in causas if t and (t <= k or k <= t)]
+        cs = None
+        if len(hit) == 1:
+            cs = sorted(((c, _num(hit[0].get(c)) or 0.0) for c in _CAUSAS if (_num(hit[0].get(c)) or 0) > 0),
+                        key=lambda x: -x[1])
+        out.append({"via": r["via"], "inferior_m2": _num(r.get("inferior_m2_v7")),
+                    "superior_m2": _num(r.get("superior_m2_v5")), "amplitud_pct": _num(r.get("amplitud_pct")),
+                    "incierto_m2": _num(r.get("incierto_m2_v7")), "causas_incierto": cs})
+    return out
+
+
+def rango_de(via: str) -> dict | None:
+    k = _toks(via)
+    for r in tabla_rango():
+        if _toks(r["via"]) == k:
+            return r
+    return None
+
+
 def _anio(fecha) -> int | None:
     m = re.match(r"(\d{4})", str(fecha or ""))
     return int(m.group(1)) if m else None
@@ -167,6 +218,7 @@ def resumen_via(via: str, motor: str | None = None) -> dict:
         "fotos": fotos,
         "advertencias": adv,
         "sintetico": bool(sint),
+        "rango": rango_de(via),
     }
 
 
@@ -271,6 +323,15 @@ def _kml_via(via: str, r: dict, res: dict | None) -> bytes:
 @router.get("/vias")
 def api_vias() -> dict:
     return {"vias": listar_vias(), "motor_vigente": mapa.version_motor()}
+
+
+@router.get("/rango")
+def api_rango() -> dict:
+    """Rango oficial de las vías prioritarias (inferior v7 – superior v5, incierto aparte) y causas."""
+    filas = tabla_rango()
+    return {"fuente": "docs/evaluacion/rango_m2_v7.csv + incertidumbre_causas.csv", "filas": filas,
+            "total": {k: round(sum(f[k] or 0 for f in filas), 1)
+                      for k in ("inferior_m2", "superior_m2", "incierto_m2")}}
 
 
 @router.get("/via/resumen")
