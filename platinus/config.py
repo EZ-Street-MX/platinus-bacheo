@@ -328,3 +328,5 @@ TECHOS_ALARGAMIENTO_MAX = 3.0  # lado mayor / menor; más alargado = ensanche de
 # docs/research/concreto-hidraulico.md. No activar sin precision >= 0.7 en evaluacion.
 # docs/research/concreto-hidraulico.md). No activar sin nueva evidencia con precision >= 0.7 en evaluacion.
 CONCRETO_MODO = os.getenv("PLATINUS_CONCRETO", "").strip().lower() in ("1", "si", "true")
+# Capa informativa "material dudoso" (platinus/material_indicios.py), no cambia m²; apagada (carga MDT).
+MATERIAL_INDICIOS = os.getenv("PLATINUS_MATERIAL_INDICIOS", "").strip().lower() in ("1", "si", "true")
