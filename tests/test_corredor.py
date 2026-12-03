@@ -45,6 +45,13 @@ def test_longitud_doble_sentido_cuenta_en_ambos_y_enlace_no():
     assert corridor.longitud_corredor(largo) == 200.0
 
 
+def test_corredor_solo_enlaces_longitud_no_es_cero():
+    v = Via(7, {"highway": "primary_link"}, [1, 2], [(0, 0), (100, 0)])
+    cand = corridor.Candidato("x", 100.0, 100.0, [v], [])
+    c = corridor.construir("x", [cand], [], {})
+    assert c.longitud_corredor_m == 100.0
+
+
 def test_pipeline_sintetico_camellon_cruces_y_suma():
     res = pipeline.analyze(["Bulevar Prueba"], consultar_exclusiones=False, fetch=syn.fetch_falso)
     v = res["vialidades"][0]

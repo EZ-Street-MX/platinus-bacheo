@@ -327,7 +327,7 @@ def construir(nombre: str, cands: list[Candidato], otras: list[Via], meta: dict)
         cruce_final=cruce_cercano(crudos, fin),
         cruces=fusionar_cruces(crudos),
         longitud_por_sentido_m=por_sentido,
-        longitud_corredor_m=longitud_corredor(por_sentido),
+        longitud_corredor_m=longitud_corredor(por_sentido) or sum(v.longitud_m for v in vias if v.es_enlace),
         meta=meta,
         advertencias=_advertencias(mejor, por_sentido, vias),
         nombres_fusionados=list(mejor.fusionados) or [mejor.nombre],
