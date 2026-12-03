@@ -1,5 +1,4 @@
 # HANDOFF — estado para la siguiente sesión
-
 **Fecha:** 2026-12-01 · **Base:** `main` · Reglas: `AGENTS.md` · Pendientes: `TASKS.md` · Decisiones: `docs/DECISIONS.md`
 
 ## Qué hace PLATINUS hoy
