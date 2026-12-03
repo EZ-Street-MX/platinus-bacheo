@@ -23,7 +23,7 @@ from . import config
 CAUSAS = (
     "sombra", "vehiculo", "vegetacion", "baja_resolucion", "falta_contraste", "confusion_material",
     "error_geometrico", "desfase_imagen_mapa", "cambio_historico", "sin_informacion", "fallo_algoritmo",
-    "sin_calzada_visible",
+    "sin_calzada_visible", "limite_fisico_mds",
 )  # fmt: skip
 
 METODOS = {  # métodos que el motor ya intentó antes de dejar el trozo incierto

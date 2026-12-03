@@ -1,6 +1,7 @@
 """docs/evaluacion/rango_m2.csv: m² por vía como RANGO entre dos motores (docs/research/panel-decision.md).
 inferior = medido+inferido del motor bajo (v6); superior = el del motor alto (v5); incierto aparte.
-No es IC: es desacuerdo entre versiones. Uso: python scripts/rango_motores.py [bajo alto]"""
+No es IC: es desacuerdo entre versiones. Uso: python scripts/rango_motores.py [bajo alto]
+(par distinto de v6 v5 -> rango_m2_<bajo>.csv, sin tocar rango_m2.csv)"""
 from __future__ import annotations
 
 import csv
@@ -33,7 +34,8 @@ def main() -> None:
                       f"incierto_m2_{bajo}": round(inc)})
         tot = [tot[0] + lo, tot[1] + hi, tot[2] + inc]
     filas.sort(key=lambda r: -r[f"superior_m2_{alto}"])
-    out = RAIZ / "docs" / "evaluacion" / "rango_m2.csv"
+    nom = "rango_m2.csv" if (bajo, alto) == ("v6", "v5") else f"rango_m2_{bajo}.csv"
+    out = RAIZ / "docs" / "evaluacion" / nom
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(filas[0]))
         w.writeheader()

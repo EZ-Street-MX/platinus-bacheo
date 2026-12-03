@@ -1,0 +1,17 @@
+ventana,calle,grupo,particion,referencia,ambito,pos_ref_m2,neg_ref_m2,area_pred_m2,error_sup_m2,error_sup_pct,iou,precision,recall,fp_m2,fn_m2,borde_m,fp_en_negativos_m2,fp_en_negativos_pct,contradice_inferido_m2,incierto_pct,no_asfalto_color_pct,tiempo_s,ram_pico_mb,motor,nivel
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta,ventana,9128.0,135764.0,58859.0,130954.0,1434.64,0.065,0.065,0.9982,130970.0,16.0,7.6,130970.0,96.47,,0.0,8.93,0.23,41.7,anterior,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal,ventana,24071.0,135533.0,58859.0,130652.0,542.78,0.1549,0.155,0.9962,130743.0,91.0,10.13,130743.0,96.47,,0.0,8.93,0.18,41.7,anterior,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta_corredor18m,corredor,9128.0,36192.0,58859.0,35041.0,383.88,0.2062,0.2063,0.9982,35057.0,16.0,4.06,35057.0,96.86,,0.0,8.93,0.14,41.7,anterior,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal_corredor18m,corredor,23729.0,35965.0,58859.0,34745.0,146.42,0.4037,0.4043,0.9962,34834.0,89.0,4.76,34834.0,96.86,,0.0,8.93,0.19,41.7,anterior,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta,ventana,9128.0,135764.0,30447.0,72211.0,791.09,0.0672,0.07,0.6241,75642.0,3431.0,14.82,75642.0,55.72,,0.0,0.5,0.18,41.7,v3,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal,ventana,24071.0,135533.0,30447.0,64214.0,266.77,0.128,0.1444,0.5297,75534.0,11320.0,11.34,75534.0,55.73,,0.0,0.5,0.21,41.7,v3,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta_corredor18m,corredor,9128.0,36192.0,30447.0,14192.0,155.48,0.213,0.2443,0.6241,17623.0,3431.0,5.28,17623.0,48.69,,0.0,0.5,0.2,41.7,v3,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal_corredor18m,corredor,23729.0,35965.0,30447.0,6497.0,27.38,0.3081,0.4204,0.5355,17518.0,11021.0,3.53,17518.0,48.71,,0.0,0.5,0.27,41.7,v3,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta,ventana,9128.0,135764.0,30447.0,72211.0,791.09,0.0672,0.07,0.6241,75642.0,3431.0,14.82,75642.0,55.72,,0.0,0.5,0.24,41.7,v4,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal,ventana,24071.0,135533.0,30447.0,64214.0,266.77,0.128,0.1444,0.5297,75534.0,11320.0,11.34,75534.0,55.73,,0.0,0.5,0.23,41.7,v4,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta_corredor18m,corredor,9128.0,36192.0,30447.0,14192.0,155.48,0.213,0.2443,0.6241,17623.0,3431.0,5.28,17623.0,48.69,,0.0,0.5,0.17,41.7,v4,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal_corredor18m,corredor,23729.0,35965.0,30447.0,6497.0,27.38,0.3081,0.4204,0.5355,17518.0,11021.0,3.53,17518.0,48.71,,0.0,0.5,0.23,41.7,v4,segmentador
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta,ventana,3761.0,4838.0,4324.0,-606.0,-16.11,0.6685,0.8783,0.7368,384.0,990.0,1.35,384.0,7.94,13.0,0.85,0.3,0.07,1.9,v6,unificada
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal,ventana,5916.0,4779.0,4324.0,-1669.0,-28.21,0.6209,0.9166,0.658,354.0,2023.0,2.3,354.0,7.41,10.0,0.85,0.3,0.07,1.9,v6,unificada
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_estricta,ventana,3761.0,4838.0,4312.0,-615.0,-16.35,0.6663,0.8779,0.7344,384.0,999.0,1.36,384.0,7.94,13.0,0.87,0.3,0.09,1.9,v7,unificada
+oam_2020_0,(zona OAM 2020),oam,evaluacion,ref_indep_liberal,ventana,5916.0,4779.0,4312.0,-1678.0,-28.36,0.6195,0.9165,0.6565,354.0,2032.0,2.3,354.0,7.41,10.0,0.87,0.3,0.08,1.9,v7,unificada

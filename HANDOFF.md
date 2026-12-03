@@ -38,6 +38,8 @@ v3 Otsu (suelo≠asfalto; FP huellas 24.9→4.6 %), v4 huecos por oclusión, v5 
 lado saturado→incierto (vs Mapillary 2023 en 9 vías de evaluación: sesgo +5.9→+0.6 m, MAE 8.1→4.5 m; OAM indep. n=1: recall
 0.78→0.69, riesgo de subestimar). 51 vías v6: medido+inferido 4.36 M m², incierto 1.18 M; estimado reciente (S2/Mapillary)
 aparte (scripts/vias_nuevas.py). Ref. independiente OAM: docs/research/ref-oam-independiente.md (motor sobre OAM 2020: −27..+1.5 %).
+v7 = v6 + límite físico MDS (`limite_mds.py`, activo; `PLATINUS_MDS_LIMITE=0` = v6): medido+inf −1.1 %, incierto +3.6 %, MAE
+Mapillary/OAM sin cambio; MDS ya no es prueba independiente (docs/research/mds-limite-fisico.md).
 Triple colocación (σ fuentes 5–7 m): triple-colocacion.md. Descartados: techos (osm/geom), concreto en 1 m, Codex #140.
 Codex: #141, #145–147. Claude local #143, ChatGPT #144.
 

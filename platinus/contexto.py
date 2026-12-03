@@ -15,7 +15,7 @@ import shapely
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from . import calzada, config, geo
+from . import calzada, config, geo, limite_mds
 from .segmentacion import DESCONOCIDO, OTRO, textura_local
 
 # ------------------------------------------------------------------ detector de sombra (raster)
@@ -621,4 +621,6 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         directo=directo, inferido_sombra=s_inf, inferido_vehiculo=v_inf, inferido_follaje=f_inf,
         excluido=_poligonos(unary_union(excluido)), incierto=_poligonos(unary_union(incierto)),
     )  # fmt: skip
+    if limite_mds.activo():  # v7: el borde no pasa del primer edificio del MDS − 1 m (sin MDS: v6)
+        limite_mds.aplicar(res, vias)
     return res
