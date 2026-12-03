@@ -41,6 +41,9 @@ select = ["E", "F", "I", "UP", "B"]
 "scripts/banco_comun.py" = ["E501", "E731", "E741"]  # script de auditoría (A8)
 "scripts/eval_hibrido.py" = ["E501"]  # script de evaluación del híbrido
 "tests/test_banco_comun.py" = ["E501", "E731"]
+"platinus/vias_nuevas.py" = ["E501"]
+"scripts/vias_nuevas.py" = ["E501"]
+"tests/test_vias_nuevas.py" = ["E501"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

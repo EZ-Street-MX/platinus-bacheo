@@ -14,7 +14,7 @@ const COLOR = Object.fromEntries(CATS.map((c) => [c[0], c[2]]));
 const ATRIB = '&copy; Colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const ANIO_MIN = 2023;
 const mapas = {};
-let datos = {A: null, B: null}, vias = [], mly = null, cob = null, capaAncho = null, capaCob = null, s2 = null, capaS2 = null, resumen = null, cargaId = 0;
+let datos = {A: null, B: null}, vias = [], mly = null, cob = null, capaAncho = null, capaCob = null, s2 = null, capaS2 = null, rec = null, capaRec = null, resumen = null, cargaId = 0;
 
 function setStatus(m, cls = '') { const s = $('status'); s.className = cls; s.textContent = m; }
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status === 404 ? '404' : 'Error ' + r.status); return r.json(); };
@@ -105,7 +105,7 @@ var render = function () {
 };
 
 function ajustar() {
-  const capas = [...mapas.A.grupo.getLayers(), capaAncho, capaCob, capaS2].filter(Boolean);
+  const capas = [...mapas.A.grupo.getLayers(), capaAncho, capaCob, capaS2, capaRec].filter(Boolean);
   const caja = capas.map((l) => l.getBounds?.()).filter((b) => b && b.isValid());
   mapas.A.invalidateSize();
   if (caja.length) mapas.A.fitBounds(caja.reduce((a, b) => a.extend(b)), {padding: [20, 20], maxZoom: 19});
@@ -173,6 +173,22 @@ function dibujarS2() {
   $('s2Leyenda').innerHTML = l;
 }
 
+// --- Estimado reciente: tramos que no se ven en 2010; fuente/ancho con intervalo, NO es medición ---
+const COLOR_REC = {mapillary: '#d95f02', sentinel2_desmezcla: '#1b9e77', ddv_mgn2020: '#999999'};
+function dibujarRec() {
+  if (capaRec) mapas.A.removeLayer(capaRec);
+  capaRec = null;
+  let l = '';
+  if (rec && $('recCapa').checked) {
+    capaRec = L.geoJSON(rec, {
+      style: (f) => ({color: COLOR_REC[f.properties.fuente] || '#999', weight: 1, fillColor: COLOR_REC[f.properties.fuente] || '#999', fillOpacity: .45, dashArray: '4 3'}),
+      onEachFeature: (f, l2) => { const p = f.properties; l2.bindPopup(`<b>Estimado reciente (no medición 2010)</b><br>Fuente: ${esc(p.fuente)} (${esc(p.fecha)})<br>Método: ${esc(p.metodo)}<br>Ancho: ${p.ancho_m ?? '—'} m (${p.ancho_min_m}–${p.ancho_max_m})<br>m²: ${p.area_m2 ?? '—'} (${p.area_min_m2}–${p.area_max_m2})`); },
+    }).addTo(mapas.A);
+    l = Object.keys(COLOR_REC).map((c) => `<span class="sw" style="background:${COLOR_REC[c]}"></span>${c} `).join('') + '<br>Estimado reciente (no medición 2010)';
+  }
+  $('recLeyenda').innerHTML = l;
+}
+
 function avisoFecha() {
   const f = (mly?.features || []).concat(cob?.features || []).map((x) => x.properties.fecha_mas_reciente).filter(Boolean).sort();
   const sint = sintetico(mly?.features || []) || sintetico(cob?.features || []) || sintetico(resumen?.categorias || []);
@@ -232,7 +248,7 @@ async function cargar(calcular = false) {
   const nombre = $('via').value.trim(); if (!nombre) return setStatus('Escriba una vialidad', 'err');
   const id = ++cargaId;
   setStatus(calcular ? 'Calculando…' : 'Cargando…', 'load');
-  datos = {A: null, B: null}; mly = cob = resumen = s2 = null; diagVacio();
+  datos = {A: null, B: null}; mly = cob = resumen = s2 = rec = null; diagVacio();
   let err = '';
   const q = new URLSearchParams({via: nombre});
   const [rm, rc, rr] = [
@@ -241,15 +257,17 @@ async function cargar(calcular = false) {
     opcional('/api/mapa/via/resumen?' + new URLSearchParams({via: nombre, motor: $('motorA').value || ''})),
   ];
   const rs2 = opcional('/api/mapa/sentinel2?' + q);
+  const rrec = opcional('/api/mapa/reciente?' + q);
   try {
     datos.A = await pedir(nombre, $('motorA').value, calcular);
     datos.B = $('motorB').value ? await pedir(nombre, $('motorB').value, false) : null;
   } catch (e) { err = e.message; }
-  [mly, cob, resumen, s2] = await Promise.all([rm, rc, rr, rs2]);
+  [mly, cob, resumen, s2, rec] = await Promise.all([rm, rc, rr, rs2, rrec]);
   if (id !== cargaId) return;  // otra vía se eligió mientras tanto
   $('mlyInfo').textContent = mly ? `${mly.features.length} tramos de 50 m` : (cob ? `${cob.features.length} tramos con cobertura` : 'Sin fotos de calle para esta vía');
   $('s2Info').textContent = s2 ? `${s2.features.length} tramos de 50 m (${s2.fecha_antes?.fecha} → ${s2.fecha_despues?.fecha})` : 'Sin capa Sentinel-2 para esta vía';
-  render(); dibujarS2(); ajustar();
+  $('recInfo').textContent = rec ? `${rec.features.length} trozos; intervalo ${Math.round(rec.features.reduce((a, f) => a + (f.properties.area_min_m2 || 0), 0))}–${Math.round(rec.features.reduce((a, f) => a + (f.properties.area_max_m2 || 0), 0))} m²` : 'Sin estimado reciente para esta vía';
+  render(); dibujarS2(); dibujarRec(); ajustar();
   if (err && !mly && !cob) setStatus(err, 'err');
   else setStatus(err ? err + ' (se muestran las fotos de calle)' : 'Listo', err ? 'err' : 'ok');
   if (history.replaceState) history.replaceState(null, '', '?via=' + encodeURIComponent(nombre));
@@ -350,6 +368,7 @@ $('modo').onchange = () => datos.A && render();
 $('motorA').onchange = $('motorB').onchange = () => $('via').value && cargar();
 $('mlyAncho').onchange = $('mlyCob').onchange = () => { dibujarMly(); };
 $('s2Cambio').onchange = dibujarS2;
+$('recCapa').onchange = dibujarRec;
 $('mlyMetodo').onchange = async () => {
   const via = $('via').value.trim(); if (!via) return;
   mly = await opcional('/api/mapa/mapillary?' + new URLSearchParams({via, metodo: $('mlyMetodo').value}));
