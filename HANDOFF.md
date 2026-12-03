@@ -31,7 +31,6 @@ INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibraci�
 Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS/SIIV/post-2010 (6–10 m/px; GeoEye/WorldView
 solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,988), SAR Umbra/Capella (0 escenas),
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
-Video y captura manual: excluidos por el usuario.
 
 ## Motor actual v8 (2026-12-03) — cadena v3→v8 con evidencia en docs/research/; decisión: panel-decision.md
 v3 Otsu (FP huellas 24.9→4.6 %), v4 oclusión, v5 terreno→rechazado, v6 borde por escalón (Mapillary eval: sesgo +5.9→+0.9 m,
@@ -58,5 +57,4 @@ Pendiente: Codex #159 (m² bocacalles), Claude local #158 (catálogos CompraNet 
    3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
    Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
 2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
-3. Proyecto escolar (uso educativo); Google/Bing/Esri/Mapbox siguen prohibidos para extracción.
 
