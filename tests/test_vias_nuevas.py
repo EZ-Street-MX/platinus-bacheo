@@ -62,3 +62,19 @@ def test_endpoint_reciente(tmp_path, monkeypatch):
     d.mkdir(parents=True)
     (d / "calle-x.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": []}))
     assert c.get("/api/mapa/reciente", params={"via": "Calle X"}).json()["type"] == "FeatureCollection"
+
+
+def test_ancho_insuficiente_no_se_convierte():
+    cero = estimar("ambos", None, {"ancho_total_m": 0}, None, None, "via_no_visible")
+    assert cero["estado"] == "sin_evidencia_calzada"
+    assert m2_intervalo(cero, 50) == {"area_m2": None, "area_min_m2": None, "area_max_m2": None}
+    cota = estimar("ambos", None, None, 2.9, None, "via_no_visible")
+    assert cota["estado"] == "sin_evidencia_calzada"
+    assert m2_intervalo(cota, 50)["area_max_m2"] is None
+
+
+def test_intervalo_relativo_ancho_marca_confianza_muy_baja():
+    ancho = {"ancho_m": 5, "ancho_min_m": 2, "ancho_max_m": 10}
+    e = estimar("ambos", ancho, None, None, None, "via_no_visible")
+    assert e["confianza"] == "muy_baja"
+    assert m2_intervalo(e, 50)["area_m2"] == 250

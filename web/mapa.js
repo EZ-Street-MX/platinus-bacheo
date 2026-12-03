@@ -181,8 +181,15 @@ function dibujarRec() {
   let l = '';
   if (rec && $('recCapa').checked) {
     capaRec = L.geoJSON(rec, {
-      style: (f) => ({color: COLOR_REC[f.properties.fuente] || '#999', weight: 1, fillColor: COLOR_REC[f.properties.fuente] || '#999', fillOpacity: .45, dashArray: '4 3'}),
-      onEachFeature: (f, l2) => { const p = f.properties; l2.bindPopup(`<b>Estimado reciente (no medición 2010)</b><br>Fuente: ${esc(p.fuente)} (${esc(p.fecha)})<br>Método: ${esc(p.metodo)}<br>Ancho: ${p.ancho_m ?? '—'} m (${p.ancho_min_m}–${p.ancho_max_m})<br>m²: ${p.area_m2 ?? '—'} (${p.area_min_m2}–${p.area_max_m2})`); },
+      style: (f) => f.properties.estado === 'sin_evidencia_calzada'
+        ? {color: '#8a8f98', weight: 2, fillOpacity: 0, dashArray: '2 5'}
+        : ({color: COLOR_REC[f.properties.fuente] || '#999', weight: 1, fillColor: COLOR_REC[f.properties.fuente] || '#999', fillOpacity: .45, dashArray: '4 3'}),
+      onEachFeature: (f, l2) => { const p = f.properties;
+        if (p.estado === 'sin_evidencia_calzada') {
+          l2.bindPopup('<b>Sin evidencia de calzada</b><br>El ancho disponible no respalda una estimación. El tramo queda fuera de los m² estimados.');
+          return;
+        }
+        l2.bindPopup(`<b>Estimado reciente (no medición 2010)</b><br>Fuente: ${esc(p.fuente)} (${esc(p.fecha)})<br>Método: ${esc(p.metodo)}<br>Ancho: ${p.ancho_m ?? '—'} m (${p.ancho_min_m}–${p.ancho_max_m})<br>m²: ${p.area_m2 ?? '—'} (${p.area_min_m2}–${p.area_max_m2})${p.confianza === 'muy_baja' ? '<br>Confianza muy baja' : ''}`); },
     }).addTo(mapas.A);
     l = Object.keys(COLOR_REC).map((c) => `<span class="sw" style="background:${COLOR_REC[c]}"></span>${c} `).join('') + '<br>Estimado reciente (no medición 2010)';
   }

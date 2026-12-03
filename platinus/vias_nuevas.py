@@ -126,7 +126,7 @@ def ddv_tramo(linea: LineString, arbol_ext, exts, paso: float = 10.0, maxd: floa
     return float(np.median(d)) if d else None
 
 
-def estimar(sentido: str, mly: dict | None, s2: dict | None, ddv: float | None, clase_s2: str | None, origen: str) -> dict:
+def _estimar(sentido: str, mly: dict | None, s2: dict | None, ddv: float | None, clase_s2: str | None, origen: str) -> dict:
     """Combina evidencias de UN tramo en {fuente, fecha, ancho_m, ancho_min_m, ancho_max_m, metodo}.
     mly: props Mapillary (ancho_m/ancho_min_m/ancho_max_m/ancho_sentido_a_m/_b_m/fecha_mas_reciente) de 2023+.
     s2: {'ancho_total_m', 'fecha'} del desmezclado. Prioridad: Mapillary completo > S2 > solo cota DdV.
@@ -171,7 +171,22 @@ def estimar(sentido: str, mly: dict | None, s2: dict | None, ddv: float | None, 
     return {}
 
 
+def estimar(sentido, mly, s2, ddv, clase_s2, origen):
+    """Marca la evidencia insuficiente sin alterar los anchos diagnósticos."""
+    est = _estimar(sentido, mly, s2, ddv, clase_s2, origen)
+    if not est:
+        return est
+    ancho, minimo, maximo = (est[k] for k in ("ancho_m", "ancho_min_m", "ancho_max_m"))
+    if maximo < 3 or (ancho is not None and ancho < 2.5):
+        est["estado"] = "sin_evidencia_calzada"
+    if ancho is not None and ancho > 0 and (maximo - minimo) / ancho > 1.5:
+        est["confianza"] = "muy_baja"
+    return est
+
+
 def m2_intervalo(est: dict, largo_m: float) -> dict:
+    if est.get("estado") == "sin_evidencia_calzada":
+        return dict.fromkeys(("area_m2", "area_min_m2", "area_max_m2"))
     mx = est["ancho_max_m"] * largo_m
     return {"area_m2": round(est["ancho_m"] * largo_m, 1) if est["ancho_m"] is not None else None,
             "area_min_m2": round(est["ancho_min_m"] * largo_m, 1), "area_max_m2": round(mx, 1)}
