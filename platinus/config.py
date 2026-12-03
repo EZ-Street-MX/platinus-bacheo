@@ -130,6 +130,14 @@ VENTANA_ANCHO_M = 80.0
 BORDE_MODO = os.getenv("PLATINUS_BORDE", "escalon+sat_incierto").strip().lower()
 # |Δ brillo medio| 0-1; heurística (ajuste)
 BORDE_ESCALON_UMBRAL = float(os.getenv("PLATINUS_BORDE_UMBRAL", "0.08"))
+# Sombra junto al bordillo (docs/research/sombra-bordillo.md): un escalón con cara exterior de firma de sombra
+# tras el cual reaparece asfalto no es borde. Física, no ajustada a Mapillary/OAM: más azul relativo (luz de
+# cielo) sobre ruido de cuantización, croma baja; N = sombra de un edificio de ~7 m con sol >= 30°: ~12 m.
+_ON = {"1", "true", "si", "sí", "on"}
+SOMBRA_BORDE_ACTIVO = os.getenv("PLATINUS_SOMBRA_BORDE", "0").strip().lower() in _ON
+SOMBRA_BORDE_N_M = 12.0
+SOMBRA_BORDE_AZUL_MIN = 0.005
+SOMBRA_BORDE_CROMA_MAX = 0.15  # max(RGB)-min(RGB) de la cara exterior (0-1): sin color propio
 BORDE_ESCALON_MIN_M = 3.0  # no buscar escalones a menos de esto del eje (marcas/carril central)
 BORDE_ESCALON_VENTANA_M = 2.0  # promedio antes/después del escalón (pierde pintura y rayas de 0.1-0.3 m)
 # solo se corta si el escalón queda esto (>= 1.5 px) por dentro del borde del asfalto (localización)

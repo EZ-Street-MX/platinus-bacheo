@@ -93,3 +93,48 @@ def test_sombra_tenue_no_corta(monkeypatch):
     termina = np.zeros((2, len(pos)), bool)
     contexto._aplicar_escalon(pos, nor, w, termina, _imagen_sombra(v_sombra=0.25), 0.5, 3.0, continuo=False)
     assert np.allclose(w[0], 9.0)  # bordillo a 8.5 m: dentro del margen de 1 m, no se aplica
+
+
+def _rgb_sombra(gsd=0.5, n=400, sombra=(5.0, 7.0), bordillo=10.5, v_sombra=0.15):
+    """Como _imagen_sombra, con RGB: asfalto neutro 0.3; sombra oscura y azulada; banqueta neutra."""
+    gris, tf = _imagen_sombra(gsd, n, sombra, bordillo, v_sombra)
+    rgb = np.stack([gris * 1.0, gris * 1.0, gris * 1.0]).astype(np.float32)
+    y = n * gsd / 2 - (np.arange(n) + 0.5) * gsd
+    s = (y > sombra[0]) & (y <= sombra[1])
+    rgb[0, s, :], rgb[1, s, :], rgb[2, s, :] = v_sombra * 0.85, v_sombra * 0.97, v_sombra * 1.2
+    return rgb.mean(0).astype(np.float32), tf, rgb
+
+
+def test_sombra_con_asfalto_detras_no_es_borde(monkeypatch):
+    """Sombra (5-7 m) y asfalto otra vez hasta el bordillo (10.5 m): sin la lógica, v6 cortaría a ~5 m."""
+    monkeypatch.setattr(config, "SOMBRA_BORDE_ACTIVO", True)
+    pos, nor = _estaciones()
+    w = np.full(len(pos), 11.0)
+    img = _rgb_sombra()
+    inc = np.zeros(len(pos), bool)
+    esc = contexto._escalones_lado(pos, nor, 1.0, w, img, 0.5, inc)
+    assert np.allclose(esc, 10.5, atol=0.6) and not inc.any()  # el borde es el bordillo, no la sombra
+    monkeypatch.setattr(config, "SOMBRA_BORDE_ACTIVO", False)  # apagado: comportamiento v6/v7
+    assert np.allclose(contexto._escalones_lado(pos, nor, 1.0, w, img, 0.5), 5.0, atol=0.6)
+
+
+def test_sombra_hasta_el_bordillo_queda_incierta_sin_cortar(monkeypatch):
+    """Caso del panel (sombra 5-8 m, bordillo 8.5): sin asfalto detrás -> no se corta; queda incierto."""
+    monkeypatch.setattr(config, "BORDE_MODO", "escalon")
+    monkeypatch.setattr(config, "SOMBRA_BORDE_ACTIVO", True)
+    pos, nor = _estaciones()
+    gris, tf, rgb = _rgb_sombra(sombra=(5.0, 8.0), bordillo=8.5)
+    w = np.full((2, len(pos)), 9.0)
+    termina = np.ones((2, len(pos)), bool)
+    contexto._aplicar_escalon(pos, nor, w, termina, (gris, tf, rgb), 0.5, 3.0, continuo=False)
+    assert np.allclose(w, 9.0) and not termina[0].any() and termina[1].all()  # lado + incierto
+
+
+def test_cambio_de_material_no_se_confunde_con_sombra(monkeypatch):
+    """Escalón oscuro pero NEUTRO (sin azul relativo): sigue siendo borde."""
+    monkeypatch.setattr(config, "SOMBRA_BORDE_ACTIVO", True)
+    pos, nor = _estaciones()
+    gris, tf, rgb = _rgb_sombra()
+    rgb = np.where(rgb[2] > rgb[0], rgb[0], rgb)  # quita el azul: el oscuro queda neutro
+    esc = contexto._escalones_lado(pos, nor, 1.0, np.full(len(pos), 11.0), (rgb.mean(0), tf, rgb), 0.5)
+    assert np.allclose(esc, 5.0, atol=0.6)

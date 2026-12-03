@@ -583,7 +583,7 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
 
     por_clase[SOMBRA_CLASE] = _parches_sombra(rgb, clases, transform, zona, gsd)
     if "escalon" in config.BORDE_MODO:  # escalon y escalon_cont
-        por_clase[IMAGEN_CLASE] = (rgb.mean(0).astype(np.float32), transform)
+        por_clase[IMAGEN_CLASE] = (rgb.mean(0).astype(np.float32), transform, rgb)
     return zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd
 
 

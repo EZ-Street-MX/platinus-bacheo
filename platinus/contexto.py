@@ -8,7 +8,9 @@ excluido / incierto.
 
 from __future__ import annotations
 
+import json
 import math
+import os
 
 import numpy as np
 import shapely
@@ -125,13 +127,28 @@ def _borde_lado(
     return w_uso, estado, con_borde
 
 
-def _escalones_lado(pos, nor, signo, w, imagen, gsd):
+def _firma_sombra(pre, post):
+    """Firma física de sombra en la cara exterior de un escalón (medias RGB 0-1 antes/después): más oscura que
+    el asfalto interior (SOMBRA_REL_MAX), croma baja y más azul (luz de cielo); no un cambio de material."""
+    lp, lq = pre.mean(), post.mean()
+    if lq >= config.SOMBRA_REL_MAX * lp:
+        return False
+    bp, bq = pre[2] / max(pre.sum(), 1e-6), post[2] / max(post.sum(), 1e-6)
+    croma = post.max() - post.min()
+    return bool(bq - bp > config.SOMBRA_BORDE_AZUL_MIN and croma < config.SOMBRA_BORDE_CROMA_MAX)
+
+
+def _escalones_lado(pos, nor, signo, w, imagen, gsd, sombra_out=None):
     """Posición (m desde el eje) del primer escalón fuerte de brillo en el perfil transversal, o NaN.
 
     Brillo medio de VENTANA m antes y después de cada radio candidato (>= BORDE_ESCALON_MIN_M y < w - 0.5);
     escalón = |después - antes| > UMBRAL; se toma el máximo dentro de la ventana del primer cruce.
+    Con `imagen` = (gris, tf, rgb) y SOMBRA_BORDE activo: un escalón con firma de sombra en su cara exterior,
+    el cual reaparece asfalto (brillo y croma del interior) a <= SOMBRA_BORDE_N_M NO es borde: se sigue al
+    siguiente escalón; si no reaparece, el lado queda NaN y se marca `sombra_out[i]` (incierto, no se corta).
     """
-    gris, tf = imagen
+    gris, tf = imagen[0], imagen[1]
+    rgb = imagen[2] if len(imagen) > 2 and config.SOMBRA_BORDE_ACTIVO else None
     inv = ~tf
     res = np.full(len(pos), np.nan)
     L = max(config.BORDE_ESCALON_VENTANA_M, 2 * (gsd or 0.0))
@@ -154,15 +171,74 @@ def _escalones_lado(pos, nor, signo, w, imagen, gsd):
         if not k.size:
             continue
         salto = (cs[k + nr + 1] - cs[k + 1]) / nr - (cs[k + 1] - cs[k + 1 - nr]) / nr
-        fuerte = np.flatnonzero(np.abs(salto) > config.BORDE_ESCALON_UMBRAL)
-        if fuerte.size:
+        fuerte_m = np.abs(salto) > config.BORDE_ESCALON_UMBRAL
+        if rgb is None:
+            fuerte = np.flatnonzero(fuerte_m)
+            if fuerte.size:
+                j = fuerte[0]
+                fin = j
+                while fin + 1 < len(k) and fin - j < nr and fuerte_m[fin + 1]:
+                    fin += 1
+                jm = j + int(np.argmax(np.abs(salto[j : fin + 1])))
+                res[i] = r[k[jm]]
+            continue
+        cc = np.concatenate([np.zeros((1, 3)), np.cumsum(rgb[:, f, c].T.astype(np.float64), axis=0)])
+
+        def med(a, b, cc=cc):  # media RGB de los índices [a, b)
+            return (cc[b] - cc[a]) / (b - a)
+
+        inicio = 0
+        while True:
+            fuerte = np.flatnonzero(fuerte_m[inicio:]) + inicio
+            if not fuerte.size:
+                break
             j = fuerte[0]
             fin = j
-            while fin + 1 < len(k) and fin - j < nr and abs(salto[fin + 1]) > config.BORDE_ESCALON_UMBRAL:
+            while fin + 1 < len(k) and fin - j < nr and fuerte_m[fin + 1]:
                 fin += 1
             jm = j + int(np.argmax(np.abs(salto[j : fin + 1])))
-            res[i] = r[k[jm]]
+            kk = k[jm]
+            pre, post = med(kk + 1 - nr, kk + 1), med(kk + 1, kk + 1 + nr)
+            if not _firma_sombra(pre, post):
+                res[i] = r[kk]
+                _diag("corte", pos[i], signo, r[kk], w[i])
+                break
+            # ¿reaparece asfalto (brillo y cromaticidad del interior) dentro de SOMBRA_BORDE_N_M y de la cota?
+            lejos = r[kk] + config.SOMBRA_BORDE_N_M
+            fin_m = np.flatnonzero((k > kk) & (r[k] <= lejos) & (salto > config.BORDE_ESCALON_UMBRAL))
+            sal = None
+            for m in fin_m:
+                km = k[m]
+                h = max(1, nr // 2)  # el asfalto debe sostenerse en las dos mitades (no un escalón mezclado)
+                mitades = (med(km + 1, km + 1 + h), med(km + 1 + h, km + 1 + nr))
+                despues = med(km + 1, km + 1 + nr)
+                npre = pre / max(pre.sum(), 1e-6)
+                nd = despues / max(despues.sum(), 1e-6)
+                if (
+                    all(abs(x.mean() - pre.mean()) <= config.BORDE_ESCALON_UMBRAL for x in mitades)
+                    and np.abs(nd - npre).max() < config.SOMBRA_CROMA_TOL
+                ):
+                    sal = m
+                    break
+            _diag("sombra_sin_reaparicion" if sal is None else "sombra_reaparece", pos[i], signo, r[kk], w[i])
+            if sal is None:
+                if sombra_out is not None:
+                    sombra_out[i] = True
+                break  # sin evidencia: ni corta ni inventa borde
+            inicio = sal + nr + 1  # seguir tras el fin de la sombra
     return res
+
+
+def _diag(tipo, p, signo, r, w):
+    """Diagnóstico opcional (PLATINUS_SOMBRA_DIAG=archivo.jsonl): un evento por estación-lado con escalón."""
+    ruta = os.getenv("PLATINUS_SOMBRA_DIAG")
+    if ruta:
+        with open(ruta, "a", encoding="utf-8") as fh:
+            ev = [tipo, float(p[0]), float(p[1]), signo, float(r), float(w)]
+            fh.write(json.dumps([ev[0]] + [round(x, 1) for x in ev[1:]]) + "\n")
+
+
+_SOMBRA_INCIERTA = [0]  # diagnóstico: estaciones-lado con borde incierto por sombra
 
 
 def _aplicar_escalon(pos, nor, w_vis, termina, imagen, gsd, paso_real, continuo: bool):
@@ -171,7 +247,11 @@ def _aplicar_escalon(pos, nor, w_vis, termina, imagen, gsd, paso_real, continuo:
         return
     nv = max(1, int(round(config.BORDE_CONT_M / paso_real)))
     for k, signo in enumerate((1.0, -1.0)):
-        esc = _escalones_lado(pos, nor, signo, w_vis[k], imagen, gsd)
+        inc = np.zeros(len(pos), bool)
+        esc = _escalones_lado(pos, nor, signo, w_vis[k], imagen, gsd, inc)
+        if inc.any():  # sombra sin evidencia de borde: no se corta ni se cierra el borde (queda incierto)
+            termina[k][inc] = False
+            _SOMBRA_INCIERTA[0] += int(inc.sum())
         if continuo:
             med = np.full(len(esc), np.nan)
             for i in range(len(esc)):
