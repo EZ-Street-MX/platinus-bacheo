@@ -221,6 +221,11 @@ function pintarResumen() {
   h += '</tbody></table>';
   const fuentes = (r.categorias || []).filter((x) => x.fuente);
   if (fuentes.length) h += '<details><summary>Fuente de cada dato</summary><ul class="fuentes">' + fuentes.map((x) => `<li><b>${esc(x.categoria)}</b>: ${esc(x.modo || '')} — ${esc(x.fuente)}</li>`).join('') + '</ul></details>';
+  const g = r.rango;
+  h += '<h2 style="margin-top:12px">Rango oficial (m²)</h2>' + (g ? `<dl><dt>Rango v7 – v5</dt><dd><b>${fmt(g.inferior_m2)} – ${fmt(g.superior_m2)}</b>${g.amplitud_pct == null ? '' : ` (amplitud ${fmt(g.amplitud_pct)} %)`}</dd>` +
+    `<dt>Incierto (aparte, no incluido)</dt><dd>${fmt(g.incierto_m2)}</dd>` +
+    `<dt>Causas del incierto</dt><dd>${g.causas_incierto ? (g.causas_incierto.length ? g.causas_incierto.map((c) => `${esc(c[0].replace(/_/g, ' '))} ${fmt(c[1])}`).join(' · ') : 'sin desglose') : 'sin desglose por causa para esta vía'}</dd></dl>` +
+    '<p class="small">Inferior = motor v7; superior = motor v5. Las causas vienen de incertidumbre_causas.csv (corrida previa): su suma puede no igualar el incierto actual. Sin validación independiente &lt; 5 %.</p>' : '<p class="small">Sin rango oficial para esta vía (no es de las 51 prioritarias).</p>');
   h += '<h2 style="margin-top:12px">Fotos de calle 2023+</h2>';
   if (!f.hay_datos) h += '<p class="small">Sin capa de fotos para esta vía.</p>';
   else {
@@ -487,6 +492,16 @@ $('ciudadLeyenda').addEventListener('change', (e) => {
   const c = e.target.dataset.c; if (!c) return;
   visibleC[c] = e.target.checked; repintarC();
 });
+async function tablaRango() {
+  let r; try { r = await get('/api/mapa/rango'); } catch (e) { $('ciudadRango').innerHTML = '<h2>Rango oficial de las 51 vías prioritarias</h2><p class="small">No disponible.</p>'; return; }
+  const t = r.total || {};
+  $('ciudadRango').innerHTML = `<h2>Rango oficial de las ${r.filas.length} vías prioritarias (m²)</h2>` +
+    `<p class="small"><b>Total: ${fmt(t.inferior_m2)} – ${fmt(t.superior_m2)}</b> (inferior v7 – superior v5) + incierto aparte ${fmt(t.incierto_m2)}. Sin validación independiente &lt; 5 %.</p>` +
+    '<div class="tablewrap"><table><thead><tr><th scope="col">Vía</th><th scope="col">Inferior (v7)</th><th scope="col">Superior (v5)</th><th scope="col">Ampl. %</th><th scope="col">Incierto (aparte)</th><th scope="col">Causas del incierto</th></tr></thead><tbody>' +
+    r.filas.map((f) => `<tr><td><a href="#" data-via="${esc(f.via)}">${esc(f.via)}</a></td><td>${fmt(f.inferior_m2)}</td><td>${fmt(f.superior_m2)}</td><td>${fmt(f.amplitud_pct)}</td><td>${fmt(f.incierto_m2)}</td>` +
+      `<td class="small">${f.causas_incierto ? f.causas_incierto.slice(0, 3).map((c) => `${esc(c[0].replace(/_/g, ' '))} ${fmt(c[1])}`).join(' · ') : 'sin desglose'}</td></tr>`).join('') + '</tbody></table></div>';
+}
+$('ciudadRango').addEventListener('click', (e) => { const a = e.target.closest('a[data-via]'); if (!a) return; e.preventDefault(); elegirVia(a.dataset.via, null); });
 async function totalesCiudad() {
   let r; try { r = await get('/api/mapa/ciudad/resumen'); } catch (e) { $('ciudadTotales').innerHTML = '<h2>Totales de la ciudad</h2><p class="small">Resumen no disponible.</p>'; return; }
   const m2 = r.m2_por_categoria || {}, rec = r.estimado_reciente_m2, cob = r.cobertura_red_pct;
@@ -527,7 +542,7 @@ $('ciudadRes').addEventListener('click', (e) => {
 let ciudadIniciada = false;
 function abrirCiudad() {
   mostrar('ciudad'); iniciarMapaCiudad();
-  if (!ciudadIniciada) { ciudadIniciada = true; cargarCiudad(); leyendaCiudad(); totalesCiudad(); }
+  if (!ciudadIniciada) { ciudadIniciada = true; cargarCiudad(); leyendaCiudad(); tablaRango(); totalesCiudad(); }
 }
 
 // --- Controles ---

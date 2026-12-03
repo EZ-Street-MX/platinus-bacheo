@@ -124,3 +124,12 @@ def test_mapa_ciudad_csv_o_respaldo(tmp_path, monkeypatch):
     monkeypatch.setattr(mapa_via, "_RESUMEN_CSV", csv)
     r = c.get("/api/mapa/ciudad").json()
     assert r["columnas"] == ["via", "medido_m2"] and [f["via"] for f in r["filas"]] == ["Calle A", "Calle B"]
+
+
+def test_rango_oficial_51_vias_con_causas():
+    filas = mapa_via.tabla_rango()
+    assert len(filas) == 51
+    f = next(x for x in filas if x["via"] == "Boulevard Solidaridad")
+    assert f["inferior_m2"] < f["superior_m2"] and f["incierto_m2"] > 0
+    assert f["causas_incierto"] and f["causas_incierto"][0][0] == "fallo_algoritmo"
+    assert mapa_via.rango_de("Boulevard Solidaridad")["inferior_m2"] == f["inferior_m2"]
