@@ -185,33 +185,42 @@ def main():
             continue
         filas, feats = r
         tot = sum(f["area_inc"] for f in filas)
-        conv = [f for f in filas if f["est"] and f["est"].get("ancho_m") is not None]
+        sin_evidencia = [f for f in filas if f["est"].get("estado") == "sin_evidencia_calzada"]
+        conv = [f for f in filas if f.get("m2", {}).get("area_m2") is not None]
+        m2_sin_evidencia = round(sum(f["area_inc"] for f in sin_evidencia), 1)
+        m2_muy_baja = round(sum(f["m2"]["area_m2"] for f in conv if f["est"].get("confianza") == "muy_baja"), 1)
         por_f = {}
         for f in conv:
             q = por_f.setdefault(f["est"]["fuente"], dict(area_incierto_m2=0.0, area_m2=0.0, area_min_m2=0.0, area_max_m2=0.0))
             q["area_incierto_m2"] += f["area_inc"]
             for k in ("area_m2", "area_min_m2", "area_max_m2"):
                 q[k] += f["m2"][k]
-        solo_cota = sum(f["area_inc"] for f in filas if f["est"] and f["est"].get("ancho_m") is None)
+        solo_cota = sum(
+            f["area_inc"] for f in filas
+            if f.get("m2", {}).get("area_max_m2") is not None and f["m2"]["area_m2"] is None
+        )
         res = {"via": slug, "motor_base": a.motor, "nota": "Estimado reciente (no medición 2010); no se suma a medido",
                "incierto_afectado_m2": round(tot, 1), "convertido_a_estimado_m2": round(sum(f["area_inc"] for f in conv), 1),
-               "solo_cota_m2": round(solo_cota, 1), "por_fuente": {k: {a_: round(v, 1) for a_, v in q.items()} for k, q in por_f.items()},
+               "solo_cota_m2": round(solo_cota, 1), "m2_sin_evidencia_calzada": m2_sin_evidencia,
+               "m2_estimados_muy_baja_confianza": m2_muy_baja, "por_fuente": {k: {a_: round(v, 1) for a_, v in q.items()} for k, q in por_f.items()},
                "intervalo_m2": [round(sum(q["area_min_m2"] for q in por_f.values()), 1), round(sum(q["area_max_m2"] for q in por_f.values()), 1)]}
         (sal_j / f"{slug}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
         (sal_g / f"{slug}.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False))
         cm = sum(f["area_inc"] for f in conv if f["est"]["fuente"] == "mapillary")
         cs = sum(f["area_inc"] for f in conv if f["est"]["fuente"] == "sentinel2_desmezcla")
         csv_rows.append([slug, round(tot), round(cm), round(cs), round(solo_cota), res["intervalo_m2"][0],
-                         round(sum(q["area_m2"] for q in por_f.values())), res["intervalo_m2"][1]])
+                         round(sum(q["area_m2"] for q in por_f.values())), res["intervalo_m2"][1],
+                         m2_sin_evidencia, m2_muy_baja])
         print(slug, csv_rows[-1][1:], flush=True)
     out = Path("docs/evaluacion/vias_nuevas.csv")
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["via", "m2_afectados_incierto", "m2_cubiertos_mapillary", "m2_cubiertos_s2", "m2_solo_cota_ddv",
-                    "estimado_min_m2", "estimado_m2", "estimado_max_m2"])
+                    "estimado_min_m2", "estimado_m2", "estimado_max_m2",
+                    "m2_sin_evidencia_calzada", "m2_estimados_muy_baja_confianza"])
         w.writerows(csv_rows)
-        w.writerow(["TOTAL"] + [sum(r[i] for r in csv_rows) for i in range(1, 8)])
+        w.writerow(["TOTAL"] + [sum(r[i] for r in csv_rows) for i in range(1, 10)])
 
 
 if __name__ == "__main__":
