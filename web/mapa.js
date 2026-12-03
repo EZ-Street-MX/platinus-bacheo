@@ -276,7 +276,7 @@ async function cargar(calcular = false) {
   } catch (e) { err = e.message; }
   [mly, cob, resumen, s2, rec] = await Promise.all([rm, rc, rr, rs2, rrec]);
   if (id !== cargaId) return;  // otra vía se eligió mientras tanto
-  $('mlyInfo').textContent = mly ? `${mly.features.length} tramos de 50 m` : (cob ? `${cob.features.length} tramos con cobertura` : 'Sin fotos de calle para esta vía');
+  $('mlyInfo').textContent = mly?.features.length ? `${mly.features.length} tramos de 50 m` : (cob ? `${cob.features.length} tramos con cobertura` : 'Sin fotos de calle para esta vía');
   $('s2Info').textContent = s2 ? `${s2.features.length} tramos de 50 m (${s2.fecha_antes?.fecha} → ${s2.fecha_despues?.fecha})` : 'Sin capa Sentinel-2 para esta vía';
   $('recInfo').textContent = rec ? `${rec.features.length} trozos; intervalo ${Math.round(rec.features.reduce((a, f) => a + (f.properties.area_min_m2 || 0), 0))}–${Math.round(rec.features.reduce((a, f) => a + (f.properties.area_max_m2 || 0), 0))} m²` : 'Sin estimado reciente para esta vía';
   render(); dibujarS2(); dibujarRec(); ajustar();
@@ -556,7 +556,7 @@ $('recCapa').onchange = dibujarRec;
 $('mlyMetodo').onchange = async () => {
   const via = $('via').value.trim(); if (!via) return;
   mly = await opcional('/api/mapa/mapillary?' + new URLSearchParams({via, metodo: $('mlyMetodo').value}));
-  $('mlyInfo').textContent = mly ? `${mly.features.length} tramos de 50 m` : 'Sin datos para ese método';
+  $('mlyInfo').textContent = mly?.features.length ? `${mly.features.length} tramos de 50 m` : 'Sin datos para ese método';
   dibujarMly();
 };
 

@@ -7,6 +7,13 @@
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="styles.css">
 <style>
+#mlyPanel{position:fixed;z-index:2000;right:0;top:0;bottom:0;width:min(420px,100vw);background:#fff;box-shadow:-2px 0 8px #0005;display:flex;flex-direction:column}
+#mlyPanel[hidden]{display:none}
+#mlyPanel .mlyCab{padding:6px 8px;font-size:12px;position:relative}
+#mlyPanel .mlyCab small{display:block}
+#mlyCerrar{position:absolute;right:4px;top:2px;font-size:20px}
+#mlyVisor{flex:1;min-height:200px;position:relative}
+@media(max-width:700px){#mlyPanel{top:auto;height:55vh;width:100vw}}
 html,body{max-width:100%;overflow-x:hidden}
 .top{flex-wrap:wrap;gap:6px}
 .top nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -75,6 +82,12 @@ label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;mar
   <aside id="panel" aria-label="Resumen y controles del mapa">
     <section class="card" id="resumen" aria-live="polite"><h2>Resumen de la vía</h2><p class="small">Elija una vialidad arriba para ver sus m², fechas y advertencias.</p></section>
     <section class="card" id="aviso" role="note"></section>
+    <section class="card" id="mlyWeb">
+      <h2>Fotos de calle (Mapillary)</h2>
+      <label class="chk"><input type="checkbox" id="mlyWebChk"> Superponer secuencias e imágenes 2023+</label>
+      <div id="mlyWebInfo" class="small" role="status"></div>
+      <div id="mlyLeyendaWeb" class="small"></div>
+    </section>
     <section class="card" id="mly">
       <h2>Capas de fotos de calle 2023+</h2>
       <label class="chk"><input type="checkbox" id="mlyAncho" checked> Ancho actual por tramo (fotos 2023+)</label>
@@ -129,6 +142,11 @@ label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;mar
   </details>
 </section>
 <script src="vendor/leaflet/leaflet.js"></script>
+<div id="mlyPanel" hidden aria-label="Visor Mapillary">
+  <div class="mlyCab"><span id="mlyFecha"></span> <a id="mlyEnlace" target="_blank" rel="noopener">Ver en mapillary.com</a> <small>Foto CC BY-SA, &copy; colaboradores de Mapillary</small> <button id="mlyCerrar" type="button" aria-label="Cerrar visor">&times;</button></div>
+  <div id="mlyVisor"></div>
+</div>
 <script src="mapa.js"></script>
+<script src="mapillary.js"></script>
 </body>
 </html>

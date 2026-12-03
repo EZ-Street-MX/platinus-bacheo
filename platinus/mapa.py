@@ -248,8 +248,8 @@ def api_mly(
     comparar: bool = True,
 ) -> dict:
     fc = cargar_mapillary(via, metodo, comparar)
-    if fc is None:
-        raise HTTPException(404, "Sin datos de fotos de calle para esa vialidad y método")
+    if fc is None:  # vía sin datos: colección vacía, no 404
+        return {"type": "FeatureCollection", "features": [], "metodo_capa": metodo}
     return fc
 
 
