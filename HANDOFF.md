@@ -33,15 +33,13 @@ solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,98
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
 Video y captura manual: excluidos por el usuario.
 
-## Motor actual v6 (2026-12-03) — cadena v3→v6, cada paso con evidencia en docs/research/
-v3 Otsu (suelo≠asfalto; FP huellas 24.9→4.6 %), v4 huecos por oclusión, v5 terreno→rechazado, v6 borde por escalón +
-lado saturado→incierto (vs Mapillary 2023 en 9 vías de evaluación: sesgo +5.9→+0.6 m, MAE 8.1→4.5 m; OAM indep. n=1: recall
-0.78→0.69, riesgo de subestimar). 51 vías v6: medido+inferido 4.36 M m², incierto 1.18 M; estimado reciente (S2/Mapillary)
-aparte (scripts/vias_nuevas.py). Ref. independiente OAM: docs/research/ref-oam-independiente.md (motor sobre OAM 2020: −27..+1.5 %).
-v7 = v6 + límite físico MDS (`limite_mds.py`, activo; `PLATINUS_MDS_LIMITE=0` = v6): medido+inf −1.1 %, incierto +3.6 %, MAE
-Mapillary/OAM sin cambio; MDS ya no es prueba independiente (docs/research/mds-limite-fisico.md).
-Triple colocación (σ fuentes 5–7 m): triple-colocacion.md. Descartados: techos (osm/geom), concreto en 1 m, Codex #140.
-Codex: #141, #145–147. Claude local #143, ChatGPT #144.
+## Motor actual v7 (2026-12-03) — cadena v3→v7 con evidencia en docs/research/; decisión: panel-decision.md
+v3 Otsu (FP huellas 24.9→4.6 %), v4 oclusión, v5 terreno→rechazado, v6 borde por escalón (Mapillary eval: sesgo +5.9→+0.9 m,
+MAE 8.1→4.6 m; por clase: auditoria-panel.md), v7 límite físico MDS INEGI 1.5 m (mds-limite-fisico.md; MDS refutó v5 en todas
+las clases: mds-refutacion.md). Oficial = RANGO v7–v5: 4.31–5.50 M m² + 1.23 M incierto (docs/evaluacion/rango_m2_v7.csv).
+Ref. real única: licitación Colosio 2018 (+29 % v7; desglose colosio-licitacion.md: 9.2 % del asfalto está en bocacalles).
+Apagados con evidencia negativa: sombra-bordillo (v8s), techos, concreto 1 m, Codex #140. Codex integrados #142,#148–151,#155–157.
+Pendiente: Codex #159 (m² bocacalles), Claude local #158 (catálogos CompraNet desde México: única vía a error real), #143, #144.
 
 ## Bloqueos
 - Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
