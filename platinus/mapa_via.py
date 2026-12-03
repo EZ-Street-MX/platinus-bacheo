@@ -64,12 +64,19 @@ def _leer_csv(nombre: str) -> list[dict]:
         return []
 
 
+def archivo_rango() -> str:
+    """El `rango_m2_vN.csv` de mayor N (motor vigente como cota inferior)."""
+    cands = [(int(m.group(1)), p.name) for p in mapa.dir_evaluacion().glob("rango_m2_v*.csv")
+             if (m := re.fullmatch(r"rango_m2_v(\d+)\.csv", p.name))]
+    return max(cands)[1] if cands else "rango_m2_v7.csv"
+
+
 def tabla_rango() -> list[dict]:
     """Rango oficial por vía (`rango_m2_v7.csv`: inferior v7 – superior v5; incierto aparte) + causas del
     incierto (`incertidumbre_causas.csv`; solo hay causas para algunas vías: el resto queda en None)."""
     causas = [(_toks(r["via"]), r) for r in _leer_csv("incertidumbre_causas.csv")]
     out = []
-    for r in _leer_csv("rango_m2_v7.csv"):
+    for r in _leer_csv(archivo_rango()):
         t = _toks(r["via"])
         hit = [c for k, c in causas if k == t] or [c for k, c in causas if t and (t <= k or k <= t)]
         cs = None
@@ -81,9 +88,12 @@ def tabla_rango() -> list[dict]:
         if cs is None and len(hit) == 1:
             cs = sorted(((c, _num(hit[0].get(c)) or 0.0) for c in _CAUSAS if (_num(hit[0].get(c)) or 0) > 0),
                         key=lambda x: -x[1])
-        out.append({"via": r["via"], "inferior_m2": _num(r.get("inferior_m2_v7")),
+        inf = next((k for k in r if k.startswith("inferior_m2_")), "")
+        inc = next((k for k in r if k.startswith("incierto_m2_")), "")
+        out.append({"via": r["via"], "inferior_m2": _num(r.get(inf)),
                     "superior_m2": _num(r.get("superior_m2_v5")), "amplitud_pct": _num(r.get("amplitud_pct")),
-                    "incierto_m2": _num(r.get("incierto_m2_v7")), "causas_incierto": cs})
+                    "incierto_m2": _num(r.get(inc)), "causas_incierto": cs,
+                    "motor_inferior": inf.removeprefix("inferior_m2_")})
     return out
 
 
@@ -333,9 +343,9 @@ def api_vias() -> dict:
 
 @router.get("/rango")
 def api_rango() -> dict:
-    """Rango oficial de las vías prioritarias (inferior v7 – superior v5, incierto aparte) y causas."""
+    """Rango oficial de las vías prioritarias (inferior vigente – superior v5, incierto aparte) y causas."""
     filas = tabla_rango()
-    return {"fuente": "docs/evaluacion/rango_m2_v7.csv (causas del JSON v7)", "filas": filas,
+    return {"fuente": f"docs/evaluacion/{archivo_rango()} (causas: JSON del motor)", "filas": filas,
             "total": {k: round(sum(f[k] or 0 for f in filas), 1)
                       for k in ("inferior_m2", "superior_m2", "incierto_m2")}}
 

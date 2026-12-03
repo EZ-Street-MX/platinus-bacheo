@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""Auditoría de las 51 vías prioritarias (data/resultados/v7 con nombre en docs/evaluacion/rango_m2_v7.csv).
+"""Auditoría de las 51 vías prioritarias (data/resultados/v7 con nombre en docs/evaluacion/rango_m2_v8.csv).
 Solo lectura. Salidas: docs/evaluacion/auditoria_51.csv y docs/research/auditoria-51.md.
 Uso: nice -n 19 python scripts/auditoria_51.py [--datos DIR_v7] [--rango CSV]
 Revisa: ancho/m²-km por tramo, traslape geométrico y de ways entre vías, longitud vs OSM (alternativas) y
@@ -42,7 +42,7 @@ def cargar(datos: Path, rango: Path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--datos", default=str(RAIZ / "data/resultados/v7"))
-    ap.add_argument("--rango", default=str(RAIZ / "docs/evaluacion/rango_m2_v7.csv"))
+    ap.add_argument("--rango", default=str(RAIZ / "docs/evaluacion/rango_m2_v8.csv"))
     a = ap.parse_args()
     import shapely
     from shapely.strtree import STRtree
@@ -139,7 +139,7 @@ def main():
     md = [
         "# Auditoría de las 51 vías prioritarias (v7)", "",
         "Generado por `scripts/auditoria_51.py` (re-ejecutable, solo lectura). Umbrales heurísticos de cribado. Detalle: `docs/evaluacion/auditoria_51.csv`.", "",
-        f"Vías en `rango_m2_v7.csv`: {len(filas)}; JSON auditados: {len(resumen)}.",
+        f"Vías en `rango_m2_v8.csv`: {len(filas)}; JSON auditados: {len(resumen)}.",
         f"Cuadre: Σ inferior CSV = {s_inf:,.0f} vs Σ rango_neta[0] JSON = {s_json:,.0f}; Σ incierto CSV = {s_inc:,.0f} vs Σ no_confirmado JSON = {s_inc_json:,.0f}.",
         f"Vías sin referencia OSM independiente de longitud (sin alternativas del mismo nombre): {len(sin_ref)} de {len(resumen)}.",
         f"Traslape geométrico entre pares (≥ {SOLAPE_MIN_M2:.0f} m²): Σ = {solape_total:,.0f} m² (cota de doble conteo si ambas vías lo cuentan).", "",

@@ -1,6 +1,6 @@
 """Total de las 51 vías sin doble conteo: unión geométrica de medido+inferido (y de incierto) por motor.
 
-Uso: python scripts/total_union_51.py [motor ...] (por defecto v7 v5); lista: docs/evaluacion/rango_m2_v7.csv.
+Uso: python scripts/total_union_51.py [motor ...] (por defecto v8 v5); lista: docs/evaluacion/rango_m2_v8.csv.
 """
 import csv
 import json
@@ -26,7 +26,7 @@ def _geoms(g: dict | None) -> list:
 
 
 def _slugs() -> dict[str, str]:
-    nombres = {r["via"] for r in csv.DictReader(open(RAIZ / "docs/evaluacion/rango_m2_v7.csv"))}
+    nombres = {r["via"] for r in csv.DictReader(open(RAIZ / "docs/evaluacion/rango_m2_v8.csv"))}
     out = {}
     for meta in (RES / "v7").glob("*.meta"):
         n = json.loads(meta.read_text()).get("nombre", "")
@@ -52,7 +52,7 @@ def _union(motor: str, slugs: dict[str, str], cats: tuple[str, ...]) -> tuple[fl
 if __name__ == "__main__":
     slugs = _slugs()
     print(f"vías: {len(slugs)}")
-    for m in sys.argv[1:] or ["v7", "v5"]:
+    for m in sys.argv[1:] or ["v8", "v5"]:
         for cats in (("medido", "inferido"), ("incierto",)):
             s, u = _union(m, slugs, cats)
             print(f"{m} {'+'.join(cats)}: suma {s:,.0f} m², unión {u:,.0f} m², doble conteo {s - u:,.0f} m²")

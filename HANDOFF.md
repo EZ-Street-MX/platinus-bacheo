@@ -33,10 +33,14 @@ solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,98
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
 Video y captura manual: excluidos por el usuario.
 
-## Motor actual v7 (2026-12-03) — cadena v3→v7 con evidencia en docs/research/; decisión: panel-decision.md
+## Motor actual v8 (2026-12-03) — cadena v3→v8 con evidencia en docs/research/; decisión: panel-decision.md
 v3 Otsu (FP huellas 24.9→4.6 %), v4 oclusión, v5 terreno→rechazado, v6 borde por escalón (Mapillary eval: sesgo +5.9→+0.9 m,
 MAE 8.1→4.6 m; por clase: auditoria-panel.md), v7 límite físico MDS INEGI 1.5 m (mds-limite-fisico.md; MDS refutó v5 en todas
-las clases: mds-refutacion.md). Oficial = RANGO v7–v5: 4.31–5.50 M m² + 1.23 M incierto (docs/evaluacion/rango_m2_v7.csv).
+las clases: mds-refutacion.md), v8 asfalto saturado de vías OSM vecinas → excluido (incierto-51-causa1.md; medido igual).
+Oficial = RANGO v8–v5 SIN doble conteo (unión, scripts/total_union_51.py): 4.22–5.39 M m² + 1.08 M incierto
+(suma por vía 4.31–5.50 + 1.09; rango_m2_v8.csv). Auditoría 51: auditoria-51.md (Río Sonora N/S comparten 29 k m²).
+Ciudad (en pausa, foco 51 por el usuario): poblar_ciudad.py / poblar_sin_nombre.py reanudables (ciudad-completa.md);
+expansión 2010→2017 Landsat 108 km, 2017→2025 23 km (expansion-ciudad.md); vista Ciudad + teselas (capa_ciudad.py).
 Ref. real única: licitación Colosio 2018 (+29 % v7; desglose colosio-licitacion.md: 9.2 % del asfalto está en bocacalles).
 Apagados con evidencia negativa: sombra-bordillo (v8s), techos, concreto 1 m, Codex #140. Codex integrados #142,#148–151,#155–157.
 Pendiente: Codex #159 (m² bocacalles), Claude local #158 (catálogos CompraNet desde México: única vía a error real), #143, #144.
@@ -56,4 +60,3 @@ Pendiente: Codex #159 (m² bocacalles), Claude local #158 (catálogos CompraNet 
 2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
 3. Proyecto escolar (uso educativo); Google/Bing/Esri/Mapbox siguen prohibidos para extracción.
 
-- #141. Exportador local de cinco capas GPKG, KML y resumen de 51 vías; probado con datos sintéticos.

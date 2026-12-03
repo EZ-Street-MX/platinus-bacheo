@@ -87,3 +87,8 @@ Las entradas caducan a los siete días y se limita el espacio por tipo de result
 - `vias_nuevas` (#148, Codex): tramo `sin_evidencia_calzada` si ancho < 2.5 m o máx < 3 m; `muy_baja` si (máx−mín)/est > 1.5.
   Heurísticas de presentación (no calibradas): solo controlan qué se muestra como estimado reciente, nunca el medido.
 - UperNet/SAM2 fuera del motor mientras sean la única referencia independiente (ref OAM).
+
+## Decisiones 2026-12-03 (tarde)
+- v8: asfalto saturado dentro del semiancho (+1 m) de otra vía OSM → excluido (es de la otra vía); nunca promueve a medido.
+- Total oficial de las 51 vías = unión geométrica (sin doble conteo en cruces y calzadas compartidas), no la suma por vía.
+- Ciudad completa en pausa por instrucción del usuario: prioridad a las 51 vías.
