@@ -22,6 +22,14 @@ def test_resultado_en_cache_sin_recalcular(tmp_path, monkeypatch):
     assert c.get("/api/mapa/resultado", params=p).status_code == 404
 
 
+def test_mapillary_config_con_y_sin_token(tmp_path, monkeypatch):
+    c = _cliente(tmp_path, monkeypatch)
+    monkeypatch.delenv("MLY", raising=False)
+    assert c.get("/api/mapa/mapillary/config").json() == {"disponible": False, "token": None}
+    monkeypatch.setenv("MLY", "MLY|1|abc")
+    assert c.get("/api/mapa/mapillary/config").json() == {"disponible": True, "token": "MLY|1|abc"}
+
+
 def test_versiones_y_demo(tmp_path, monkeypatch):
     c = _cliente(tmp_path, monkeypatch)
     demo_mapa.main()
@@ -49,7 +57,8 @@ def _fc_mly(w=8.0):
 
 def test_mapillary_endpoints(tmp_path, monkeypatch):
     c = _cliente(tmp_path, monkeypatch)
-    assert c.get("/api/mapa/mapillary", params={"via": "Calle X"}).status_code == 404
+    r0 = c.get("/api/mapa/mapillary", params={"via": "Calle X"})
+    assert r0.status_code == 200 and r0.json()["features"] == []
     assert c.get("/api/mapa/mapillary", params={"via": "x", "metodo": "otro"}).status_code == 422
     d = tmp_path / "resultados" / "mapillary"
     d.mkdir(parents=True)

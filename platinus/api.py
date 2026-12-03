@@ -858,10 +858,12 @@ def api_ciudad_excel(id_: UUID) -> Response:
 from . import mapa as _mapa  # noqa: E402
 from . import mapa_ciudad as _mapa_ciudad  # noqa: E402
 from . import mapa_via as _mapa_via  # noqa: E402
+from . import mapillary_web as _mapillary_web  # noqa: E402
 
 app.include_router(_mapa.router)
 app.include_router(_mapa_via.router)
 app.include_router(_mapa_ciudad.router)
+app.include_router(_mapillary_web.router)
 
 if WEB_DIR.is_dir():
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
