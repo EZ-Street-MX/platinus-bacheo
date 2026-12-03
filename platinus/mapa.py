@@ -270,6 +270,17 @@ def api_sentinel2(via: Annotated[str, Query(min_length=1, max_length=120)]) -> d
     return fc
 
 
+# --- Estimado reciente de tramos no visibles en 2010 (no medición; scripts/vias_nuevas.py) ---
+@router.get("/reciente")
+def api_reciente(via: Annotated[str, Query(min_length=1, max_length=120)]) -> dict:
+    for n in variantes(via):
+        try:
+            return json.loads((_raiz() / "reciente" / f"{_etiqueta(n)}.geojson").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    raise HTTPException(404, "Sin estimado reciente para esa vialidad")
+
+
 def importar(nombre: str, ruta_json: Path, motor: str | None = None) -> Path:
     """Registra un JSON unificado ya calculado como versión `motor` (p. ej. el motor anterior)."""
     res = json.loads(Path(ruta_json).read_text(encoding="utf-8"))
