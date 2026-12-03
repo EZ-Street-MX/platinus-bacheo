@@ -216,8 +216,9 @@ function pintarResumen() {
 }
 
 // --- Carga de una vía ---
-// Motor por defecto: «nuevo» (causa de cada zona incierta) si existe, luego «anterior».
-const preferido = (ms) => ['nuevo', 'anterior'].find((m) => ms.includes(m)) || ms[0];
+// Motor por defecto: la versión vN más alta (v3, v4…), luego «nuevo», luego «anterior».
+const preferido = (ms) => [...ms].filter((m) => /^v\d+$/.test(m)).sort((a, b) => b.slice(1) - a.slice(1))[0] ||
+  ['nuevo', 'anterior'].find((m) => ms.includes(m)) || ms[0];
 
 async function pedir(nombre, motor, calcular) {
   const q = new URLSearchParams({nombre}); if (motor) q.set('motor', motor); if (calcular) q.set('calcular', 'true');

@@ -1,10 +1,11 @@
 """docs/evaluacion/comparacion_motores.csv: motor «anterior» vs «nuevo» por vía (misma ortofoto INEGI 2010).
 Columnas: m² por categoría, neta, diferencia %, % incierto y causa dominante del incierto (motor nuevo).
-Comparación, no validación. Uso: python scripts/comparar_motores.py"""
+Comparación, no validación. Uso: python scripts/comparar_motores.py [motor_a motor_b]"""
 from __future__ import annotations
 
 import csv
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -46,9 +47,11 @@ def fila(slug: str, a: dict | None, n: dict | None) -> dict:
 
 
 def main() -> None:
-    ant, nvo = _leer("anterior"), _leer("nuevo")
+    a, b = (sys.argv[1:3] + ["anterior", "nuevo"][len(sys.argv[1:3]):])[:2]
+    ant, nvo = _leer(a), _leer(b)
     filas = [fila(s, ant.get(s), nvo.get(s)) for s in sorted(set(ant) | set(nvo))]
-    out = RAIZ / "docs" / "evaluacion" / "comparacion_motores.csv"
+    nombre = "comparacion_motores.csv" if (a, b) == ("anterior", "nuevo") else f"comparacion_{a}_{b}.csv"
+    out = RAIZ / "docs" / "evaluacion" / nombre
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(filas[0]))
         w.writeheader()
