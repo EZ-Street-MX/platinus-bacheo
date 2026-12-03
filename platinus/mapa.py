@@ -71,10 +71,19 @@ def cargar(nombre: str, motor: str | None = None) -> dict | None:
     return None
 
 
+# Carpetas de data/resultados que son motores (no capas auxiliares ni experimentos: mapillary, sentinel2,
+# fusion, reciente, *_reciente, x_*, y_*).
+_MOTOR_RE = re.compile(r"^(anterior|nuevo|v\d+[a-z]*)$")
+
+
+def es_motor(nombre: str) -> bool:
+    return bool(_MOTOR_RE.match(nombre)) or nombre == os.getenv("PLATINUS_MAPA_MOTOR", "")
+
+
 def listar() -> dict:
     """{vialidad_etiqueta: {"nombre": str, "motores": [...]}} y motor vigente."""
     vias: dict[str, dict] = {}
-    for carpeta in sorted(p for p in _raiz().glob("*") if p.is_dir()):
+    for carpeta in sorted(p for p in _raiz().glob("*") if p.is_dir() and es_motor(p.name)):
         for f in carpeta.glob("*.json"):
             d = vias.setdefault(f.stem, {"nombre": f.stem, "motores": []})
             d["motores"].append(carpeta.name)
