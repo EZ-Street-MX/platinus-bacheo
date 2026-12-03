@@ -2,7 +2,7 @@
  "base": {
   "n_ventanas": 26,
   "calles": 9,
-  "tiempo_s_ventana": 0.119,
+  "tiempo_s_ventana": 0.118,
   "cambio_sup_pct": 0.0,
   "asf_cor_m2": 375655.0,
   "edificios_osm": {
@@ -24,6 +24,44 @@
    "fp_ent_m2": 4931.0,
    "neg_ent_m2": 19847.0
   },
+  "ms_no_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 24.12,
+    "ic95": [
+     5.0,
+     47.2
+    ]
+   },
+   "fp_cor": {
+    "pct": 35.89,
+    "ic95": [
+     6.4,
+     63.0
+    ]
+   },
+   "fp_ent_m2": 14485.0,
+   "neg_ent_m2": 60042.0
+  },
+  "ms_todas": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 27.06,
+    "ic95": [
+     4.5,
+     52.7
+    ]
+   },
+   "fp_cor": {
+    "pct": 39.32,
+    "ic95": [
+     6.7,
+     66.9
+    ]
+   },
+   "fp_ent_m2": 19433.0,
+   "neg_ent_m2": 71819.0
+  },
   "oam_2020_clasico": {
    "iou": 0.7436,
    "precision": 0.7536,
@@ -33,7 +71,7 @@
  "osm": {
   "n_ventanas": 26,
   "calles": 9,
-  "tiempo_s_ventana": 0.119,
+  "tiempo_s_ventana": 0.118,
   "cambio_sup_pct": 0.44,
   "asf_cor_m2": 373992.0,
   "edificios_osm": {
@@ -54,6 +92,44 @@
    },
    "fp_ent_m2": 0.0,
    "neg_ent_m2": 19847.0
+  },
+  "ms_no_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 24.12,
+    "ic95": [
+     5.0,
+     47.2
+    ]
+   },
+   "fp_cor": {
+    "pct": 35.89,
+    "ic95": [
+     6.4,
+     63.0
+    ]
+   },
+   "fp_ent_m2": 14485.0,
+   "neg_ent_m2": 60042.0
+  },
+  "ms_todas": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 21.69,
+    "ic95": [
+     4.2,
+     40.1
+    ]
+   },
+   "fp_cor": {
+    "pct": 34.28,
+    "ic95": [
+     5.9,
+     55.5
+    ]
+   },
+   "fp_ent_m2": 15581.0,
+   "neg_ent_m2": 71819.0
   },
   "oam_2020_clasico": {
    "iou": 0.7237,
@@ -86,6 +162,44 @@
    "fp_ent_m2": 949.0,
    "neg_ent_m2": 19847.0
   },
+  "ms_no_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 9.15,
+    "ic95": [
+     1.2,
+     20.7
+    ]
+   },
+   "fp_cor": {
+    "pct": 34.82,
+    "ic95": [
+     6.3,
+     61.5
+    ]
+   },
+   "fp_ent_m2": 5494.0,
+   "neg_ent_m2": 60042.0
+  },
+  "ms_todas": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 9.45,
+    "ic95": [
+     1.1,
+     20.0
+    ]
+   },
+   "fp_cor": {
+    "pct": 38.07,
+    "ic95": [
+     6.5,
+     64.9
+    ]
+   },
+   "fp_ent_m2": 6788.0,
+   "neg_ent_m2": 71819.0
+  },
   "oam_2020_clasico": {
    "iou": 0.7497,
    "precision": 0.7625,
@@ -116,6 +230,44 @@
    },
    "fp_ent_m2": 0.0,
    "neg_ent_m2": 19847.0
+  },
+  "ms_no_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 9.15,
+    "ic95": [
+     1.2,
+     20.7
+    ]
+   },
+   "fp_cor": {
+    "pct": 34.82,
+    "ic95": [
+     6.3,
+     61.5
+    ]
+   },
+   "fp_ent_m2": 5494.0,
+   "neg_ent_m2": 60042.0
+  },
+  "ms_todas": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 8.26,
+    "ic95": [
+     1.0,
+     17.0
+    ]
+   },
+   "fp_cor": {
+    "pct": 33.29,
+    "ic95": [
+     5.8,
+     54.1
+    ]
+   },
+   "fp_ent_m2": 5935.0,
+   "neg_ent_m2": 71819.0
   },
   "oam_2020_clasico": {
    "iou": 0.7293,

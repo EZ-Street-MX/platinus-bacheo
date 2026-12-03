@@ -11,11 +11,13 @@ Caché local de huellas: `python -c "from platinus import techos; techos.constru
   rectangularidad ≥ 0.8 y alargamiento ≤ 3 -> DESCONOCIDO (incierto). La conectividad al prior ya existía. "Sombra
   adyacente" no se implementó (sin evidencia de que ayude).
 
-## Independencia de la evaluación
-- Microsoft GlobalMLBuildingFootprints: `minedbuildings.z5.web.core.windows.net` **bloqueado** por el proxy (HTTP 403, 2026-12-03).
-  No hay segunda fuente de negativos. El motor `osm` no puede evaluarse con huellas OSM: su FP = 0 es **por construcción**, no evidencia.
-- Sí es evaluable `geom` con OSM (no las usa). Al obtener MS: `python scripts/eval_techos.py --ref-geojson ms.geojson`
-  (FeatureCollection 4326, `clase`=no_asfalto), sin tocar `particion.json`.
+## Independencia de la evaluación (actualizado 2026-12-03)
+- Microsoft GlobalMLBuildingFootprints (ODbL, 2026-02-03; quadkeys 023120210/201/203, en `data/huellas_ms/`, fuera de git),
+  recortadas al bbox de Hermosillo: 212 942 huellas (OSM: 5 822). Se usan como negativos independientes (erosión 1.5 m).
+  `ms_todas` = todas; `ms_no_osm` = solo las que NO intersecan huellas OSM (lo que `osm` no puede conocer).
+  Comando: `python scripts/eval_techos.py --particion evaluacion --ref-ms data/huellas_ms/ms_hermosillo.geojson --json ...`.
+- Las huellas MS son detección automática (ML) de imágenes actuales: tienen errores propios y fecha ≠ 2010 (obra nueva ⇒ FP
+  aparente). Es negativo "probable", no verdad de campo.
 
 ## Resultados, partición `evaluacion` (26 ventanas / 9 calles, 1 m INEGI 2010; `geom` ajustado solo en `ajuste`)
 FP ent = asfalto en huellas OSM (erosión 1.5 m) dentro de 40 m del eje (definición del banco); FP cor = igual dentro de 18 m.
@@ -29,16 +31,23 @@ IC95 bootstrap de calles. Superficie cambiada = % de m² de asfalto del corredor
 | tiempo por ventana (0.16 km²) | 0.12 s | 0.13 s | 0.12 s | 0.13 s |
 (*) no independiente. En `ajuste` (22 ventanas): FP ent base 18.67 % (7.0-60.9) -> geom 2.99 %; FP cor 25.4 % -> 24.9 %.
 
+## Contra huellas Microsoft, `evaluacion` (FP % de m² de huella; IC95 bootstrap de calles)
+| | base | geom | osm | osm+geom |
+|---|---|---|---|---|
+| MS todas, FP ent (neg. 71 819 m²) | 27.06 (4.5-52.7) | 9.45 (1.1-20.0) | 21.69 (4.2-40.1) | 8.26 (1.0-17.0) |
+| MS todas, FP cor | 39.32 (6.7-66.9) | 38.07 (6.5-64.9) | 34.28 (5.9-55.5) | 33.29 (5.8-54.1) |
+| MS no mapeadas en OSM, FP ent (neg. 60 042 m²) | 24.12 (5.0-47.2) | 9.15 (1.2-20.7) | 24.12 (5.0-47.2) | 9.15 (1.2-20.7) |
+| MS no mapeadas, FP cor | 35.89 (6.4-63.0) | 34.82 (6.3-61.5) | 35.89 (6.4-63.0) | 34.82 (6.3-61.5) |
+| OAM recall (n=1) | 0.982 | 0.978 | 0.954 | 0.950 |
+
 ## Lectura honesta
-- La caída de FP ent de `geom` (24.9 -> 4.8 %) es casi toda **artefacto de banda**: el corte a 14 m del prior elimina
-  asfalto en 18-40 m del eje, fuera del corredor que se mide en producción. Dentro del corredor FP cor apenas baja
-  (45.9 -> 43.8 %, IC95 solapados). Barrido sobre `ajuste` (3x2x2x2 combinaciones de núcleo/área/rectangularidad/alargamiento):
-  FP cor 477 -> 463-468 m² sin importar parámetros, rechazando 1300-5400 m² de asfalto del corredor (probablemente vial).
-  Criterio geométrico sin huellas: **resultado negativo**.
-- Escala: FP cor en `ajuste` = 477 m² sobre 282 721 m² de asfalto del corredor (0.17 %); el 45.9 % es sobre el área de huellas
-  (pocas: 19.8 k m²), no sobre la superficie medida.
-- `osm`: quita todo FP contra OSM por construcción; recall OAM 0.982 -> 0.954 (-2.8 pts, < 3 pero n=1, OAM es del mismo
-  método y de 2020: puede ser la OAM la que marca techos o huellas OSM nuevas sobre pavimento 2010; no se distingue).
-  Cobertura OSM baja (5822 huellas en toda la zona): el beneficio real depende de cuántos techos estén mapeados.
-- Decisión: **apagado por defecto** (ni `osm` ni `geom` aceptados). `osm` solo se podrá aceptar con huellas MS (u otra
-  independiente) que muestren caída de FP real. `geom` descartado. Usar `PLATINUS_TECHOS=osm` experimental.
+- `osm` (independiente, MS todas): FP ent 27.1 -> 21.7 %, FP cor 39.3 -> 34.3 %, IC95 casi totalmente solapados; sobre lo
+  no mapeado en OSM no cambia nada (24.1 %, idéntico por construcción). Es decir, solo quita el FP donde OSM ya tenía el
+  edificio (5 822 huellas vs 212 942 de MS: ~3 % de cobertura), y el recall OAM cae 2.8 pts. **No se activa por defecto.**
+- `geom`: FP ent cae (27.1 -> 9.5 % MS) pero es el artefacto de banda: dentro del corredor FP cor 39.3 -> 38.1 % (IC
+  solapados; 35.9 -> 34.8 % en no mapeadas). Barrido en `ajuste`: FP cor 477 -> 463-468 m², rechazando 1.3-5.4 k m² de
+  asfalto del corredor. Resultado negativo.
+- Mejor fuente para producción: usar huellas MS (213 k) como máscara `techos=` en vez de OSM (pendiente: no evaluable con MS
+  como referencia, requeriría otra fuente independiente; OSM sería ahora la independiente, pero con solo 5.8 k huellas).
+- Escala: FP cor en `ajuste` = 477 m² sobre 282 721 m² de asfalto (0.17 %); los porcentajes son sobre el área de huellas.
+- Decisión: todo **apagado por defecto**; `PLATINUS_TECHOS=osm` experimental.
