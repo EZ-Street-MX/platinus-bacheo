@@ -67,3 +67,37 @@ def test_geometria_plana_acepta_featurecollection():
     assert geo.geometria_plana({"type": "Polygon", "coordinates": []})["type"] == "Polygon"
     assert fc["features"][0]["properties"]["causa"] == "fallo_algoritmo"
     assert set(fc["features"][0]["properties"]) >= {"causa", "metodos", "acuerdo", "confianza"}
+
+
+VERDE = (60, 110, 50)  # exg alto, no pavimento
+
+
+def test_terreno_verde_sin_calzada_se_rechaza():
+    g = box(0, 0, 10, 10)
+    for det, causa in (("cota_saturada:asfalto_mas_alla_de_ext", "sin_calzada_visible"),
+                       ("interrupcion_artificial:tramo_largo", "sin_calzada_visible"),
+                       ("via_no_visible_en_imagen", "cambio_historico")):  # fmt: skip
+        t = d.particionar([("fallo_algoritmo", det, g)], g, ruta="x", gsd_m=0.5, leer=_leer(VERDE))
+        assert t[0]["destino"] == "rechazado" and t[0]["causa"] == causa, (det, t[0])
+        assert abs(sum(x["area_m2"] for x in t) - 100) < 1e-6  # la partición sigue sumando el incierto
+
+
+def test_firma_terreno_exige_mas_verde_que_el_asfalto_medido():
+    e = {"v": 0.4, "sombra": 0.0, "veg": 0.92, "pav": 0.05}
+    assert d.firma_terreno(e, None)
+    assert not d.firma_terreno(
+        e, {"v": 0.4, "sombra": 0.0, "veg": 0.90, "pav": 0.1}
+    )  # asfalto igual de verde
+    assert d.firma_terreno(e, {"v": 0.4, "sombra": 0.0, "veg": 0.60, "pav": 0.3})
+    assert not d.firma_terreno({**e, "pav": 0.3}, None)
+
+
+def test_pavimento_no_se_rechaza_y_tramo_largo_deja_de_ser_fallo():
+    g = box(0, 0, 10, 10)
+    t = d.particionar([("fallo_algoritmo", "interrupcion_artificial:tramo_largo", g)], g, ruta="x", gsd_m=0.5,
+                      leer=_leer((100, 100, 100)))  # fmt: skip
+    assert t[0]["destino"] == "incierto" and t[0]["causa"] == "falta_contraste"
+    det = "cota_saturada:asfalto_mas_alla_de_ext"
+    t = d.particionar([("fallo_algoritmo", det, g)], g, ruta="x", gsd_m=0.5,
+                      leer=_leer((100, 100, 100)))  # fmt: skip
+    assert t[0]["destino"] == "incierto" and t[0]["causa"] == "fallo_algoritmo"

@@ -23,6 +23,7 @@ from . import config
 CAUSAS = (
     "sombra", "vehiculo", "vegetacion", "baja_resolucion", "falta_contraste", "confusion_material",
     "error_geometrico", "desfase_imagen_mapa", "cambio_historico", "sin_informacion", "fallo_algoritmo",
+    "sin_calzada_visible",
 )  # fmt: skip
 
 METODOS = {  # métodos que el motor ya intentó antes de dejar el trozo incierto
@@ -40,6 +41,11 @@ DIAG_PAV_FRAC = 0.5  # fracción "tipo pavimento" (poco saturado, no verde ni so
 DIAG_V_CLARO = 0.60  # brillo medio sobre el cual un pavimento no-asfalto se considera material claro
 DIAG_VEHICULO_M2 = 40.0  # área máxima de un trozo aislado atribuible a un vehículo
 DIAG_ANCHO_PX = 2.0  # ancho medio (2A/P) < N píxeles: el trozo no es resoluble
+DIAG_VEG_TERRENO = 0.90  # firma de terreno/vegetación sin calzada: fracción verde bajo el trozo...
+DIAG_PAV_TERRENO = 0.10  # ...y casi nada con aspecto de pavimento
+DIAG_VEG_DELTA_REF = 0.05  # ...y más verde que el asfalto medido de la misma vía (si hay referencia)
+DIAG_REF_VENTANA_M = 60.0  # radio donde se busca asfalto medido de referencia
+DETALLES_TERRENO = ("via_no_visible_en_imagen", "interrupcion_artificial:tramo_largo", "cota_saturada:")
 DIAG_MAX_PARTES = 400  # partes con lectura de raster por vía (las mayores); el resto hereda la causa base
 DIAG_MAX_PX = 1_000_000
 
@@ -88,9 +94,37 @@ def _senal_parte(p, ruta, gsd_m: float, leer) -> dict | None:
     return _stats(rgb, cob & (rgb.sum(0) > 0), masc)
 
 
-def particionar(piezas: list, incierto, *, ruta=None, gsd_m: float | None = None, leer=None) -> list[dict]:
+def firma_terreno(e: dict | None, e_ref: dict | None) -> bool:
+    """Terreno/vegetación sin calzada visible: casi todo verde (exg), nada de pavimento ni sombra y,
+    si hay asfalto
+    medido cerca, más verde que él. Sin ancho supuesto. Hipótesis de imagen 1 m RGB, sin verdad de campo."""
+    if (
+        e is None
+        or e["veg"] < DIAG_VEG_TERRENO
+        or e["pav"] > DIAG_PAV_TERRENO
+        or e["sombra"] >= DIAG_MIN_FRAC
+    ):
+        return False
+    return e_ref is None or e["veg"] >= e_ref["veg"] + DIAG_VEG_DELTA_REF
+
+
+def _stats_referencia(t, referencia, ruta, gsd_m: float, leer) -> dict | None:
+    """Estadística del asfalto medido (`referencia`, UTM) a <= DIAG_REF_VENTANA_M del trozo."""
+    near = referencia.intersection(t["geom"].buffer(DIAG_REF_VENTANA_M))
+    if near.is_empty:
+        return None
+    return _senal_parte(near.buffer(0), ruta, gsd_m, leer) if near.area > 4 * gsd_m**2 else None
+
+
+def particionar(
+    piezas: list, incierto, *, ruta=None, gsd_m: float | None = None, leer=None, referencia=None
+) -> list[dict]:
     """Reparte `incierto` (geometría UTM) en trozos con causa. `piezas`: [(causa, detalle, geom UTM)] en
-    orden de prioridad. Devuelve [{causa, detalle, senal, area_m2, geom}] disjuntos (suman incierto.area)."""
+    orden de prioridad. Devuelve [{causa, detalle, senal, area_m2, geom, destino}]
+    disjuntos (suman incierto.area).
+    `referencia`: asfalto medido (UTM) para contrastar la firma de terreno;
+    `destino` = "rechazado" si la imagen
+    muestra terreno sin calzada (no es incierto de medición: no hay asfalto que medir), si no "incierto"."""
     if incierto is None or incierto.is_empty:
         return []
     partes = [q for q in shapely.get_parts(incierto) if q.geom_type == "Polygon" and q.area > 0]
@@ -134,6 +168,24 @@ def particionar(piezas: list, incierto, *, ruta=None, gsd_m: float | None = None
             a = t["geom"].area
             c, sen, conf = causa_por_senal(e, a, 2 * a / max(t["geom"].length, 1e-9), gsd_m)
             t["senal"] = sen
+            if t["detalle"].startswith(DETALLES_TERRENO) and e is not None and e["veg"] >= DIAG_VEG_TERRENO:
+                e_ref = None
+                if referencia is not None and not referencia.is_empty:
+                    try:
+                        e_ref = _stats_referencia(t, referencia, ruta, gsd_m, leer)
+                    except Exception:  # noqa: BLE001 - referencia opcional
+                        e_ref = None
+                if firma_terreno(e, e_ref):
+                    hist = t["detalle"] == "via_no_visible_en_imagen"  # eje OSM actual, sin calzada en 2010
+                    t["destino"] = "rechazado"
+                    t["causa"] = "cambio_historico" if hist else "sin_calzada_visible"
+                    t["senal"] = f"terreno;veg={e['veg']:.2f};pav={e['pav']:.2f}"
+                    t["metodos"] = ["clasificacion_raster", "firma_terreno"]
+                    continue
+            if t["causa"] == "fallo_algoritmo" and t["detalle"] == "interrupcion_artificial:tramo_largo":
+                # racha larga sin borde: fallo solo si no hay oclusión/vegetación/material que la explique
+                t["causa"] = c if c in ("sombra", "vegetacion", "confusion_material") else "falta_contraste"
+                t["confianza"] = conf
             if t["causa"] == "indeterminada":
                 t["causa"], t["confianza"] = c, conf
                 t["metodos"] = ["clasificacion_raster", "estadistica_pixeles"]
@@ -145,6 +197,7 @@ def particionar(piezas: list, incierto, *, ruta=None, gsd_m: float | None = None
         t["area_m2"] = round(float(t["geom"].area), 2)
         t.setdefault("metodos", METODOS.get(t["detalle"].split(":")[0], ["reconstruccion_contextual"]))
         t.setdefault("confianza", 0.9 if t["causa"] != "sin_informacion" else 1.0)
+        t.setdefault("destino", "incierto")
         t.setdefault("acuerdo", None)  # reservado: concordancia entre métodos independientes
     return trozos
 

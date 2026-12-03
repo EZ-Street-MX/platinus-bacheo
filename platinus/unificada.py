@@ -151,6 +151,7 @@ def _grupos(imgs: list[dict]) -> list[list[dict]]:
 
 def _dif_robusta(a, b):
     """a − b solo con partes poligonales; si GEOS falla por robustez, reintenta con precisión de 1 cm."""
+
     def poli(g):
         g = shapely.make_valid(g)
         ps = [p for p in shapely.get_parts(g) if p.geom_type == "Polygon" and not p.is_empty]
@@ -369,13 +370,23 @@ def medir_vialidad(
     incierto = unary_union([incierto, no_conf]).difference(directo).difference(inferido)
     trozos = diagnostico.particionar(
         [("cambio_historico", motivo_hist, duda_historica), *piezas_causa],
-        incierto, ruta=ref_diag[0] if ref_diag else None, gsd_m=ref_diag[1] if ref_diag else None,
+        incierto,
+        ruta=ref_diag[0] if ref_diag else None,
+        gsd_m=ref_diag[1] if ref_diag else None,
+        referencia=directo,
     )
+    rechazados = [t for t in trozos if t.get("destino") == "rechazado"]
+    if (
+        rechazados
+    ):  # terreno sin calzada visible: sale de «incierto» (no hay asfalto que medir) y no suma al total
+        trozos = [t for t in trozos if t.get("destino") != "rechazado"]
+        incierto = incierto.difference(unary_union([t["geom"] for t in rechazados]))
 
     m2 = {
         "medido": directo.area, "inferido": inferido.area,
         "estimado": estimado.area, "incierto": incierto.area,
     }  # fmt: skip
+    m2_rechazado = round(sum(t["area_m2"] for t in rechazados), 2)
     m2 = {k: round(x, 2) for k, x in m2.items()}
     fi, fs = factores_estimado()
     est_int = [round(m2["estimado"] * fi, 2), round(m2["estimado"] * fs, 2)]
@@ -404,6 +415,8 @@ def medir_vialidad(
         "estimado": geo.a_geojson(estimado), "incierto": geo.a_geojson(incierto),
         "excluido": geo.a_geojson(excluido),
     }  # fmt: skip
+    if rechazados:
+        gc["rechazado"] = diagnostico.a_featurecollection(rechazados, geo.a_geojson)
     if trozos:  # contrato del mapa (docs/contrato-diagnostico.md): incierto = FeatureCollection con causa
         gc["incierto"] = diagnostico.a_featurecollection(trozos, geo.a_geojson)
     img_txt = "; ".join(fuentes_img) or "sin imagen"
@@ -436,6 +449,8 @@ def medir_vialidad(
             "neta_asfalto_m2": total,
             "no_confirmado_m2": m2["incierto"],
             "incierto_causas_m2": diagnostico.m2_por_causa(trozos),
+            "rechazado_m2": m2_rechazado,
+            "rechazado_causas_m2": diagnostico.m2_por_causa(rechazados),
             "excluido_m2": round(excluido.area, 2),
             "rango_neta_m2": tot_int,
             "geometria": geo.a_geojson(unary_union([directo, inferido, estimado])),
@@ -444,9 +459,7 @@ def medir_vialidad(
     )
     v["fuentes"] = (
         [f for f in v["fuentes"] if not f.startswith("Anchos:")]
-        + [
-            "Anchos estimados: carriles × ancho (supuesto), intervalo empírico, sin puntos de control"
-        ]
+        + ["Anchos estimados: carriles × ancho (supuesto), intervalo empírico, sin puntos de control"]
         + fuentes_img
     )
     return {

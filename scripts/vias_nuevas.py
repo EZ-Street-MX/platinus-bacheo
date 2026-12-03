@@ -117,8 +117,11 @@ def procesar(slug, motor, ctx):
     d = json.loads((RES / motor / f"{slug}.json").read_text())
     polys = []
     for v in d["vialidades"]:
-        for ft in v["geometrias_categorias"]["incierto"]["features"]:
+        gcat = v["geometrias_categorias"]
+        for ft in [*gcat["incierto"]["features"], *(gcat.get("rechazado") or {}).get("features", [])]:
             p = ft["properties"]
+            if p.get("causa") == "sin_calzada_visible":
+                continue  # terreno sin calzada visible: no se estima una vía que la imagen no muestra
             if p.get("detalle") in DETALLES:
                 polys.append((_utm(shape(ft["geometry"])), p))
     if not polys:
