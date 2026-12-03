@@ -91,3 +91,22 @@ def test_componentes_conectados():
     m[0, 7] = True
     etiq, n = componentes_conectados(m)
     assert n == 3 and len({etiq[1, 1], etiq[4, 5], etiq[0, 7]}) == 3 and etiq[3, 7] == etiq[4, 5]
+
+
+def test_prior_ancho_con_suelo_no_infla_asfalto():
+    """Sintético (no mide precisión): calzada estrecha + suelo gris claro dentro del prior (Paseo Río Sonora).
+
+    La referencia debe ser el grupo oscuro, no la mediana de la mezcla (que admitía el suelo)."""
+    rng = np.random.default_rng(3)
+    h = w = 120
+    rgb = np.empty((h, w, 3), np.float32)
+    rgb[:] = (0.44, 0.43, 0.41)  # suelo
+    rgb[50:70] = (0.30, 0.30, 0.31)  # calzada 20 px
+    rgb += rng.normal(0, 0.05, rgb.shape).astype(np.float32)
+    rgb = (np.clip(rgb, 0, 1) * 255).astype(np.uint8)
+    prior = np.zeros((h, w), bool)
+    prior[35:85] = True  # prior más ancho que la calzada (50 px: 40 % calzada)
+    clases, _ = SegmentadorClasico().clasificar(rgb, prior)
+    asf = clases == ASFALTO
+    assert asf[50:70, 10:-10].mean() > 0.9
+    assert asf[:45].mean() < 0.1
