@@ -40,9 +40,10 @@ Oficial = RANGO v8–v5 SIN doble conteo (unión, scripts/total_union_51.py): 4.
 (suma por vía 4.31–5.50 + 1.09; rango_m2_v8.csv). Auditoría 51: auditoria-51.md (Río Sonora N/S comparten 29 k m²).
 Ciudad (en pausa, foco 51 por el usuario): poblar_ciudad.py / poblar_sin_nombre.py reanudables (ciudad-completa.md);
 expansión 2010→2017 Landsat 108 km, 2017→2025 23 km (expansion-ciudad.md); vista Ciudad + teselas (capa_ciudad.py).
+Mapa de imágenes (toda la ciudad): INEGI 2010 1 m, S2 2025 10 m, OAM 2020 (parcial), Mapillary (env MLY) — imagenes.py, mapillary.js.
 Ref. real única: licitación Colosio 2018 (+29 % v7; desglose colosio-licitacion.md: 9.2 % del asfalto está en bocacalles).
 Apagados con evidencia negativa: sombra-bordillo (v8s), techos, concreto 1 m, Codex #140. Codex integrados #142,#148–151,#155–157.
-Pendiente: Codex #159 (m² bocacalles), Claude local #158 (catálogos CompraNet desde México: única vía a error real), #143, #144.
+Pendiente: Codex #159–#165; Claude local #158 (CompraNet: única vía a error real), #143, #144.
 
 ## Bloqueos
 - Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
