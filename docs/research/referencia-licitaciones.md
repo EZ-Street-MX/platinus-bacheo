@@ -4,8 +4,10 @@
 | Host | Resultado |
 |---|---|
 | www.datos.gob.mx (API CKAN `datastore_search`) | **OK**: único canal útil. Sirve filas de "Contratos y expedientes del sistema histórico de Compranet" 2010-2022 (SABG) |
-| repodatos.atdt.gob.mx (CSV completos de datos.gob.mx) | 403 proxy (host no permitido) |
-| comprasmx / upcp-compranet.buengobierno.gob.mx | 200 pero solo SPA; los datos y anexos viven en upcp-cnetservicios / historico-compranet → 403 proxy |
+| repodatos.atdt.gob.mx (CSV completos de datos.gob.mx) | permitido después: el sitio responde 403 Akamai "Access Denied" (el datastore basta) |
+| comprasmx / upcp-compranet.buengobierno.gob.mx | 200 pero solo SPA; datos y anexos en upcp-cnetservicios / historico-compranet |
+| upcp-cnetservicios.buengobierno.gob.mx (API `whitney/sitiopublico`, anexos `norah`) | permitido después: cada consulta exige token reCAPTCHA v3 (`grc/igrc/xgrc`); sin él 401 "Acceso no permitido" (no se evade). Además cubre ComprasMX (2025+), no el histórico 2010-2022 |
+| historico-compranet.buengobierno.gob.mx (expedientes y anexos 2010-2022) | permitido después: certificado emitido por Let's Encrypt YR2 → raíz "ISRG Root YR", ausente del almacén de confianza (ni certifi 2026.11.20); TLS no verificable, no se desactiva la verificación |
 | compranet.hacienda.gob.mx, *.hermosillo.gob.mx (www, obras, transparencia) | 502 (el sitio no responde al proxy; probable bloqueo geográfico) |
 | boletinoficial / transparencia / sidur / www.sonora.gob.mx | 403 reto Cloudflare (no se evade) |
 | consultapublicamx.plataformadetransparencia.org.mx (SIPOT) | captcha (no se evade) |
@@ -37,14 +39,18 @@ Otros con m² pero sin resultado del motor: Blvd. Gustavo F. Aguilar (El Chanate
 - Desfase temporal: imagen INEGI 2010 vs obra 2018 (sección sin cambio aparente; no verificado).
 - v6 marca esa calzada como `concreto` por etiqueta OSM, pero el contrato es recarpeteo asfáltico (OSM desactualizado).
 
+## v7
+Solo `boulevard-colosio` tiene resultado v7: 53,327 m² en el tramo → **+28.9 %** (igual que v6).
+
 ## ¿Se puede estimar el error con IC?
 **No.** n = 1 registro comparable; un bootstrap con n = 1 no tiene varianza. El registro sugiere sobreestimación
 de v6 en bulevares con camellón (+29 %), pero no permite afirmar error del motor. Se necesitaría n ≥ 10–15
 registros con catálogo de conceptos ("carpeta asfáltica m²" por tramo) para un IC útil a ±2–4 %.
 
 ## Dónde se bloqueó y cómo desbloquear
-1. Catálogos de conceptos (anexos de convocatoria): CompraNet/ComprasMX backends (upcp-cnetservicios,
-   historico-compranet) no permitidos → añadirlos al entorno daría acceso a los 37 tramos candidatos.
+1. Catálogos de conceptos de los 37 tramos (2º intento, 2026-12-03, hosts ya permitidos): upcp-cnetservicios
+   pide reCAPTCHA; historico-compranet falla TLS (raíz ISRG Root YR no confiable aquí). Opción legítima:
+   `agente:claude-local` abre los expedientes en navegador (por `codigo_expediente` del CSV) y guarda los PDF.
 2. CSV completo del histórico: añadir repodatos.atdt.gob.mx (hoy se usa el datastore, que basta).
 3. Municipio (licitaciones_publicas.aspx, obras.hermosillo.gob.mx): 502 desde EE. UU. → tarea `agente:claude-local`
    (descarga desde México de los PDF de catálogo de los contratos listados en `licitaciones_candidatas.csv`).
