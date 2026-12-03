@@ -29,6 +29,7 @@ html,body{max-width:100%;overflow-x:hidden}
 #mapas.lado{grid-template-columns:1fr 1fr}
 #mapas>div{min-height:0}
 .sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid #0004}
+.imgCtl{background:#fffd;padding:4px 8px;border-radius:4px;max-width:70vw}.imgCtl input{width:120px;vertical-align:middle}
 #resumen td,#resumen th,#leyenda td,#leyenda th{white-space:normal;text-align:left}
 #resumen td:nth-child(3){white-space:nowrap}
 #resumen td:nth-child(2),#resumen th:nth-child(2),#leyenda td:not(:first-child),#leyenda th:not(:first-child){text-align:right;white-space:nowrap}
@@ -146,6 +147,7 @@ label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;mar
   <div class="mlyCab"><span id="mlyFecha"></span> <a id="mlyEnlace" target="_blank" rel="noopener">Ver en mapillary.com</a> <small>Foto CC BY-SA, &copy; colaboradores de Mapillary</small> <button id="mlyCerrar" type="button" aria-label="Cerrar visor">&times;</button></div>
   <div id="mlyVisor"></div>
 </div>
+<script src="imagenes.js"></script>
 <script src="mapa.js"></script>
 <script src="mapillary.js"></script>
 </body>

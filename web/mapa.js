@@ -22,7 +22,8 @@ const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Er
 function crearMapa(el) {
   const m = L.map(el, {zoomControl: true}).setView([29.0892, -110.9613], 12);
   // CARTO Voyager (datos OSM, uso libre con atribución); sin Google/Bing/Mapbox/Esri.
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 20, subdomains: 'abcd', attribution: ATRIB}).addTo(m);
+  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 20, subdomains: 'abcd', attribution: ATRIB}).addTo(m);
+  controlImagenes(m, carto);
   m.grupo = L.layerGroup().addTo(m);
   return m;
 }
@@ -388,7 +389,8 @@ function iniciarMapaCiudad() {
   if (mapC) return mapC.invalidateSize();
   rendC = L.canvas({padding: .3, tolerance: 8});
   mapC = L.map('mapC', {preferCanvas: true, renderer: rendC, zoomControl: true, zoomSnap: 1}).setView([29.0892, -110.9613], 12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 19, subdomains: 'abcd', attribution: ATRIB}).addTo(mapC);
+  const cartoC = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 19, subdomains: 'abcd', attribution: ATRIB}).addTo(mapC);
+  controlImagenes(mapC, cartoC);
   mapC.on('click', clicCiudad);
   mapC.on('moveend', () => { clearTimeout(tCarga); tCarga = setTimeout(cargarTeselas, 150); });
   cargarTeselas();
