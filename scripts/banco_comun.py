@@ -362,13 +362,16 @@ def ref_oam(v: Ventana, gsd_trabajo=0.325) -> Referencia | None:
 
 
 def ref_geojson(v: Ventana, ruta: Path) -> Referencia | None:
-    """Referencia externa: FeatureCollection EPSG:4326 con propiedad clase = asfalto | no_asfalto."""
+    """Referencia externa: FeatureCollection EPSG:4326 con propiedad clase = asfalto | no_asfalto
+    (también calzada_segura = positivo, no_calzada = negativo; `dudosa` queda fuera de la zona válida)."""
     fc = json.loads(ruta.read_text())
     pos, neg = [], []
     for f in fc["features"]:
         g = sh_transform(lambda x, y, z=None: _T(x, y), shape(f["geometry"]))
-        if g.intersects(v.caja):
-            (pos if f["properties"].get("clase") == "asfalto" else neg).append(g)
+        clase = f["properties"].get("clase")
+        if clase == "dudosa" or not g.intersects(v.caja):
+            continue
+        (pos if clase in ("asfalto", "calzada_segura") else neg).append(g)
     if not pos and not neg:
         return None
     r = lambda gs: (
