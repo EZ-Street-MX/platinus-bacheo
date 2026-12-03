@@ -1,6 +1,6 @@
 """docs/evaluacion/rango_m2.csv: m² por vía como RANGO entre dos motores (docs/research/panel-decision.md).
 inferior = medido+inferido del motor bajo (v6); superior = el del motor alto (v5); incierto aparte.
-No es intervalo de confianza: es desacuerdo entre versiones. Uso: python scripts/rango_motores.py [bajo alto]"""
+No es IC: es desacuerdo entre versiones. Uso: python scripts/rango_motores.py [bajo alto]"""
 from __future__ import annotations
 
 import csv
