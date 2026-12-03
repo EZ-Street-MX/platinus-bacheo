@@ -7,6 +7,7 @@ from time import perf_counter
 
 import numpy as np
 
+from platinus.metricas import medir_mascaras
 from platinus.segmentacion import ASFALTO, CONCRETO, NOMBRES_CLASE, SegmentadorClasico
 from platinus.segmentador_onnx import OEM_CLASES, SegmentadorONNX
 
@@ -27,6 +28,8 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False, degradar=None):
     k = len(clases)
     matriz = np.zeros((k, k), np.int64)
     muestras = pares(manifiesto)
+    inter_borde = union_borde = 0
+    errores = []
     tiempos = []
     comparacion = np.zeros((2, 2), np.int64)
     comparacion_vial = np.zeros((2, 2), np.int64)
@@ -34,6 +37,7 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False, degradar=None):
     clases_viales = (3, 4) if modelo.esquema == "openearthmap" else (ASFALTO, CONCRETO)
     for par in muestras:
         rgb, verdad = leer(par, modelo.esquema)
+        pred_asfalto = np.empty(verdad.shape, bool) if modelo.esquema == "platinus" else None
         for y in range(0, rgb.shape[0], 512):
             for x in range(0, rgb.shape[1], 512):
                 region = np.s_[y : y + 512, x : x + 512]
@@ -42,6 +46,8 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False, degradar=None):
                 pred = modelo.probabilidades_origen(imagen).argmax(axis=0)
                 if imagen.shape[:2] == (512, 512):
                     tiempos.append((perf_counter() - inicio) * 1000)
+                if pred_asfalto is not None:
+                    pred_asfalto[region] = pred == ASFALTO
                 ids = verdad[region] * k + pred
                 matriz += np.bincount(ids.ravel(), minlength=k * k).reshape((k, k))
                 if clasico is not None:
@@ -62,6 +68,12 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False, degradar=None):
                         for fila, predicho in enumerate((pred == 4, pavimento_clasico)):
                             comparacion_vial[fila, 0] += np.count_nonzero(predicho & vialidad)
                             comparacion_vial[fila, 1] += np.count_nonzero(predicho | vialidad)
+        if pred_asfalto is not None:
+            m = medir_mascaras(pred_asfalto, verdad == ASFALTO)
+            inter_borde += m["interseccion_borde_px"]
+            union_borde += m["union_borde_px"]
+            if m["error_absoluto_area_pct"] is not None:
+                errores.append(m["error_absoluto_area_pct"])
     interseccion = matriz.diagonal()
     union = matriz.sum(axis=0) + matriz.sum(axis=1) - interseccion
     metricas = {
@@ -74,6 +86,11 @@ def evaluar(modelo, manifiesto, *, comparar_clasico=False, degradar=None):
             n: float(i / u) if u else None for n, i, u in zip(clases, interseccion, union, strict=True)
         },
     }
+    if modelo.esquema == "platinus":
+        metricas["asfalto"] = {
+            "boundary_iou_2px": inter_borde / union_borde if union_borde else None,
+            "error_absoluto_medio_area_pct": float(np.mean(errores)) if errores else None,
+        }
     if tiempos:
         metricas["latencia_cpu_512_ms"] = {
             "teselas": len(tiempos),
