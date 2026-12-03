@@ -67,9 +67,11 @@ def _fuentes() -> dict[str, tuple[str, Path]]:
     """clave -> (tipo, ruta). Claves: `v7/<slug>`, `sn/<id>`, `rec/<nombre>`."""
     r, out = raiz(), {}
     for tipo, sub, pat in (("v7", "v7", "*.json"), ("sn", "v7_sinnombre", "*.json"),
-                           ("rec", "reciente_ciudad", "*.geojson")):
+                           ("rec", "reciente_ciudad", "*.geojson"),
+                           ("rec", "reciente_ciudad_2010_2017", "*.geojson")):
+        pref = f"{tipo}/" + ("10_" if sub.endswith("2017") else "")
         for p in sorted((r / sub).glob(pat)) if (r / sub).is_dir() else []:
-            out[f"{tipo}/{p.stem}"] = (tipo, p)
+            out[f"{pref}{p.stem}"] = (tipo, p)
     return out
 
 
