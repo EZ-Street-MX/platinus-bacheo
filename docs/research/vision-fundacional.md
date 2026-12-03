@@ -53,3 +53,29 @@ DINO 13-30 s (~80-190 s/km²); SegFormer-B2 17-23 s. Consenso = suma de SAM y DI
 3. Dejar apagado por defecto (costo 100-250 s/km² en CPU, dependencias torch/transformers); activarlo solo en tramos
    que el clásico marque con no-asfalto alto o vía ausente (prueba de existencia) o para auditoría.
 4. Pendiente: verdad independiente (trazado humano/campo) para medir exactitud; mayor resolución (OAM/Maxar) donde exista.
+
+## Piloto de autoetiquetado a 1 m (#139)
+
+`scripts/autoetiquetar_1m.py` ajusta una cabeza lineal sobre DINOv2
+congelado. Los positivos INEGI requieren acuerdo de clásico y SAM2 dentro
+del corredor. Los negativos requieren acuerdo fuera del corredor. Los
+píxeles sin datos, los desacuerdos y el resto del corredor se excluyen
+de la pérdida. OpenEarthMap aporta vialidad como clase aproximada
+y deja el pavimento genérico fuera del entrenamiento.
+
+En la copia con el índice OSM, las ortofotos del banco, las referencias
+del banco y los pesos ya disponibles localmente, ejecutar:
+
+```sh
+python -m scripts.autoetiquetar_1m --oem data/oem/train.jsonl \
+  --oem-gsd <GSD_NATIVO_M_VERIFICADO> --cpu-min 120
+```
+
+El manifiesto externo debe tener un solo GSD nativo conocido. El método
+respeta la partición congelada: ajuste solo para entrenar y evaluación
+solo para medir. Se guardan métricas del banco. Los pesos de la cabeza
+quedan en memoria y no se agregan al repositorio. La comprobación local
+confirmó el filtro y la separación de particiones con sustitutos
+sintéticos. La corrida real se detuvo en la comprobación previa por
+ausencia de las ocho hojas identificadas en la partición. Queda
+pendiente medir el desempeño y el tiempo de CPU sobre el banco real.
