@@ -100,7 +100,8 @@ def envolvente_calzada(corredor: corridor.Corredor):
 
 
 ESTADOS_BORDE = ("fiable", "interpolado", "incierto")
-IMAGEN_CLASE = 101  # clave interna en por_clase: (gris 0-1, transform) solo si config.BORDE_MODO usa el perfil de imagen
+# clave interna en por_clase: (gris 0-1, transform) solo si config.BORDE_MODO usa el perfil de imagen
+IMAGEN_CLASE = 101
 SOMBRA_CLASE = 100  # clave interna en por_clase: parches oscuros de baja saturación (no es una clase)
 
 

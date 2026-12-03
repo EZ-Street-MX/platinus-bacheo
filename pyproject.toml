@@ -39,6 +39,8 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/banco_comun.py" = ["E501", "E731", "E741"]  # script de auditoría (A8)
+"scripts/evaluar_borde_mapillary.py" = ["E501", "B023"]  # evaluación borde (docstrings largos)
+"scripts/fp_huellas_motor.py" = ["E501"]
 "scripts/eval_hibrido.py" = ["E501"]  # script de evaluación del híbrido
 "tests/test_banco_comun.py" = ["E501", "E731"]
 "platinus/vias_nuevas.py" = ["E501"]

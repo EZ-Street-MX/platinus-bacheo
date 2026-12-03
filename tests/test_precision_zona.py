@@ -54,8 +54,9 @@ def test_calzada_real_distinta_del_nominal(tmp_path, ancho_real):
 
 
 @pytest.mark.parametrize("y_max", [100, 148])
-def test_plaza_contigua_se_limita_a_la_cota_y_va_a_contiguo(tmp_path, y_max):
-    """Plaza al norte: solo entra a la calzada la franja bajo la cota superior; el resto es contiguo."""
+def test_plaza_contigua_se_limita_a_la_cota_y_va_a_contiguo(tmp_path, y_max, monkeypatch):
+    """Plaza al norte: solo entra a la calzada la franja bajo la cota superior; el resto es contiguo (v4)."""
+    monkeypatch.setattr("platinus.config.BORDE_MODO", "")
     plaza = (X0 + 400, X0 + 460, Y0 + 13.5, Y0 + y_max)
     ruta, _ = _geotiff(tmp_path / "o.tif", 7.0, (plaza,))
     r = _medir(ruta)
@@ -64,6 +65,15 @@ def test_plaza_contigua_se_limita_a_la_cota_y_va_a_contiguo(tmp_path, y_max):
     assert r["geometrias_clases"]["pavimento_contiguo"] is not None
     assert r["ampliaciones_zona"] == 0
     assert "asfalto_toca_borde_zona" not in r["banderas"]
+
+
+def test_plaza_contigua_v6_queda_incierta_no_medida(tmp_path):
+    """v6 (sat_incierto): el asfalto contiguo que satura la cota no se acota a un techo supuesto."""
+    plaza = (X0 + 400, X0 + 460, Y0 + 13.5, Y0 + 148)
+    ruta, _ = _geotiff(tmp_path / "o.tif", 7.0, (plaza,))
+    r = _medir(ruta)
+    assert r["asfalto_m2"] <= 14_000 + 2_000
+    assert r["incierto_m2"] > 500 or r["pavimento_contiguo_m2"] > 500
 
 
 def test_ancho_calzada_medido_en_imagen(tmp_path):
