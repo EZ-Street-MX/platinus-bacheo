@@ -13,14 +13,17 @@ L = 400.0
 GSD = 0.1
 
 
-def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, topologia=None, gsd=GSD):
+def _escena(
+    road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, topologia=None, gsd=GSD, otras_vias=None
+):
     """road: calzada real; ocultos: partes no visibles; el fondo 'otro' rodea la calzada."""
     visible = road
     for o in ocultos:
         visible = visible.difference(o)
     fondo = box(X0 - 50, Y0 - 150, X0 + L + 50, Y0 + 150).difference(road)
     otro = fondo.difference(follaje or Point())
-    ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro, "topologia": topologia}
+    ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro, "topologia": topologia,
+          "otras_vias": otras_vias}  # fmt: skip
     vias = [(i + 1, e, 20.0) for i, e in enumerate(ejes)]
     return contexto.reconstruir(visible, vias, gsd, ev)
 
@@ -224,3 +227,15 @@ def test_interseccion_robusta_tolera_geometria_invalida():
     lazo = P([(0, 0), (10, 10), (10, 0), (0, 10)])  # autointersección: GEOS falla sin make_valid
     r = contexto._interseccion_robusta(lazo, P([(0, 0), (10, 0), (10, 10), (0, 10)]))
     assert abs(r.area - 50.0) < 1e-6
+
+
+def test_asfalto_saturado_sobre_otra_via_osm_se_excluye_no_se_mide():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 45, X0 + L, Y0 + 45)  # sin terminador: satura
+    transv = LineString([(X0 + 200, Y0 - 60), (X0 + 200, Y0 + 60)])
+    base = _escena(road, [eje], gsd=1.0)
+    r = _escena(road, [eje], gsd=1.0, otras_vias=[(transv, 8.0)])
+    assert r["excluido"].area > base["excluido"].area + 400  # franja transversal fuera de la cota propia
+    assert r["incierto"].area < base["incierto"].area - 400
+    assert r["directo"].area == pytest.approx(base["directo"].area, rel=1e-6)  # nada se promueve a medido
+    assert r["excluido"].difference(base["excluido"]).difference(transv.buffer(8.5)).area < 1.0

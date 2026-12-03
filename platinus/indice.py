@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -227,3 +228,26 @@ def buscar(nombre: str, *, ruta: Path | None = None) -> dict:
         elements.extend(_elementos(cruces, geometria=False))
         meta = json.loads(db.execute("SELECT json FROM metadatos").fetchone()[0])
     return {"elements": elements, "osm3s": {"timestamp_osm_base": meta["fecha_snapshot"]}, "_platinus": meta}
+
+
+@lru_cache(maxsize=2)
+def _red_utm(ruta: str) -> tuple[list[dict], tuple]:
+    """Todos los ways del índice en UTM + STRtree (se carga una vez por proceso)."""
+    a_utm = Transformer.from_crs(config.CRS_GEO, config.CRS_CALCULO, always_xy=True).transform
+    filas, lineas = [], []
+    with closing(sqlite3.connect(Path(ruta).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        for way_id, tags, geom in db.execute("SELECT id, tags_json, geom_json FROM ways"):
+            g = json.loads(geom)
+            if len(g) < 2:
+                continue
+            xs, ys = a_utm([p["lon"] for p in g], [p["lat"] for p in g])
+            lineas.append(LineString(list(zip(xs, ys, strict=True))))
+            filas.append({"id": way_id, "tags": json.loads(tags)})
+    return filas, (shapely.STRtree(lineas), lineas)
+
+
+def lineas_cercanas(geom, radio_m: float, *, ruta: Path | None = None) -> list[tuple[int, dict, LineString]]:
+    """Ways del índice (id, tags, línea UTM) a <= radio_m de `geom` (UTM). Lectura local, sin red."""
+    filas, (arbol, lineas) = _red_utm(str(config.RUTA_INDICE if ruta is None else ruta))
+    idx = arbol.query(geom.buffer(radio_m), predicate="intersects")
+    return [(filas[i]["id"], filas[i]["tags"], lineas[i]) for i in idx]

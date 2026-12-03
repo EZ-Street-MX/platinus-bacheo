@@ -17,7 +17,7 @@ from shapely.affinity import translate
 from shapely.geometry import Point, Polygon
 from shapely.ops import unary_union
 
-from . import area, cache_medicion, config, contexto, coregistro, corridor, geo
+from . import area, cache_medicion, config, contexto, coregistro, corridor, geo, indice
 from .segmentacion import (
     ASFALTO,
     BANQUETA,
@@ -75,6 +75,32 @@ def cotas_calzada(corredor: corridor.Corredor) -> list[tuple[int, object, float]
         doble = corredor.sentidos[via.id] == corridor.SENT_AMBOS
         ancho = area.ancho_via(via.tags, doble, config.ANCHO_CARRIL_MAX_M, (lmin, lmax)).nom_m
         out.append((via.id, via.linea, ancho / 2 + config.MARGEN_COTA_M))
+    return out
+
+
+def otras_vias(corredor: corridor.Corredor) -> list:
+    """[(línea UTM, semiancho_m)] de ways OSM vehiculares que NO son del corredor, cerca de él.
+
+    Semiancho = cota superior de esa otra vía (carriles de ANCHO_CARRIL_MAX_M, o `width`, / 2 + margen): el
+    asfalto saturado dentro de él es pavimento de esa vía (transversal, frontal), no de la consultada.
+    Solo con el índice local (`meta.fuente` PBF local); con Overpass/pruebas devuelve [].
+    """
+    if "PBF local" not in str(corredor.meta.get("fuente", "")) or not config.RUTA_INDICE.is_file():
+        return []
+    propios = {v.id for v in corredor.vias}
+    nombres = {n.lower() for n in corredor.nombres_fusionados} | {corredor.nombre_osm.lower()}
+    zona = unary_union([v.linea for v in corredor.vias if v.linea is not None])
+    lmin, lmax = config.RANGO_ANCHO_CARRIL_M
+    out = []
+    for wid, tags, linea in indice.lineas_cercanas(zona, config.CTX_COTA_MAX_M):
+        hw = tags.get("highway", "")
+        if wid in propios or hw not in (*config.CARRILES_POR_SENTIDO, "service", "track", "road"):
+            continue
+        if tags.get("name", "").lower() in nombres:
+            continue
+        t = {**tags, "highway": hw if hw in config.CARRILES_POR_SENTIDO else "residential"}
+        semi = area.ancho_via(t, True, config.ANCHO_CARRIL_MAX_M, (lmin, lmax)).nom_m / 2
+        out.append((linea, semi + config.CTX_OTRA_VIA_MARGEN_M))
     return out
 
 
@@ -243,6 +269,7 @@ def _medir(
                 "nopavimento": _u(CONCRETO, BANQUETA, CAMELLON), "otro": _u(OTRO),
                 "dominio": _dominio(por_clase.values()),
                 "topologia": puntos_topologia(corredor), "imagen": imagen,
+                "otras_vias": otras_vias(corredor),
             },
         )  # fmt: skip
     else:  # línea base: asfalto visible tal cual, sin modelo de calzada ni inferencia

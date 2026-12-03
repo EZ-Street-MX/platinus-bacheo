@@ -630,6 +630,16 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     if dominio is not None:
         cand = _interseccion_robusta(cand, dominio)
     cand = _poligonos(cand.buffer(-config.m_gsd(0.15, gsd, 0.5)).buffer(config.m_gsd(0.15, gsd, 0.5)))
+    ajeno = vacio
+    otras = ev.get("otras_vias")
+    if otras and not saturado.is_empty:
+        # Evidencia geométrica: asfalto saturado dentro de la cota propia de OTRA vía OSM (no del corredor)
+        # es pavimento de esa vía (transversal/frontal): se excluye de esta, no queda incierto ni medido.
+        # La otra vía se mide por su cuenta (sin doble conteo).
+        zona_o = unary_union([ln.buffer(w) for ln, w in otras])
+        ajeno = _poligonos(saturado.intersection(zona_o))
+        saturado = _poligonos(saturado.difference(zona_o))
+        excluido.append(ajeno)
     incierto = [saturado] if not saturado.is_empty else []
     causas: list[tuple[str, str, object]] = []  # (causa, detalle, geom): solo diagnóstico
     if not saturado.is_empty:

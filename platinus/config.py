@@ -170,6 +170,7 @@ CTX_SALTO_ANCHO_MAX_M = 2.5  # sin interpolar si ancho de entrada y salida difie
 CTX_TOPO_DIST_M = 2.0  # un nodo de intersección/enlace a menos de esto del eje corta la interpolación
 CTX_MARGEN_EXCLUSION_M = 0.3  # el transecto interpolado se acorta esto antes de comprobar islas/camellones
 CTX_IDENTIDAD_CONTACTO_M = 0.3  # el área inferida debe tocar asfalto visible de su calzada a esta distancia
+CTX_OTRA_VIA_MARGEN_M = 1.0  # holgura sobre el semiancho máx. de otra vía OSM; geométrica
 CTX_COREG_FRAC_ANCHO = 0.1  # desplazamiento >= esta fracción del ancho local: lo recuperado queda incierto
 
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
