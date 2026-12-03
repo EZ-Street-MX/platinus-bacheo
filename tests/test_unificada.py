@@ -67,6 +67,8 @@ def test_mitad_medida_mitad_estimada_sin_doble_conteo(entorno):
     assert sum(f["properties"]["area_m2"] for f in inc["features"]) == pytest.approx(m2["incierto"], rel=0.01)
     assert all({"causa", "metodos", "confianza"} <= set(f["properties"]) for f in inc["features"])
     assert v["incierto_causas_m2"]
+    assert v["rango_no_confirmado_m2"] == [m2["incierto"]] * 2
+    assert v["rango_no_confirmado_m2"] != v["rango_bruta_m2"]
     lo, hi = v["estimado_intervalo_m2"]
     assert lo < m2["estimado"] < hi
     assert hi == pytest.approx(m2["estimado"] * config.EST_FACTOR_SUPERIOR, rel=0.01) or hi > m2["estimado"]
