@@ -534,6 +534,12 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
                     continue
                 hay_datos = True
                 prior = _rasterizar(prior_geom, tesela.transform, arr.shape[:2])
+                if config.TECHOS_MODO and hasattr(segmentador, "techos"):
+                    from . import techos
+
+                    usar = "osm" in config.TECHOS_MODO
+                    forma = arr.shape[:2]
+                    segmentador.techos = techos.mascara_huellas(tesela.transform, forma) if usar else None
                 probs, diag = _predecir(segmentador, arr, prior)
                 diagnosticos.append(diag)
                 yield tesela, probs

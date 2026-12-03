@@ -285,3 +285,13 @@ HIBV_ANCHO_MIN_M = 3.0
 HIBV_DESFASE_MAX_M = (
     5.0  # desfase lateral eje-pavimento (ajustar_tramos) a partir del cual el clásico es dudoso
 )
+
+# Rechazo de techos grises marcados como asfalto (techos.py). Apagado: docs/research/techos-fp.md.
+# PLATINUS_TECHOS = "" | "osm" | "geom" | "osm+geom"
+TECHOS_MODO = os.getenv("PLATINUS_TECHOS", "").strip().lower()
+TECHOS_HUELLAS_DB = os.getenv("PLATINUS_HUELLAS_DB", "")
+TECHOS_DIST_MAX_M = 14.0  # asfalto a más de esto del borde del prior = no vial (incierto); heurística
+TECHOS_NUCLEO_M = 8.0  # banda junto al prior que nunca se evalúa como techo
+TECHOS_AREA_MAX_M2 = 2500.0  # lóbulo lateral compacto y rectangular menor que esto = techo/estacionamiento
+TECHOS_RECTANG_MIN = 0.80  # área / área del rectángulo mínimo orientado
+TECHOS_ALARGAMIENTO_MAX = 3.0  # lado mayor / menor; más alargado = ensanche de vía, no techo

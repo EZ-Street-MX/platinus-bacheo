@@ -1,0 +1,126 @@
+{
+ "base": {
+  "n_ventanas": 26,
+  "calles": 9,
+  "tiempo_s_ventana": 0.119,
+  "cambio_sup_pct": 0.0,
+  "asf_cor_m2": 375655.0,
+  "edificios_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 24.85,
+    "ic95": [
+     3.7,
+     56.0
+    ]
+   },
+   "fp_cor": {
+    "pct": 45.92,
+    "ic95": [
+     4.6,
+     80.1
+    ]
+   },
+   "fp_ent_m2": 4931.0,
+   "neg_ent_m2": 19847.0
+  },
+  "oam_2020_clasico": {
+   "iou": 0.7436,
+   "precision": 0.7536,
+   "recall": 0.9824
+  }
+ },
+ "osm": {
+  "n_ventanas": 26,
+  "calles": 9,
+  "tiempo_s_ventana": 0.119,
+  "cambio_sup_pct": 0.44,
+  "asf_cor_m2": 373992.0,
+  "edificios_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ]
+   },
+   "fp_cor": {
+    "pct": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ]
+   },
+   "fp_ent_m2": 0.0,
+   "neg_ent_m2": 19847.0
+  },
+  "oam_2020_clasico": {
+   "iou": 0.7237,
+   "precision": 0.7498,
+   "recall": 0.9542
+  }
+ },
+ "geom": {
+  "n_ventanas": 26,
+  "calles": 9,
+  "tiempo_s_ventana": 0.125,
+  "cambio_sup_pct": 0.62,
+  "asf_cor_m2": 373317.0,
+  "edificios_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 4.78,
+    "ic95": [
+     0.3,
+     11.6
+    ]
+   },
+   "fp_cor": {
+    "pct": 43.79,
+    "ic95": [
+     4.3,
+     76.6
+    ]
+   },
+   "fp_ent_m2": 949.0,
+   "neg_ent_m2": 19847.0
+  },
+  "oam_2020_clasico": {
+   "iou": 0.7497,
+   "precision": 0.7625,
+   "recall": 0.978
+  }
+ },
+ "osm+geom": {
+  "n_ventanas": 26,
+  "calles": 9,
+  "tiempo_s_ventana": 0.126,
+  "cambio_sup_pct": 1.04,
+  "asf_cor_m2": 371734.0,
+  "edificios_osm": {
+   "n": 26,
+   "fp_ent": {
+    "pct": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ]
+   },
+   "fp_cor": {
+    "pct": 0.0,
+    "ic95": [
+     0.0,
+     0.0
+    ]
+   },
+   "fp_ent_m2": 0.0,
+   "neg_ent_m2": 19847.0
+  },
+  "oam_2020_clasico": {
+   "iou": 0.7293,
+   "precision": 0.7583,
+   "recall": 0.9503
+  }
+ }
+}

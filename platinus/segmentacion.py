@@ -152,6 +152,7 @@ class SegmentadorClasico:
     def __init__(self) -> None:
         self.diagnosticos: list[dict] = []
         self.gsd_m: float | None = None  # GSD de la imagen (lo fija medicion); None = calibración de 6.5 cm
+        self.techos: np.ndarray | None = None  # huellas (bool HxW) de la tesela; lo fija medicion
 
     def predecir(self, rgb: np.ndarray, prior: np.ndarray | None) -> np.ndarray:
         probs, diag = self.predecir_con_diagnostico(rgb, prior)
@@ -260,6 +261,13 @@ class SegmentadorClasico:
                 bueno[0] = True
                 huerfano = ~bueno[etiq] & (etiq > 0)
                 clases[huerfano] = OTRO
+        if config.TECHOS_MODO:
+            from . import techos as _techos
+
+            gsd = self.gsd_m if self.gsd_m else 0.065
+            tm = self.techos if self.techos is not None and self.techos.shape == clases.shape else None
+            clases, n_osm, n_geo = _techos.aplicar(clases, prior_b, gsd, tm)
+            diag.update(techos_osm_px=n_osm, techos_geom_px=n_geo)
         diag.update(umbral_v=umbral, dos_grupos=dos_grupos, banderas=banderas)
         return clases, diag
 
