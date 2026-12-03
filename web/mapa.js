@@ -280,12 +280,13 @@ async function cargar(calcular = false) {
   if (history.replaceState) history.replaceState(null, '', '?via=' + encodeURIComponent(nombre));
 }
 
-function elegirVia(nombre) {
+function elegirVia(nombre, motor) {
   $('via').value = nombre; cerrarSug();
   const v = vias.find((x) => norm(x.nombre) === norm(nombre));
   const ms = v?.motores || [];
   if (ms.length && !ms.includes($('motorA').value)) $('motorA').value = preferido(ms);
   if (!ms.length) $('motorA').value = $('motorA').options[0]?.value || '';
+  if (motor && [...$('motorA').options].some((o) => o.value === motor)) $('motorA').value = motor;
   $('motorB').value = '';
   mostrar('via');
   return cargar();
@@ -330,9 +331,10 @@ function mostrar(v) {
   $('tabVia').setAttribute('aria-pressed', v === 'via'); $('tabCiudad').setAttribute('aria-pressed', v === 'ciudad');
   $('barra').hidden = v !== 'via';
   if (v === 'via') setTimeout(() => Object.values(mapas).forEach((m) => m.invalidateSize()), 0);
+  if (v === 'ciudad' && mapC) setTimeout(() => { mapC.invalidateSize(); cargarTeselas(); }, 0);
 }
 $('tabVia').onclick = () => mostrar('via');
-$('tabCiudad').onclick = () => { mostrar('ciudad'); if (!ciudad) cargarCiudad(); };
+$('tabCiudad').onclick = () => abrirCiudad();
 
 let ciudad = null, orden = {col: null, asc: true};
 const colVia = () => ['via', 'vialidad', 'nombre'].find((c) => ciudad.columnas.includes(c)) || ciudad.columnas[0];
@@ -368,6 +370,112 @@ $('ciudadTabla').addEventListener('click', (e) => {
 });
 $('ciudadTabla').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('th[data-c]')) e.target.click(); });
 
+// --- Ciudad completa: teselas GeoJSON precomputadas (scripts/capa_ciudad.py), sin plugins ---
+const nivelPara = (z) => (z >= 16 ? 16 : z >= 14 ? 14 : 12);  // niveles de tesela publicados: 12, 14, 16
+const ORDEN_C = ['excluido', 'reciente', 'estimado', 'incierto', 'inferido', 'medido'];  // dibujo: medido encima
+const CATS_C = [...CATS.slice(0, 4), ['reciente', 'Estimado reciente (post-2010, no es medición)', '#d95f02'], CATS[4]];
+const COLOR_C = Object.fromEntries(CATS_C.map((c) => [c[0], c[2]]));
+const visibleC = Object.fromEntries(CATS_C.map((c) => [c[0], c[0] !== 'excluido']));
+const MAX_TESELAS = 30;
+let mapC = null, rendC = null, capaC = {nivel: null, tiles: new Map()}, tCarga = 0;
+
+function iniciarMapaCiudad() {
+  if (mapC) return mapC.invalidateSize();
+  rendC = L.canvas({padding: .3, tolerance: 8});
+  mapC = L.map('mapC', {preferCanvas: true, renderer: rendC, zoomControl: true, zoomSnap: 1}).setView([29.0892, -110.9613], 12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 19, subdomains: 'abcd', attribution: ATRIB}).addTo(mapC);
+  mapC.on('moveend', () => { clearTimeout(tCarga); tCarga = setTimeout(cargarTeselas, 150); });
+  cargarTeselas();
+}
+const tileXY = (lat, lng, z) => {
+  const n = 2 ** z, r = lat * Math.PI / 180;
+  return [Math.min(n - 1, Math.max(0, Math.floor((lng + 180) / 360 * n))), Math.min(n - 1, Math.max(0, Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n)))];
+};
+function limpiarCapaC() { capaC.tiles.forEach((t) => { t.ctrl?.abort(); t.capa && mapC.removeLayer(t.capa); }); capaC = {nivel: capaC.nivel, tiles: new Map()}; }
+function estiloC(f) {
+  const c = f.properties.c, col = c === 'reciente' ? ({mapillary: '#d95f02', sentinel2_desmezcla: '#1b9e77'}[f.properties.f] || '#d95f02') : COLOR_C[c];
+  return {color: col, weight: c === 'excluido' ? .6 : 1, fillColor: col, fillOpacity: c === 'excluido' ? .3 : c === 'reciente' ? .4 : .7, dashArray: c === 'reciente' ? '3 3' : null};
+}
+function clicTramo(f, layer) {
+  const p = f.properties, k = String(p.k || '');
+  layer.on('click', (e) => {
+    L.DomEvent.stopPropagation(e);
+    if (k.startsWith('v7/')) { elegirVia(p.n, 'v7'); return; }
+    const sin = k.startsWith('sn/');
+    L.popup().setLatLng(e.latlng).setContent(`<b>${esc(p.n)}</b><br><span class="sw" style="background:${COLOR_C[p.c] || '#999'}"></span>${esc(p.c)}` +
+      `<br><span class="small">${sin ? 'Vía sin nombre en OSM: sin vista de detalle.' : 'Estimado reciente (no es medición).'}</span>`).openOn(mapC);
+  });
+}
+function pintarTesela(t, data) {
+  const fs = (data.features || []).filter((f) => visibleC[f.properties.c] !== false)
+    .sort((a, b) => ORDEN_C.indexOf(a.properties.c) - ORDEN_C.indexOf(b.properties.c));
+  if (t.capa) mapC.removeLayer(t.capa);
+  t.capa = L.geoJSON({type: 'FeatureCollection', features: fs}, {renderer: rendC, style: estiloC, onEachFeature: clicTramo}).addTo(mapC);
+}
+async function cargarTeselas() {
+  if (!mapC || $('ciudad').hidden) return;
+  const z = nivelPara(mapC.getZoom()), b = mapC.getBounds();
+  if (capaC.nivel !== z) { limpiarCapaC(); capaC.nivel = z; }
+  const [x0, y0] = tileXY(b.getNorth(), b.getWest(), z), [x1, y1] = tileXY(b.getSouth(), b.getEast(), z);
+  const quiero = new Set();
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) quiero.add(`${x}/${y}`);
+  $('ciudadEstado').textContent = quiero.size > MAX_TESELAS ? 'Acerque el mapa para ver el detalle.' : '';
+  capaC.tiles.forEach((t, k) => { if (!quiero.has(k)) { t.ctrl?.abort(); t.capa && mapC.removeLayer(t.capa); capaC.tiles.delete(k); } });
+  if (quiero.size > MAX_TESELAS) return;
+  const nivel = capaC.nivel;
+  await Promise.all([...quiero].filter((k) => !capaC.tiles.has(k)).map(async (k) => {
+    const t = {ctrl: new AbortController(), capa: null, data: null}; capaC.tiles.set(k, t);
+    try {
+      const r = await fetch(`/api/mapa/ciudad/teselas/${nivel}/${k}.geojson`, {signal: t.ctrl.signal});
+      if (!r.ok) throw new Error(r.status);
+      t.data = await r.json(); t.ctrl = null;
+      if (capaC.nivel === nivel && capaC.tiles.get(k) === t) pintarTesela(t, t.data);
+    } catch (e) { if (e.name !== 'AbortError') { capaC.tiles.delete(k); $('ciudadEstado').textContent = 'No se pudieron cargar algunas teselas'; } }
+  }));
+}
+function leyendaCiudad() {
+  $('ciudadLeyenda').innerHTML = '<b>Capas</b><br>' + CATS_C.map((c) => `<label><input type="checkbox" data-c="${c[0]}"${visibleC[c[0]] ? ' checked' : ''}><span class="sw" style="background:${c[2]}"></span>${esc(c[1])}</label>`).join('') +
+    '<p class="small">Toque un tramo para abrir esa vía en la vista Vía. Con zoom bajo la geometría está simplificada.</p>';
+}
+$('ciudadLeyenda').addEventListener('change', (e) => {
+  const c = e.target.dataset.c; if (!c) return;
+  visibleC[c] = e.target.checked; capaC.tiles.forEach((t) => t.data && pintarTesela(t, t.data));
+});
+async function totalesCiudad() {
+  let r; try { r = await get('/api/mapa/ciudad/resumen'); } catch (e) { $('ciudadTotales').innerHTML = '<h2>Totales de la ciudad</h2><p class="small">Resumen no disponible.</p>'; return; }
+  const m2 = r.m2_por_categoria || {}, rec = r.estimado_reciente_m2, cob = r.cobertura_red_pct;
+  const caja = (t, v) => `<div>${t}<b>${v}</b></div>`;
+  $('ciudadTotales').innerHTML = '<h2>Totales de la ciudad</h2><div class="tot">' +
+    CATS.map((c) => caja(`<span class="sw" style="background:${c[2]}"></span>${esc(c[0])} (m²)`, fmt(m2[c[0]]))).join('') +
+    caja('Estimado reciente (m², rango)', Array.isArray(rec) ? `${fmt(rec[0])}–${fmt(rec[1])}` : '—') +
+    caja('km medidos', fmt(r.km_medidos)) + caja('Cobertura de la red', cob == null ? '—' : fmt(cob) + ' %') + caja('Red total (km)', fmt(r.km_red)) +
+    caja('Vías con nombre', fmt(r.vias_con_nombre)) + caja('Vías sin nombre', fmt(r.vias_sin_nombre)) + '</div>' +
+    `<p class="small">${esc(r.fuente || '')}${r.generado ? ' · ' + esc(r.generado) : ''}${r.respaldo ? ' · agregado de respaldo' : ''}. ${esc(r.nota || '')} Sin validación independiente &lt; 5 %: no es precisión verificada.</p>`;
+}
+let tBusca = 0;
+$('ciudadBuscar').oninput = () => {
+  clearTimeout(tBusca); const q = $('ciudadBuscar').value.trim(), ul = $('ciudadRes');
+  if (q.length < 2) { ul.hidden = true; return; }
+  tBusca = setTimeout(async () => {
+    let r; try { r = await get('/api/mapa/ciudad/buscar?' + new URLSearchParams({q})); } catch (e) { return; }
+    ul.innerHTML = r.resultados.length ? r.resultados.map((x) => `<li><span>${esc(x.nombre)} <span class="small">${x.tipo === 'v7' ? '' : x.tipo === 'sn' ? '(sin nombre)' : '(estimado reciente)'}</span></span>` +
+      `<span><button data-bb="${esc((x.bbox || []).join(','))}">Ver</button>${x.abrible ? ` <button data-via="${esc(x.nombre)}">Abrir</button>` : ''}</span></li>`).join('') +
+      (r.total > r.resultados.length ? `<li class="small">${r.total} coincidencias; afine la búsqueda</li>` : '') : '<li class="small">Sin coincidencias</li>';
+    ul.hidden = false;
+  }, 200);
+};
+$('ciudadRes').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.via) { elegirVia(b.dataset.via, 'v7'); return; }
+  const bb = b.dataset.bb.split(',').map(Number); if (bb.length !== 4 || bb.some(isNaN)) return;
+  mapC.fitBounds([[bb[1], bb[0]], [bb[3], bb[2]]], {maxZoom: 16, padding: [20, 20]}); $('mapC').scrollIntoView({block: 'nearest'});
+});
+let ciudadIniciada = false;
+function abrirCiudad() {
+  mostrar('ciudad'); iniciarMapaCiudad();
+  if (!ciudadIniciada) { ciudadIniciada = true; cargarCiudad(); leyendaCiudad(); totalesCiudad(); }
+}
+
 // --- Controles ---
 $('cargar').onclick = () => cargar(false);
 $('calcular').onclick = () => cargar(true);
@@ -395,7 +503,7 @@ async function iniciar() {
   const sel = new URLSearchParams(location.search);
   if (sel.get('mly')) { $('mlyAncho').checked = sel.get('mly') !== 'cob'; $('mlyCob').checked = sel.get('mly') !== 'ancho'; }
   const v0 = sel.get('via');
-  if (location.hash === '#ciudad') { mostrar('ciudad'); cargarCiudad(); }
+  if (location.hash === '#ciudad') abrirCiudad();
   if (v0) {
     $('via').value = v0;
     const m0 = vias.find((v) => norm(v.nombre) === norm(v0))?.motores || [];

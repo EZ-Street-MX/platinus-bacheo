@@ -17,6 +17,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
@@ -131,6 +132,7 @@ class ExportRequest(AnalyzeRequest):
 
 
 app = FastAPI(title="PLATINUS", version="0.1.0")
+app.add_middleware(GZipMiddleware, minimum_size=1024)  # teselas GeoJSON de la capa Ciudad: ~10x menos
 app.middleware("http")(auth.middleware)
 
 
@@ -854,10 +856,12 @@ def api_ciudad_excel(id_: UUID) -> Response:
 
 
 from . import mapa as _mapa  # noqa: E402
+from . import mapa_ciudad as _mapa_ciudad  # noqa: E402
 from . import mapa_via as _mapa_via  # noqa: E402
 
 app.include_router(_mapa.router)
 app.include_router(_mapa_via.router)
+app.include_router(_mapa_ciudad.router)
 
 if WEB_DIR.is_dir():
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

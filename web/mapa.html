@@ -38,6 +38,16 @@ label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;mar
 #ciudad th{cursor:pointer;user-select:none}
 #ciudad th[aria-sort="ascending"]::after{content:" ▲"}#ciudad th[aria-sort="descending"]::after{content:" ▼"}
 #ciudad td a{color:var(--blue)}
+#ciudad{display:flex;flex-direction:column;gap:10px}#ciudad[hidden]{display:none}
+#ciudadMapaWrap{position:relative;flex:none}#mapC{height:62vh;min-height:320px;border:1px solid var(--line,#ccd);border-radius:6px;background:#e8ecef}
+#ciudadEstado{margin:2px 0 0}
+#ciudadRes{list-style:none;margin:6px 0 0;padding:0;max-height:240px;overflow:auto}
+#ciudadRes li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 4px;border-top:1px solid #0001;min-height:40px}
+#ciudadRes button{min-height:40px}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:6px 0}
+.tot div{background:#fff;border:1px solid #0002;border-radius:6px;padding:6px 8px}.tot b{display:block;font-size:16px}
+#ciudadLeyenda label{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0}#ciudadLeyenda input{width:auto;margin:0}
+@media (max-width:820px){#mapC{height:56vh}#ciudad{padding:8px}}
 @media (max-width:820px){
   main{flex-direction:column;overflow-y:auto}
   #mapas{flex:none;height:46vh;order:-1}
@@ -100,14 +110,21 @@ label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;mar
   </aside>
   <div id="mapas"><div id="mapA" aria-label="Mapa de diagnóstico"></div></div>
 </main>
-<section id="ciudad" hidden aria-label="Ciudad: resumen de las vías">
-  <div class="card">
-    <h2>Ciudad: resumen por vía</h2>
+<section id="ciudad" hidden aria-label="Ciudad completa">
+  <div class="card" id="ciudadBusca">
+    <label for="ciudadBuscar">Buscar entre todas las vías de la ciudad</label>
+    <input id="ciudadBuscar" maxlength="80" autocomplete="off" placeholder="Ej. Kino, Solidaridad, Colosio" aria-controls="ciudadRes">
+    <ul id="ciudadRes" aria-live="polite" hidden></ul>
+  </div>
+  <div id="ciudadMapaWrap"><div id="mapC" aria-label="Mapa de toda la ciudad"></div><p class="small" id="ciudadEstado" role="status"></p></div>
+  <div class="card" id="ciudadTotales"><h2>Totales de la ciudad</h2><p class="small">Cargando…</p></div>
+  <div class="card" id="ciudadLeyenda"></div>
+  <details class="card"><summary>Tabla por vía (prioritarias)</summary>
     <p class="small" id="ciudadFuente"></p>
     <label for="ciudadFiltro">Filtrar</label><input id="ciudadFiltro" placeholder="Nombre de la vía">
     <div class="tablewrap"><table id="ciudadTabla"></table></div>
     <p class="small">Toque un encabezado para ordenar. Imagen del motor ~2010; fotos de calle 2023+. Sin validación independiente &lt; 5 %.</p>
-  </div>
+  </details>
 </section>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="mapa.js"></script>
