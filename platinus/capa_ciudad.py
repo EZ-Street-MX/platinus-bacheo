@@ -303,6 +303,8 @@ def resumen_respaldo(idx: dict | None = None) -> dict:
     m2 = dict.fromkeys(CATEGORIAS, 0.0)
     n = {"v7": 0, "sn": 0, "rec": 0}
     km_med = km_tot = amin = amax = 0.0
+    km_t = {"v7": 0.0, "sn": 0.0}
+    km_m = {"v7": 0.0, "sn": 0.0}
     for f in idx["fuentes"].values():
         n[f["tipo"]] = n.get(f["tipo"], 0) + 1
         if f["tipo"] == "rec":
@@ -315,7 +317,10 @@ def resumen_respaldo(idx: dict | None = None) -> dict:
         asf = sum(fm.get(c, 0) for c in CATEGORIAS[:4])
         km = f.get("longitud_m", 0) / 1000
         km_tot += km
-        km_med += km * (fm.get("medido", 0) / asf if asf else 0)
+        frac = fm.get("medido", 0) / asf if asf else 0
+        km_med += km * frac
+        km_t[f["tipo"]] = km_t.get(f["tipo"], 0) + km
+        km_m[f["tipo"]] = km_m.get(f["tipo"], 0) + km * frac
     red = None
     try:
         inv = json.loads((raiz() / "_inventario_ciudad.json").read_text(encoding="utf-8"))
@@ -327,6 +332,8 @@ def resumen_respaldo(idx: dict | None = None) -> dict:
         "generado": idx.get("generado"),
         "vias_con_nombre": n["v7"], "vias_sin_nombre": n["sn"], "trozos_reciente": n["rec"],
         "m2_por_categoria": {c: round(v, 1) for c, v in m2.items()},
+        "km_por_fuente": {"con_nombre": round(km_t["v7"], 1), "sin_nombre": round(km_t["sn"], 1)},
+        "km_medidos_por_fuente": {"con_nombre": round(km_m["v7"], 1), "sin_nombre": round(km_m["sn"], 1)},
         "km_medidos": round(km_med, 1), "km_con_resultado": round(km_tot, 1), "km_red": red,
         "cobertura_red_pct": round(100 * km_tot / red, 1) if red else None,
         "estimado_reciente_m2": [round(amin, 1), round(amax, 1)],

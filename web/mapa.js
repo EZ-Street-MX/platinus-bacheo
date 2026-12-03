@@ -384,6 +384,7 @@ function iniciarMapaCiudad() {
   rendC = L.canvas({padding: .3, tolerance: 8});
   mapC = L.map('mapC', {preferCanvas: true, renderer: rendC, zoomControl: true, zoomSnap: 1}).setView([29.0892, -110.9613], 12);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {maxZoom: 19, subdomains: 'abcd', attribution: ATRIB}).addTo(mapC);
+  mapC.on('click', clicCiudad);
   mapC.on('moveend', () => { clearTimeout(tCarga); tCarga = setTimeout(cargarTeselas, 150); });
   cargarTeselas();
 }
@@ -394,23 +395,68 @@ const tileXY = (lat, lng, z) => {
 function limpiarCapaC() { capaC.tiles.forEach((t) => { t.ctrl?.abort(); t.capa && mapC.removeLayer(t.capa); }); capaC = {nivel: capaC.nivel, tiles: new Map()}; }
 function estiloC(f) {
   const c = f.properties.c, col = c === 'reciente' ? ({mapillary: '#d95f02', sentinel2_desmezcla: '#1b9e77'}[f.properties.f] || '#d95f02') : COLOR_C[c];
+  const hl = viaBuscada && f.properties.k === viaBuscada;
+  if (hl) return {color: '#000', weight: 3, fillColor: col, fillOpacity: .85};
   return {color: col, weight: c === 'excluido' ? .6 : 1, fillColor: col, fillOpacity: c === 'excluido' ? .3 : c === 'reciente' ? .4 : .7, dashArray: c === 'reciente' ? '3 3' : null};
 }
-function clicTramo(f, layer) {
+// Clic: una sola prueba de impacto sobre TODAS las features cargadas (no la capa canvas superior).
+// Gana la vía buscada si está dentro de la tolerancia; si no, la más cercana (medido antes que el resto).
+let viaBuscada = null;
+const TOL_PX = 10;
+function distSeg(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+function distAnillo(p, r, pr) {  // [distancia al borde, dentro (par-impar)]
+  let d = Infinity, dentro = false, q0 = pr(r[0]);
+  for (let i = 1; i < r.length; i++) {
+    const q1 = pr(r[i]); d = Math.min(d, distSeg(p, q0, q1));
+    if ((q0[1] > p[1]) !== (q1[1] > p[1]) && p[0] < (q1[0] - q0[0]) * (p[1] - q0[1]) / (q1[1] - q0[1]) + q0[0]) dentro = !dentro;
+    q0 = q1;
+  }
+  return [d, dentro];
+}
+function distFeature(p, g, pr) {
+  const polis = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  let best = Infinity;
+  for (const poli of polis) {
+    let dentro = false, d = Infinity;
+    for (const r of poli) { const [dr, di] = distAnillo(p, r, pr); d = Math.min(d, dr); if (di) dentro = !dentro; }
+    best = Math.min(best, dentro ? 0 : d);
+  }
+  return best;
+}
+function tramoEn(latlng) {
+  const z = mapC.getZoom(), pr = (c) => { const q = mapC.project(L.latLng(c[1], c[0]), z); return [q.x, q.y]; };
+  const p = mapC.project(latlng, z); const pp = [p.x, p.y], c = [];
+  capaC.tiles.forEach((t) => (t.data?.features || []).forEach((f) => {
+    if (visibleC[f.properties.c] === false) return;
+    const d = distFeature(pp, f.geometry, pr);
+    if (d <= TOL_PX) c.push({f, d, rango: f.properties.c === 'excluido' ? 9 : ORDEN_C.length - 1 - ORDEN_C.indexOf(f.properties.c)});
+  }));
+  if (!c.length) return null;
+  c.sort((a, b) => ((viaBuscada && b.f.properties.k === viaBuscada) - (viaBuscada && a.f.properties.k === viaBuscada)) || (a.rango === 9) - (b.rango === 9) || a.d - b.d || a.rango - b.rango);
+  return c[0].f;
+}
+function clicCiudad(e) {
+  const f = tramoEn(e.latlng); if (!f) return;
   const p = f.properties, k = String(p.k || '');
-  layer.on('click', (e) => {
-    L.DomEvent.stopPropagation(e);
-    if (k.startsWith('v7/')) { elegirVia(p.n, 'v7'); return; }
-    const sin = k.startsWith('sn/');
-    L.popup().setLatLng(e.latlng).setContent(`<b>${esc(p.n)}</b><br><span class="sw" style="background:${COLOR_C[p.c] || '#999'}"></span>${esc(p.c)}` +
-      `<br><span class="small">${sin ? 'Vía sin nombre en OSM: sin vista de detalle.' : 'Estimado reciente (no es medición).'}</span>`).openOn(mapC);
-  });
+  if (k.startsWith('v7/')) { elegirVia(p.n, 'v7'); return; }
+  const sin = k.startsWith('sn/');
+  L.popup().setLatLng(e.latlng).setContent(`<b>${esc(p.n)}</b><br><span class="sw" style="background:${COLOR_C[p.c] || '#999'}"></span>${esc(p.c)}` +
+    `<br><span class="small">${sin ? 'Vía sin nombre en OSM: sin vista de detalle.' : k.startsWith('rec/') ? 'Estimado reciente (no es medición).' : 'Zona excluida.'}</span>`).openOn(mapC);
+}
+function repintarC() { capaC.tiles.forEach((t) => t.data && pintarTesela(t, t.data)); }
+function buscada(k, bb) {
+  viaBuscada = k || null; repintarC();
+  if (bb && bb.length === 4 && !bb.some(isNaN)) mapC.fitBounds([[bb[1], bb[0]], [bb[3], bb[2]]], {maxZoom: 16, padding: [20, 20]});
 }
 function pintarTesela(t, data) {
   const fs = (data.features || []).filter((f) => visibleC[f.properties.c] !== false)
     .sort((a, b) => ORDEN_C.indexOf(a.properties.c) - ORDEN_C.indexOf(b.properties.c));
   if (t.capa) mapC.removeLayer(t.capa);
-  t.capa = L.geoJSON({type: 'FeatureCollection', features: fs}, {renderer: rendC, style: estiloC, onEachFeature: clicTramo}).addTo(mapC);
+  t.capa = L.geoJSON({type: 'FeatureCollection', features: fs}, {renderer: rendC, style: estiloC, interactive: false}).addTo(mapC);
 }
 async function cargarTeselas() {
   if (!mapC || $('ciudad').hidden) return;
@@ -439,13 +485,21 @@ function leyendaCiudad() {
 }
 $('ciudadLeyenda').addEventListener('change', (e) => {
   const c = e.target.dataset.c; if (!c) return;
-  visibleC[c] = e.target.checked; capaC.tiles.forEach((t) => t.data && pintarTesela(t, t.data));
+  visibleC[c] = e.target.checked; repintarC();
 });
 async function totalesCiudad() {
   let r; try { r = await get('/api/mapa/ciudad/resumen'); } catch (e) { $('ciudadTotales').innerHTML = '<h2>Totales de la ciudad</h2><p class="small">Resumen no disponible.</p>'; return; }
   const m2 = r.m2_por_categoria || {}, rec = r.estimado_reciente_m2, cob = r.cobertura_red_pct;
+  const kr = r.km_red, kf = r.km_por_fuente || {}, km = r.km_medidos, kmf = r.km_medidos_por_fuente || {};
+  const pc = (v) => kr ? Math.min(100, 100 * (v || 0) / kr) : 0, f1 = (v) => (v == null ? '—' : fmt(v));
+  const seg = [['con nombre', kf.con_nombre, kmf.con_nombre, '#1b6ca8'], ['sin nombre', kf.sin_nombre, kmf.sin_nombre, '#6a51a3']];
+  const barra = kr ? `<div class="cob" role="img" aria-label="Cobertura de la red: ${f1(km)} km medidos de ${f1(kr)} km"><div class="cobbar">` +
+    seg.map((x) => `<i style="width:${pc(x[1]).toFixed(2)}%;background:${x[3]}" title="${x[0]}: ${f1(x[1])} km con resultado"></i>`).join('') + '</div>' +
+    `<p class="small"><b>${f1(km)} km medidos de ${f1(kr)} km de red${km != null ? ` (${(100 * km / kr).toFixed(1)} %)` : ''}.</b> Con resultado: ` +
+    seg.map((x) => `<span class="sw" style="background:${x[3]}"></span>${x[0]} ${f1(x[1])} km (${pc(x[1]).toFixed(1)} %; medidos ${f1(x[2])} km)`).join(' · ') +
+    ` · <span class="sw" style="background:#d95f02"></span>estimado reciente ${Array.isArray(rec) ? `${fmt(rec[0])}–${fmt(rec[1])} m²` : '—'} (sin km: no es medición)</p></div>` : '<p class="small">Cobertura de red no disponible.</p>';
   const caja = (t, v) => `<div>${t}<b>${v}</b></div>`;
-  $('ciudadTotales').innerHTML = '<h2>Totales de la ciudad</h2><div class="tot">' +
+  $('ciudadTotales').innerHTML = '<h2>Totales de la ciudad</h2>' + barra + '<div class="tot">' +
     CATS.map((c) => caja(`<span class="sw" style="background:${c[2]}"></span>${esc(c[0])} (m²)`, fmt(m2[c[0]]))).join('') +
     caja('Estimado reciente (m², rango)', Array.isArray(rec) ? `${fmt(rec[0])}–${fmt(rec[1])}` : '—') +
     caja('km medidos', fmt(r.km_medidos)) + caja('Cobertura de la red', cob == null ? '—' : fmt(cob) + ' %') + caja('Red total (km)', fmt(r.km_red)) +
@@ -459,16 +513,16 @@ $('ciudadBuscar').oninput = () => {
   tBusca = setTimeout(async () => {
     let r; try { r = await get('/api/mapa/ciudad/buscar?' + new URLSearchParams({q})); } catch (e) { return; }
     ul.innerHTML = r.resultados.length ? r.resultados.map((x) => `<li><span>${esc(x.nombre)} <span class="small">${x.tipo === 'v7' ? '' : x.tipo === 'sn' ? '(sin nombre)' : '(estimado reciente)'}</span></span>` +
-      `<span><button data-bb="${esc((x.bbox || []).join(','))}">Ver</button>${x.abrible ? ` <button data-via="${esc(x.nombre)}">Abrir</button>` : ''}</span></li>`).join('') +
+      `<span><button data-k="${esc(x.k)}" data-bb="${esc((x.bbox || []).join(','))}">Ver</button>${x.abrible ? ` <button data-k="${esc(x.k)}" data-via="${esc(x.nombre)}">Abrir</button>` : ''}</span></li>`).join('') +
       (r.total > r.resultados.length ? `<li class="small">${r.total} coincidencias; afine la búsqueda</li>` : '') : '<li class="small">Sin coincidencias</li>';
     ul.hidden = false;
   }, 200);
 };
 $('ciudadRes').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.via) { elegirVia(b.dataset.via, 'v7'); return; }
+  if (b.dataset.via) { viaBuscada = b.dataset.k; elegirVia(b.dataset.via, 'v7'); return; }
   const bb = b.dataset.bb.split(',').map(Number); if (bb.length !== 4 || bb.some(isNaN)) return;
-  mapC.fitBounds([[bb[1], bb[0]], [bb[3], bb[2]]], {maxZoom: 16, padding: [20, 20]}); $('mapC').scrollIntoView({block: 'nearest'});
+  buscada(b.dataset.k, bb); $('mapC').scrollIntoView({block: 'nearest'});
 });
 let ciudadIniciada = false;
 function abrirCiudad() {
