@@ -57,3 +57,5 @@ Codex: #141, #145–147. Claude local #143, ChatGPT #144.
    Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
 2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
 3. Proyecto escolar (uso educativo); Google/Bing/Esri/Mapbox siguen prohibidos para extracción.
+
+- #141. Exportador local de cinco capas GPKG, KML y resumen de 51 vías; probado con datos sintéticos.

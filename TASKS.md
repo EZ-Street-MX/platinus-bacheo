@@ -33,3 +33,4 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 - [~] (codex, #147) Lint de scripts en CI, PR para revisión.
 - [~] (codex, #145) Métricas de borde y área compartidas, PR para revisión.
 - [~] (codex, #146) Filtrar estimaciones sin evidencia de calzada, PR para revisión.
+- [~] (codex, 2026-12-03; #141) Exportación local de las capas de ciudad, PR para revisión.
