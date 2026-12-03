@@ -1,5 +1,6 @@
 """Puebla la caché del mapa (motor «anterior» = medición 2010) con las vías PRIORITARIAS.
-Reanudable (salta lo ya guardado), máx. N procesos (por omisión 2), errores en data/resultados/anterior/_errores.csv.
+Reanudable y con un máximo de N procesos (2 por omisión).
+Los errores se guardan en data/resultados/anterior/_errores.csv.
 Uso: python scripts/poblar_mapa.py [--n 2] [--timeout 2400] [--solo "Nombre" ...]"""
 from __future__ import annotations
 
@@ -35,7 +36,8 @@ def registrar_error(via: str, err: str, seg: float) -> None:
         w = csv.writer(fh)
         if nuevo:
             w.writerow(["via", "fecha", "seg", "error"])
-        w.writerow([via, datetime.now(UTC).isoformat(timespec="seconds"), round(seg), err.replace("\n", " | ")[:400]])
+        detalle = err.replace("\n", " | ")[:400]
+        w.writerow([via, datetime.now(UTC).isoformat(timespec="seconds"), round(seg), detalle])
 
 
 def main() -> int:
@@ -43,6 +45,7 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=2400)
     ap.add_argument("--solo", nargs="*")
+    ap.add_argument("--congelado", action="store_true", help="sin descargas ni escritura de calibración")
     a = ap.parse_args()
     cola = [v for v in (a.solo or PRIORITARIAS) if not existe(v)]
     print(f"pendientes {len(cola)} de {len(a.solo or PRIORITARIAS)}", flush=True)
@@ -72,16 +75,21 @@ def main() -> int:
         while cola and len(activos) < a.n:
             via = cola.pop(0)
             ruta = tmp / f"{mapa._etiqueta(via)}.json"
-            p = subprocess.Popen([sys.executable, "-m", "platinus.unificada", via, "--json", str(ruta)],
-                                 cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=open(ruta.with_suffix(".err"), "w"))
+            cmd = [sys.executable, "-m", "platinus.unificada", via, "--json", str(ruta)]
+            if a.congelado:
+                cmd.append("--congelado")
+            with ruta.with_suffix(".err").open("w") as errores:
+                p = subprocess.Popen(cmd, cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=errores)
             activos.append((via, p, ruta, time.time()))
         time.sleep(5)
         for item in list(activos):
             via, p, ruta, t0 = item
             if p.poll() is not None:
-                activos.remove(item); cerrar(via, p, ruta, t0)
+                activos.remove(item)
+                cerrar(via, p, ruta, t0)
             elif time.time() - t0 > a.timeout:
-                activos.remove(item); cerrar(via, p, ruta, t0, True)
+                activos.remove(item)
+                cerrar(via, p, ruta, t0, True)
     return 0
 
 

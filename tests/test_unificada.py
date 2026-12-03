@@ -201,3 +201,13 @@ def test_historica_distingue_vacio_de_imagen_sin_calzada(entorno):
     dudosa = unificada._tramos_sin_evidencia(corr, zona_actual, r)
     assert dudosa.intersection(box(X0, Y0 - 15, X0 + 500, Y0 + 15)).area > 5000
     assert dudosa.intersection(box(X0 + 501, Y0 - 15, X0 + 1000, Y0 + 15)).is_empty
+
+
+def test_lote_sin_calibrar_conserva_areas_repetibles(entorno):
+    carpeta = entorno / "orto"
+    _registrar(carpeta)
+    kwargs = {"fetch": fetch_falso, "carpeta": carpeta, "registrar_calibracion": False}
+    a = unificada.medir_auto("Bulevar Prueba", **kwargs)
+    b = unificada.medir_auto("Bulevar Prueba", **kwargs)
+    assert a["vialidades"][0]["m2_por_categoria"] == b["vialidades"][0]["m2_por_categoria"]
+    assert not (entorno / "calib.json").exists()

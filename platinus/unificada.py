@@ -468,13 +468,17 @@ def medir_vialidad(
     }  # fmt: skip
 
 
-def medir_auto(nombres: list[str] | str, *, fetch=None, carpeta: Path | None = None) -> dict:
+def medir_auto(
+    nombres: list[str] | str, *, fetch=None, carpeta: Path | None = None, registrar_calibracion=True,
+) -> dict:
     if isinstance(nombres, str):
         nombres = [nombres]
     vias, ocupado = [], {v: shapely.Polygon() for v in area.VARIANTES}
     for n in nombres:
         try:
-            vias += medir_vialidad(n, fetch=fetch, carpeta=carpeta, ocupado=ocupado)["vialidades"]
+            vias += medir_vialidad(
+                n, fetch=fetch, carpeta=carpeta, ocupado=ocupado, registrar_calibracion=registrar_calibracion,
+            )["vialidades"]
         except (corridor.ViaNoEncontrada, ValueError) as exc:
             vias.append({"encontrada": False, "nombre_consultado": n, "advertencias": [str(exc)[:300]]})
     ok = [v for v in vias if v.get("encontrada")]
@@ -502,8 +506,14 @@ def main(argv=None) -> int:
     p.add_argument("nombres", nargs="+")
     p.add_argument("--json", metavar="ARCHIVO")
     p.add_argument("--kmz", metavar="ARCHIVO")
+    p.add_argument("--congelado", action="store_true", help="usa insumos locales sin actualizar calibración")
     a = p.parse_args(argv)
-    res = medir_auto(a.nombres)
+    if a.congelado:
+        if not config.RUTA_INDICE.is_file():
+            p.error("--congelado requiere el índice OSM local")
+        res = medir_auto(a.nombres, carpeta=config.DATA_DIR / "ortofotos", registrar_calibracion=False)
+    else:
+        res = medir_auto(a.nombres)
     _imprimir(res)
     if a.json:
         Path(a.json).write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
