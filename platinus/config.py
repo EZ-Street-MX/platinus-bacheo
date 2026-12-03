@@ -300,3 +300,7 @@ TECHOS_NUCLEO_M = 8.0  # banda junto al prior que nunca se evalúa como techo
 TECHOS_AREA_MAX_M2 = 2500.0  # lóbulo lateral compacto y rectangular menor que esto = techo/estacionamiento
 TECHOS_RECTANG_MIN = 0.80  # área / área del rectángulo mínimo orientado
 TECHOS_ALARGAMIENTO_MAX = 3.0  # lado mayor / menor; más alargado = ensanche de vía, no techo
+
+# docs/research/concreto-hidraulico.md. No activar sin precision >= 0.7 en evaluacion.
+# docs/research/concreto-hidraulico.md). No activar sin nueva evidencia con precision >= 0.7 en evaluacion.
+CONCRETO_MODO = os.getenv("PLATINUS_CONCRETO", "").strip().lower() in ("1", "si", "true")
