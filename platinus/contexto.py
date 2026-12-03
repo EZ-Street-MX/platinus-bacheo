@@ -381,7 +381,11 @@ def _extender_cota(
             if not ok[j]:
                 continue
             seg = LineString([pos[i] + signo * nor[i] * (cota + 0.2), pos[i] + signo * nor[i] * w[j]])
-            if envolvente is not None and seg.intersection(envolvente).length > 0.1:
+            if (
+                envolvente is not None
+                and shapely.intersects(seg, envolvente)
+                and seg.intersection(envolvente).length > 0.1
+            ):
                 ok[j] = False
                 mot[j] = "otra_calzada"
             elif any(np.hypot(pos[i, 0] - pt.x, pos[i, 1] - pt.y) <= ext for pt in topologia or ()):

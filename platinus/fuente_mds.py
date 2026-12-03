@@ -106,6 +106,7 @@ class Superficie:
         self._cache: dict[str, np.ndarray] = {}
         self.mds = [rasterio.open(p) for p in rutas_mds]
         self.mdt = [rasterio.open(p) for p in rutas_mdt or []]
+        self._meta: dict[str, tuple] = {}  # name -> (bounds, transform, nodata)
 
     @classmethod
     def local(cls) -> Superficie:
@@ -117,18 +118,22 @@ class Superficie:
             self._cache[ds.name] = ds.read(1, masked=False)
         return self._cache[ds.name]
 
+    def _m(self, ds) -> tuple:
+        if ds.name not in self._meta:
+            self._meta[ds.name] = (ds.bounds, ds.transform, ds.nodata)
+        return self._meta[ds.name]
+
     def _leer(self, ds_list, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         z = np.full(x.shape, np.nan)
         for ds in ds_list:
-            b = ds.bounds
+            b, t, nodata = self._m(ds)
             dentro = (x >= b.left) & (x < b.right) & (y > b.bottom) & (y <= b.top) & np.isnan(z)
             if not dentro.any():
                 continue
-            t = ds.transform
             cols = np.floor((x[dentro] - t.c) / t.a).astype(int)
             filas = np.floor((y[dentro] - t.f) / t.e).astype(int)
             a = self._arr(ds)[filas, cols].astype(float)
-            a[(a <= -1e30) | (ds.nodata is not None) & (a == ds.nodata)] = np.nan
+            a[(a <= -1e30) | (nodata is not None) & (a == nodata)] = np.nan
             z[dentro] = a
         return z
 
@@ -141,8 +146,7 @@ class Superficie:
         return self._leer(self.mdt, np.asarray(x, float), np.asarray(y, float))
 
     def cubre(self, x: float, y: float) -> bool:
-        return any(d.bounds.left <= x < d.bounds.right and d.bounds.bottom < y <= d.bounds.top
-                   for d in self.mds)
+        return any((b := self._m(d)[0]).left <= x < b.right and b.bottom < y <= b.top for d in self.mds)
 
 
 def altura_sobre_terreno(z_sup: np.ndarray, z_ter: np.ndarray | None, z_ref_eje: float) -> np.ndarray:

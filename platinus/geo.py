@@ -57,3 +57,27 @@ def geometria_plana(gj: dict | None) -> dict | None:
         return gj
     partes = [shapely.geometry.shape(f["geometry"]) for f in gj.get("features", []) if f.get("geometry")]
     return shapely.geometry.mapping(shapely.union_all(partes)) if partes else None
+
+
+def a_geojson_lote(geoms: list) -> list:
+    """Equivale a [a_geojson(g) for g in geoms] con una sola reproyección/redondeo vectorizados."""
+    out: list = [None] * len(geoms)
+    idx = [
+        i for i, g in enumerate(geoms)
+        if g is not None and not g.is_empty and g.geom_type != "GeometryCollection"
+    ]  # fmt: skip
+    try:
+        arr = np.empty(len(idx), object)
+        arr[:] = [geoms[i] for i in idx]
+        wgs = shapely.transform(arr, lambda c: np.column_stack(_VUELTA.transform(c[:, 0], c[:, 1])))
+        wgs = shapely.set_precision(wgs, 1e-6)
+        for i, w in zip(idx, wgs, strict=True):
+            out[i] = json.loads(shapely.to_geojson(w))
+    except shapely.errors.GEOSException:  # algún elemento degenerado: ruta individual con sus respaldos
+        for i in idx:
+            out[i] = a_geojson(geoms[i])
+    conjunto = set(idx)
+    for i, g in enumerate(geoms):
+        if i not in conjunto and g is not None and not g.is_empty:
+            out[i] = a_geojson(g)
+    return out
