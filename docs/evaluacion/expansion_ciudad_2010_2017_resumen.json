@@ -1,0 +1,42 @@
+{
+ "z_min": 3.0,
+ "zona_km2": 24.38,
+ "rejilla_km2": 433.6,
+ "km_red_vehicular_en_rejilla": 3639.5,
+ "km_en_zona": 108.3,
+ "pct_red": 2.98,
+ "m2": {
+  "min": 104913,
+  "est": 179011,
+  "max": 331530
+ },
+ "m2_solo_cota_max": 0,
+ "validacion_vs_cambio_sentinel2": {
+  "sin_cambio": {
+   "n": 6821,
+   "en_zona": 97,
+   "frac": 0.014
+  },
+  "sin_datos": {
+   "n": 640,
+   "en_zona": 78,
+   "frac": 0.122
+  },
+  "posible_obra_nueva": {
+   "n": 248,
+   "en_zona": 27,
+   "frac": 0.109
+  },
+  "posible_ampliacion": {
+   "n": 12,
+   "en_zona": 1,
+   "frac": 0.083
+  },
+  "posible_repavimentacion": {
+   "n": 202,
+   "en_zona": 6,
+   "frac": 0.03
+  }
+ },
+ "celdas": 18
+}

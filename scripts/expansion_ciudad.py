@@ -1,6 +1,7 @@
 """Expansión urbana a escala ciudad (S2 2017 -> 2025) y estimado reciente de los tramos OSM que caen en ella.
 
-Uso: python scripts/expansion_ciudad.py [--z 3.0] [--solo-zona]
+Uso: python scripts/expansion_ciudad.py [--z 3.0] [--solo-zona] [--periodo 2017_2025|2010_2017]
+(2010_2017 requiere scripts/landsat_compuestos.py; salidas con sufijo _2010_2017)
 Entradas: compuestos data/sentinel2/compuesto_{antes,ahora}_*.npz (scripts/cambio_sentinel2.py), índice OSM
 (PLATINUS_INDICE_OSM), capa de cambio por vía data/resultados/sentinel2 (validación), MGN 2020 (opcional).
 Salidas: data/resultados/reciente_ciudad/{zona_expansion.geojson,celda_<ix>_<iy>.geojson},
@@ -106,11 +107,27 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--z", type=float, default=3.0)
     ap.add_argument("--solo-zona", action="store_true")
+    ap.add_argument("--periodo", choices=("2017_2025", "2010_2017"), default="2017_2025")
     a = ap.parse_args()
+    global SAL
+    suf = "" if a.periodo == "2017_2025" else "_2010_2017"
+    SAL = RES / f"reciente_ciudad{suf}"
     antes, ahora, x0, y1 = cargar_cubos()
     h, w = antes.shape[1:]
     bbox = (x0, y1 - h * 10, x0 + w * 10, y1)
-    mask = zona_expansion(antes, ahora, z_min=a.z)
+    if a.periodo == "2010_2017":
+        # Landsat 5 (2010) -> Landsat 8 (2017) a 30 m, misma metodología; ventana 150 m = 5 px, 2 ha = 22 px
+        cl = [
+            np.load(sorted(glob.glob(str(config.DATA_DIR / "landsat" / f"compuesto_{n}_*.npz")))[-1])
+            for n in ("l5_2010", "l8_2017")
+        ]
+        l5, l8 = (np.stack([z[b] for b in ("B02", "B03", "B04", "B08", "B11")]) for z in cl)
+        m30 = zona_expansion(l5, l8, z_min=a.z, ventana_px=5, area_min_px=22)
+        mask = np.kron(m30, np.ones((3, 3), bool))
+        mask = np.pad(mask, ((0, max(0, h - mask.shape[0])), (0, max(0, w - mask.shape[1]))))[:h, :w]
+        ahora = antes  # ancho S2 sobre el compuesto 2017 (el estimado describe la calzada a 2017)
+    else:
+        mask = zona_expansion(antes, ahora, z_min=a.z)
     val = validar(mask, x0, y1)
     print(
         "zona km2:",
@@ -170,7 +187,7 @@ def main():
                 "sentido": sentido,
                 **est,
                 **{k: v for k, v in iv.items()},
-                "nota": "Estimado reciente post-2017 (no medición 2010); no se suma a medido",
+                "nota": f"Estimado reciente, expansión {a.periodo} (no medición 2010); no se suma a medido",
             }
             celdas[cel].append(
                 {"type": "Feature", "geometry": mapping(stransform(T_LL, tr)), "properties": props}
@@ -207,7 +224,7 @@ def main():
         "m2_max",
         "m2_solo_cota_max",
     ]
-    with Path("docs/evaluacion/expansion_ciudad.csv").open("w", newline="") as fh:
+    with Path(f"docs/evaluacion/expansion_ciudad{suf}.csv").open("w", newline="") as fh:
         wr = csv.writer(fh)
         wr.writerow(cab)
         for hw, q in sorted(por.items(), key=lambda kv: -kv[1]["km"]):
@@ -234,14 +251,14 @@ def main():
         "zona_km2": round(float(mask.sum()) * 100 / 1e6, 2),
         "rejilla_km2": round(h * w * 100 / 1e6, 1),
         "km_red_vehicular_en_rejilla": round(km_red, 1),
-        "km_post_2017": round(km_red_en, 1),
+        "km_en_zona": round(km_red_en, 1),
         "pct_red": round(100 * km_red_en / km_red, 2),
         "m2": {"min": round(tot[4]), "est": round(tot[5]), "max": round(tot[6])},
         "m2_solo_cota_max": round(tot[7]),
         "validacion_vs_cambio_sentinel2": val,
         "celdas": len(celdas),
     }
-    Path("docs/evaluacion/expansion_ciudad_resumen.json").write_text(
+    Path(f"docs/evaluacion/expansion_ciudad{suf}_resumen.json").write_text(
         json.dumps(resumen, ensure_ascii=False, indent=1)
     )
     print(json.dumps(resumen, ensure_ascii=False))

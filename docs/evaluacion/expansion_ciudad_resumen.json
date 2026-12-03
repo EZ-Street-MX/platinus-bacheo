@@ -3,7 +3,7 @@
  "zona_km2": 9.82,
  "rejilla_km2": 433.6,
  "km_red_vehicular_en_rejilla": 3639.5,
- "km_post_2017": 23.3,
+ "km_en_zona": 23.3,
  "pct_red": 0.64,
  "m2": {
   "min": 32960,
