@@ -197,6 +197,7 @@ class SegmentadorClasico:
         n_ajuste = int(ajuste.sum())
         umbral = None
         dos_grupos = False
+        bimodal_ref = None  # grupo oscuro de Otsu si hay bimodalidad moderada (sin llegar a 'dos_grupos')
         diag: dict = {
             "n_pixeles_ajuste": n_ajuste,
             "fraccion_nodata": float(nodata.mean()),
@@ -220,6 +221,13 @@ class SegmentadorClasico:
                     and sep > c.SEG_SEPARACION_MIN_V
                     and min(f0, f1) > c.SEG_FRACCION_MIN_GRUPO
                 )
+                if (
+                    not dos_grupos
+                    and sep > c.SEG_K_BIMODAL_REF * sig
+                    and sep > c.SEG_BIMODAL_REF_MIN_V
+                    and min(f0, f1) > c.SEG_FRACCION_MIN_GRUPO
+                ):
+                    bimodal_ref = t
                 diag.update(
                     centros_v=(c0, c1), sigma_intragrupo=sig, fracciones=(f0, f1), separacion_v=sep
                 )
@@ -233,8 +241,13 @@ class SegmentadorClasico:
             # Sin dos grupos, "candidato" (S baja) admite suelo, banquetas y concreto (DECISIONS #25):
             # solo es asfalto lo cercano en brillo y tono (r-b) a la referencia del eje.
             vf, rb = mxf, af[..., 0] - af[..., 2]  # imagen con mediana: robusto al ruido
-            v_ref, rb_ref = float(np.median(vf[ajuste])), float(np.median(rb[ajuste]))
-            mad = lambda x, r: 1.4826 * float(np.median(np.abs(x[ajuste] - r)))  # noqa: E731
+            # Eje con suelo/acera mezclado (prior más ancho que la calzada): la referencia es el grupo oscuro
+            # de Otsu, no la mediana de la mezcla (que admitía suelo con dv fijo).
+            ref = ajuste if bimodal_ref is None else ajuste & (v <= bimodal_ref)
+            if bimodal_ref is not None:
+                banderas.append("referencia_grupo_oscuro")
+            v_ref, rb_ref = float(np.median(vf[ref])), float(np.median(rb[ref]))
+            mad = lambda x, r: 1.4826 * float(np.median(np.abs(x[ref] - r)))  # noqa: E731
             dv = max(c.SEG_DV_ASFALTO_REF, 3 * mad(vf, v_ref))  # tolera el ruido real de la imagen
             drb = max(c.SEG_DRB_ASFALTO_REF, 3 * mad(rb, rb_ref))
             cerca = (vf <= v_ref + dv) & (rb <= rb_ref + drb)

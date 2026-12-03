@@ -100,6 +100,9 @@ SEG_SEPARACION_MIN_V = 0.10  # ...y dist. absoluta mínima en V; heurística, ca
 SEG_FRACCION_MIN_GRUPO = 0.03  # ambos grupos > 3 % de píxeles; heurística, calibrar con validación
 SEG_MODA_PX = 3  # ventana (impar) del filtro de moda; heurística, calibrar con validación
 SEG_MEDIANA_PX = 5  # ventana impar, mediana previa anti ruido/JPEG (1 = off)
+# sin 'dos grupos': bimodalidad moderada (unimodal gaussiano da ~2.7) -> referencia = grupo oscuro; heurística
+SEG_K_BIMODAL_REF = 3.2
+SEG_BIMODAL_REF_MIN_V = 0.05  # ...y separación mínima en V; heurística
 SEG_DV_ASFALTO_REF = 0.10  # sin 2 grupos: V máx. sobre la mediana del eje (suelo V≈0.45 vs asfalto ≈0.29)
 SEG_DRB_ASFALTO_REF = 0.02  # ...y r-b máx. sobre la mediana del eje (suelo r-b>0.02, asfalto <0)
 SEG_MIN_SOLAPE_PRIOR_PX = 5  # mín. píxeles de componente en el prior; heurística, calibrar con validación
