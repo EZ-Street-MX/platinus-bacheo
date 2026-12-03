@@ -75,7 +75,9 @@ def _estaciones(linea, paso: float):
     return pos, t, np.column_stack([-t[:, 1], t[:, 0]]), paso_real
 
 
-def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = None, motivo=None):
+def _borde_lado(
+    w_vis, termina, paso: float, bloquea=None, gsd: float | None = None, motivo=None, ocluido=None
+):
     """Borde robusto por lado: (w_uso, estado, con_borde).
 
     w_uso = mediana móvil (VENTANA_ANCHO_M) de los anchos medidos, SIN recortar al ancho local: salta
@@ -84,7 +86,9 @@ def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = N
     1 interpolado, 2 incierto. con_borde: hay estaciones vecinas con asfalto.
     Una racha no fiable solo se interpola (estado 1) con asfalto fiable de la misma calzada a AMBOS lados
     a lo largo del eje, sin cortes de topología/exclusión (`bloquea(w_uso)` -> bool por estación), con
-    longitud <= GAP_MAX_M y con anchos de entrada/salida compatibles (CTX_SALTO_ANCHO_MAX_M); si no, 2.
+    longitud <= GAP_MAX_M (hasta GAP_MAX_OCLUIDO_M si >= FRACCION_OCLUIDO_MIN de sus estaciones tienen
+    sombra/follaje justo tras el asfalto visible, `ocluido`: firma de oclusión) y con anchos de entrada/salida
+    compatibles (CTX_SALTO_ANCHO_MAX_M); si no, 2.
     """
     robusto = calzada._mediana_movil(
         np.where(w_vis > 0, w_vis, np.nan), int(round(config.VENTANA_ANCHO_M / paso))
@@ -105,11 +109,15 @@ def _borde_lado(w_vis, termina, paso: float, bloquea=None, gsd: float | None = N
         bilateral = i > 0 and j < n and fiable[i - 1] and fiable[j]
         corta = bool(bloq[i:j].any())
         salto = bilateral and abs(w_vis[i - 1] - w_vis[j]) > config.CTX_SALTO_ANCHO_MAX_M
-        if (j - i) * paso > config.GAP_MAX_M or not bilateral or corta or salto:
+        largo = (j - i) * paso
+        tope = config.GAP_MAX_M
+        if ocluido is not None and ocluido[i:j].mean() >= config.FRACCION_OCLUIDO_MIN:
+            tope = config.GAP_MAX_OCLUIDO_M
+        if largo > tope or not bilateral or corta or salto:
             estado[i:j] = 2
             if motivo is not None:  # diagnóstico: primera causa del corte (no cambia resultados)
                 motivo[i:j] = (
-                    "tramo_largo" if (j - i) * paso > config.GAP_MAX_M
+                    "tramo_largo" if largo > tope
                     else "sin_asfalto_fiable_a_ambos_lados" if not bilateral
                     else "cruce_o_exclusion" if corta else "salto_de_ancho"
                 )  # fmt: skip
@@ -342,6 +350,8 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     if asfalto is None or asfalto.is_empty:
         return res
     oscuro = unary_union([sombra, g("desconocido")])
+    oclusor = unary_union([oscuro, follaje])  # firma de oclusión (sombra/árbol) para tramos largos
+    shapely.prepare(oclusor)
     dominio_ev = ev.get("dominio")
     shapely.prepare(oscuro)
     if dominio_ev is not None:
@@ -403,8 +413,10 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         for k in (0, 1):
             bloquea = _bloqueo_estaciones(linea, pos, paso_real, topologia, nopav, (1.0, -1.0)[k], nor)
             mot_borde[k] = np.full(len(pos), "", object)
+            sonda = pos + (1.0, -1.0)[k] * nor * (w_vis[k] + config.m_gsd(config.SONDA_BORDE_M, gsd))[:, None]
+            ocl = shapely.contains_xy(oclusor, sonda[:, 0], sonda[:, 1])
             uso[k], estado[k], valido[k] = _borde_lado(
-                w_vis[k], termina[k], paso_real, bloquea, gsd, mot_borde[k]
+                w_vis[k], termina[k], paso_real, bloquea, gsd, mot_borde[k], ocl
             )
         hp = paso_real / 2
         tiras_via = []
