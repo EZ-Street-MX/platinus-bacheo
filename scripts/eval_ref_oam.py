@@ -4,7 +4,7 @@ Nivel segmentador (ventana OAM 400x400 m del banco; ámbito ventana y corredor 1
   anterior = segmentador clásico sin la corrección bimodal (SEG_K_BIMODAL_REF -> inf); v3 = actual;
   v4 = igual que v3 a este nivel (v4 solo cambia contexto.py: tramo largo ocluido).
 Nivel producción (JSON de `platinus.unificada` "Periférico Sur", uno por motor):
-  referencia recortada a un búfer de BUFER_M m del corredor producido (todas las categorías salvo estimado).
+  referencia rasterizada en la misma ventana del banco para todos los motores.
 Variantes de referencia: estricta (dudosa excluida) y liberal (dudosa = calzada).
 
 Uso: python -m scripts.eval_ref_oam --salida CSV [--uni motor=archivo.json ...]
@@ -13,15 +13,14 @@ Uso: python -m scripts.eval_ref_oam --salida CSV [--uni motor=archivo.json ...]
 from __future__ import annotations
 
 import argparse
+import csv
 import dataclasses
 import json
 from pathlib import Path
 
-from shapely.geometry import shape
-from shapely.ops import unary_union
+import numpy as np
 
 REF = Path("docs/evaluacion/banco/ref_oam_independiente.geojson")
-BUFER_M = 12.0
 
 
 def variante(fc: dict, liberal: bool) -> dict:
@@ -33,24 +32,23 @@ def variante(fc: dict, liberal: bool) -> dict:
     return {"type": "FeatureCollection", "features": fs}
 
 
-def recortar(fc: dict, uni: dict, bufer_m: float = BUFER_M) -> dict:
-    """Recorta la referencia (4326) al búfer (m, vía UTM) del corredor que el motor produjo."""
-    from shapely.ops import transform as sh_t
-
-    from platinus import geo
+def evaluar_unificada(motor, metodo, referencias, ventanas):
+    """Evalúa sobre la ventana fija; no requiere releer las ortofotos."""
     from scripts import banco_comun as bc
 
-    gc = (uni["vialidades"][0] if "vialidades" in uni else uni).get("geometrias_categorias", uni)
-    gs = [shape(geo.geometria_plana(g)) for k, g in gc.items() if g and k != "estimado"]
-    to_utm = lambda g: sh_t(lambda x, y, z=None: bc._T(x, y), g)  # noqa: E731
-    cor = unary_union([to_utm(g).buffer(0) for g in gs]).buffer(bufer_m)
-    inv = lambda g: sh_t(lambda x, y, z=None: bc._T_inv(x, y), g)  # noqa: E731
-    fs = []
-    for f in fc["features"]:
-        g = to_utm(shape(f["geometry"])).buffer(0).intersection(cor)
-        if not g.is_empty:
-            fs.append({**f, "geometry": json.loads(json.dumps(inv(g).__geo_interface__))})
-    return {"type": "FeatureCollection", "features": fs}
+    filas = []
+    for v in ventanas:
+        clases, inferido = metodo(v)
+        for nombre, ruta in referencias.items():
+            ref = bc.ref_geojson(v, ruta)
+            if ref is None:
+                continue
+            m = bc.metricas(clases, inferido, ref, np.ones(v.shape, bool))
+            filas.append({
+                "ventana": v.id, "calle": v.calle, "grupo": v.grupo, "particion": v.particion,
+                **m, "motor": motor, "nivel": "unificada", "referencia": f"ref_indep_{nombre}_area_comun",
+            })
+    return filas
 
 
 def main(argv=None) -> int:
@@ -62,6 +60,7 @@ def main(argv=None) -> int:
     p.add_argument("--salida", type=Path, required=True)
     p.add_argument("--uni", nargs="*", default=[], help="motor=archivo.json (salida de platinus.unificada)")
     p.add_argument("--tmp", type=Path, default=Path("/tmp"))
+    p.add_argument("--solo-unificada", action="store_true", help="evalúa JSON guardados sin releer ortos")
     a = p.parse_args(argv)
     fc = json.loads(a.ref.read_text())
     vs = [v for v in bc.cargar_particion() if v.grupo == "oam"]
@@ -85,17 +84,40 @@ def main(argv=None) -> int:
                         ref = f"ref_indep_{nom}" + ("_corredor18m" if amb == "corredor" else "")
                         filas.append({**r, "motor": motor, "nivel": nivel, "referencia": ref})
 
-    for motor, k in (("anterior", 1e9), ("v3", k0), ("v4", k0)):
-        config.SEG_K_BIMODAL_REF = k
-        correr(motor, "segmentador", bc.metodo_clasico(), fc, ("ventana", "corredor"))
-    config.SEG_K_BIMODAL_REF = k0
-    for par in a.uni:
-        motor, ruta = par.split("=", 1)
-        uni = json.loads(Path(ruta).read_text())
-        gc = uni["vialidades"][0]["geometrias_categorias"]
-        t = a.tmp / "uni_tmp.json"
-        t.write_text(json.dumps({"geometrias_categorias": gc}))
-        correr(motor, "unificada", bc.metodo_geojson(t), recortar(fc, uni))
+    if not a.solo_unificada:
+        try:
+            for motor, k in (("anterior", 1e9), ("v3", k0), ("v4", k0)):
+                config.SEG_K_BIMODAL_REF = k
+                correr(motor, "segmentador", bc.metodo_clasico(), fc, ("ventana", "corredor"))
+        finally:
+            config.SEG_K_BIMODAL_REF = k0
+            bc.ref_geojson = orig
+    pares = [par.split("=", 1) for par in a.uni]
+    if not pares and a.solo_unificada:
+        for motor in ("v4", "v5", "v6"):
+            ruta = config.DATA_DIR / "resultados" / motor / "periferico-sur.json"
+            if not ruta.is_file():
+                p.error(f"falta {ruta}; proporciona los JSON guardados con --uni")
+            pares.append((motor, ruta))
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory(dir=a.tmp) as temp:
+        referencias = {}
+        for nombre, liberal in (("estricta", False), ("liberal", True)):
+            ruta_ref = Path(temp) / f"{nombre}.geojson"
+            ruta_ref.write_text(json.dumps(variante(fc, liberal)), encoding="utf-8")
+            referencias[nombre] = ruta_ref
+        for motor, ruta in pares:
+            uni = json.loads(Path(ruta).read_text(encoding="utf-8"))
+            t = Path(temp) / "uni.json"
+            t.write_text(json.dumps({"geometrias_categorias": uni["vialidades"][0]["geometrias_categorias"]}))
+            filas.extend(evaluar_unificada(motor, bc.metodo_geojson(t), referencias, vs))
+    if a.solo_unificada and a.salida.is_file():
+        with a.salida.open(encoding="utf-8", newline="") as archivo:
+            anteriores = list(csv.DictReader(archivo))
+        campos_clave = ("motor", "nivel", "ventana", "referencia")
+        nuevas = {tuple(f[k] for k in campos_clave) for f in filas}
+        filas = [f for f in anteriores if tuple(f[k] for k in campos_clave) not in nuevas] + filas
     bc.CAMPOS = list(bc.CAMPOS) + [c for c in ("motor", "nivel") if c not in bc.CAMPOS]
     bc.guardar(filas, a.salida)
     print(len(filas), "filas ->", a.salida)

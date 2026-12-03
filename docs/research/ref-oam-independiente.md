@@ -50,3 +50,17 @@ Referencia **estricta** (dudosa excluida; positivos = segura) y **liberal** (dud
 - Referencia sin verificación de campo ni de un humano; A y B pueden coincidir en errores (sombras, pavimento viejo claro, terracería = "road").
 - "Segura" subestima la calzada (B se limita al eje OSM y a máscaras de IoU≥0.5); "dudosa" incluye bordillos/banquetas que B desborda.
 - <5 % no se afirma: falta referencia con medición real (licitaciones, #117).
+
+### Comparación del panel con superficie común (#153)
+
+`python -m scripts.eval_ref_oam --solo-unificada --salida docs/evaluacion/banco/resultados_ref_oam_independiente.csv`
+usa los JSON guardados de v4, v5 y v6, o los indicados con `--uni`.
+La referencia estricta y liberal se rasteriza en las mismas ventanas fijas
+para todos los motores. Se conservan las filas históricas y se actualizan
+las filas de ventana común si existen. Un motor que omite asfalto no
+reduce la referencia con su propia huella.
+
+Los valores previos de recall 0.92 y 0.78 usaron recortes por motor. Su
+diferencia no permite atribuir una pérdida a v5. Hay que comparar conteos
+de verdaderos positivos y omisiones con la misma referencia antes de
+explicarla. El entorno de ejecución no dispone de los tres JSON guardados.

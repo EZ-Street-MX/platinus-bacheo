@@ -448,6 +448,7 @@ def medir_vialidad(
             "bordes_imagen": {"type": "FeatureCollection", "features": bordes},
             "neta_asfalto_m2": total,
             "no_confirmado_m2": m2["incierto"],
+            "rango_no_confirmado_m2": [m2["incierto"], m2["incierto"]],
             "incierto_causas_m2": diagnostico.m2_por_causa(trozos),
             "rechazado_m2": m2_rechazado,
             "rechazado_causas_m2": diagnostico.m2_por_causa(rechazados),
