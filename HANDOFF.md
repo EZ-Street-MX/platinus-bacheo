@@ -33,10 +33,13 @@ solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,98
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
 Video y captura manual: excluidos por el usuario.
 
-## Mapa completo (2026-12-02)
-51/51 vías con motor «nuevo» (causa por zona incierta; m² = anterior; incierto medio 18.8 %; 42 fallo_algoritmo, 8 cambio_historico):
-docs/evaluacion/comparacion_motores.csv. Capas: fotos 2023+ (19 vías con ancho), cambio Sentinel-2 2017→2025 en 51 vías
-(scripts/cambio_sentinel2.py, docs/research/cambio-sentinel2.md; indicio, no medición). Codex: #141 export GPKG/KML ciudad.
+## Motor actual v6 (2026-12-03) — cadena v3→v6, cada paso con evidencia en docs/research/
+v3 Otsu (suelo≠asfalto; FP huellas 24.9→4.6 %), v4 huecos por oclusión, v5 terreno→rechazado, v6 borde por escalón +
+lado saturado→incierto (vs Mapillary 2023 en 9 vías de evaluación: sesgo +5.9→+0.6 m, MAE 8.1→4.5 m; OAM indep. n=1: recall
+0.78→0.69, riesgo de subestimar). 51 vías v6: medido+inferido 4.36 M m², incierto 1.18 M; estimado reciente (S2/Mapillary)
+aparte (scripts/vias_nuevas.py). Ref. independiente OAM: docs/research/ref-oam-independiente.md (motor sobre OAM 2020: −27..+1.5 %).
+Triple colocación (σ fuentes 5–7 m): triple-colocacion.md. Descartados: techos (osm/geom), concreto en 1 m, Codex #140.
+Codex: #141, #145–147. Claude local #143, ChatGPT #144.
 
 ## Bloqueos
 - Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
