@@ -100,6 +100,7 @@ def envolvente_calzada(corredor: corridor.Corredor):
 
 
 ESTADOS_BORDE = ("fiable", "interpolado", "incierto")
+IMAGEN_CLASE = 101  # clave interna en por_clase: (gris 0-1, transform) solo si config.BORDE_MODO usa el perfil de imagen
 SOMBRA_CLASE = 100  # clave interna en por_clase: parches oscuros de baja saturación (no es una clase)
 
 
@@ -227,6 +228,7 @@ def _medir(
         expansiones += 1
 
     sombra = por_clase.pop(SOMBRA_CLASE, None)
+    imagen = por_clase.pop(IMAGEN_CLASE, None)
 
     def _u(*claves):
         gs = [por_clase[k] for k in claves if k in por_clase]
@@ -239,7 +241,7 @@ def _medir(
                 "sombra": sombra, "follaje": _u(VEGETACION), "desconocido": _u(DESCONOCIDO),
                 "nopavimento": _u(CONCRETO, BANQUETA, CAMELLON), "otro": _u(OTRO),
                 "dominio": _dominio(por_clase.values()),
-                "topologia": puntos_topologia(corredor),
+                "topologia": puntos_topologia(corredor), "imagen": imagen,
             },
         )  # fmt: skip
     else:  # línea base: asfalto visible tal cual, sin modelo de calzada ni inferencia
@@ -579,6 +581,8 @@ def _medir_zona(orto, zona, prior_geom, segmentador, raster, vectorizar, max_pix
     }
 
     por_clase[SOMBRA_CLASE] = _parches_sombra(rgb, clases, transform, zona, gsd)
+    if "escalon" in config.BORDE_MODO:  # escalon y escalon_cont
+        por_clase[IMAGEN_CLASE] = (rgb.mean(0).astype(np.float32), transform)
     return zona_px, con_datos_px, px_m2, cobertura, por_clase, diagnosticos, gsd
 
 

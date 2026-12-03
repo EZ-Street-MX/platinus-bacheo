@@ -121,6 +121,18 @@ PASO_TRANSECTO_M = 2.0  # separación de transectos a lo largo del eje; heuríst
 HUECO_MAX_M = 0.6  
 # ventana de la mediana móvil: picos < ventana/2 son contiguo; heurística, calibrar con validación
 VENTANA_ANCHO_M = 80.0
+# Variantes del borde lateral (docs/research/borde-saturado.md); "" = comportamiento v4/v5; por omisión v6 (elegido con ajuste). Combinables con "+".
+#   escalon: corta el ancho en el primer escalón fuerte de brillo del perfil transversal (bordillo/banqueta)
+#   escalon_cont: igual, pero solo si el escalón es continuo a lo largo del eje (mediana robusta ±BORDE_CONT_M)
+#   sat_incierto: el asfalto contiguo que supera el techo de vía (lado saturado) queda incierto, no medido
+BORDE_MODO = os.getenv("PLATINUS_BORDE", "escalon+sat_incierto").strip().lower()  # "" desactiva (v4/v5)
+BORDE_ESCALON_UMBRAL = float(os.getenv("PLATINUS_BORDE_UMBRAL", "0.08"))  # |Δ brillo medio| 0-1; heurística (ajuste)
+BORDE_ESCALON_MIN_M = 3.0  # no buscar escalones a menos de esto del eje (marcas/carril central)
+BORDE_ESCALON_VENTANA_M = 2.0  # promedio antes/después del escalón (pierde pintura y rayas de 0.1-0.3 m)
+BORDE_ESCALON_MARGEN_M = 1.0  # solo se corta si el escalón queda esto (>= 1.5 px) por dentro del borde del asfalto (localización)
+BORDE_CONT_M = 25.0  # semilongitud de la mediana robusta a lo largo del eje
+BORDE_CONT_FRAC = 0.5  # fracción mínima de estaciones con escalón compatible (±BORDE_CONT_TOL_M)
+BORDE_CONT_TOL_M = 1.5
 CTX_COTA_MAX_M = 35.0  # cota extendida de semiancho para lados saturados (cota adaptativa); heurística
 TOLERANCIA_ANCHO_M = 1.0  # tope = mediana local + esto; heurística, calibrar con validación
 

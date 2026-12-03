@@ -125,7 +125,70 @@ def _borde_lado(
     return w_uso, estado, con_borde
 
 
-def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float | None = None):
+def _escalones_lado(pos, nor, signo, w, imagen, gsd):
+    """Posición (m desde el eje) del primer escalón fuerte de brillo en el perfil transversal, o NaN.
+
+    Brillo medio de VENTANA m antes y después de cada radio candidato (>= BORDE_ESCALON_MIN_M y < w - 0.5);
+    escalón = |después - antes| > UMBRAL; se toma el máximo dentro de la ventana del primer cruce.
+    """
+    gris, tf = imagen
+    inv = ~tf
+    res = np.full(len(pos), np.nan)
+    L = max(config.BORDE_ESCALON_VENTANA_M, 2 * (gsd or 0.0))
+    paso = max(0.5, (gsd or 0.5) / 2)
+    nr = int(round(L / paso))
+    for i in range(len(pos)):
+        if w[i] < config.BORDE_ESCALON_MIN_M + 1.0:
+            continue
+        r = np.arange(0.0, w[i] + L + 1e-6, paso)
+        xy = pos[i] + signo * nor[i] * r[:, None]
+        col, fil = inv * (xy[:, 0], xy[:, 1])
+        c, f = np.floor(col).astype(int), np.floor(fil).astype(int)
+        ok = (f >= 0) & (f < gris.shape[0]) & (c >= 0) & (c < gris.shape[1])
+        if not ok.all():
+            continue
+        g = gris[f, c].astype(np.float64)
+        cs = np.concatenate([[0.0], np.cumsum(g)])
+        k = np.arange(nr, len(r) - nr)  # índices candidatos con ventana completa a ambos lados
+        k = k[(r[k] >= config.BORDE_ESCALON_MIN_M) & (r[k] <= w[i] - 0.5)]
+        if not k.size:
+            continue
+        salto = (cs[k + nr + 1] - cs[k + 1]) / nr - (cs[k + 1] - cs[k + 1 - nr]) / nr
+        fuerte = np.flatnonzero(np.abs(salto) > config.BORDE_ESCALON_UMBRAL)
+        if fuerte.size:
+            j = fuerte[0]
+            fin = j
+            while fin + 1 < len(k) and fin - j < nr and abs(salto[fin + 1]) > config.BORDE_ESCALON_UMBRAL:
+                fin += 1
+            jm = j + int(np.argmax(np.abs(salto[j : fin + 1])))
+            res[i] = r[k[jm]]
+    return res
+
+
+def _aplicar_escalon(pos, nor, w_vis, termina, imagen, gsd, paso_real, continuo: bool):
+    """Recorta w_vis (in situ) al escalón de imagen; con `continuo` exige coherencia a lo largo del eje."""
+    if imagen is None:
+        return
+    nv = max(1, int(round(config.BORDE_CONT_M / paso_real)))
+    for k, signo in enumerate((1.0, -1.0)):
+        esc = _escalones_lado(pos, nor, signo, w_vis[k], imagen, gsd)
+        if continuo:
+            med = np.full(len(esc), np.nan)
+            for i in range(len(esc)):
+                v = esc[max(0, i - nv) : i + nv + 1]
+                v = v[np.isfinite(v)]
+                if v.size < config.BORDE_CONT_FRAC * min(len(esc), 2 * nv + 1):
+                    continue
+                m = np.median(v)
+                if np.mean(np.abs(v - m) <= config.BORDE_CONT_TOL_M) >= 0.7:
+                    med[i] = m
+            esc = med
+        cortar = np.isfinite(esc) & (esc < w_vis[k] - config.m_gsd(config.BORDE_ESCALON_MARGEN_M, gsd))
+        w_vis[k][cortar] = esc[cortar]
+        termina[k][cortar] = True
+
+
+def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float | None = None, imagen=None):
     """Estaciones + anchos visibles + terminadores de una vía."""
     paso = config.PASO_TRANSECTO_M
     pos, t, nor, paso_real = _estaciones(linea, paso)
@@ -143,6 +206,9 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float |
         if dominio is not None:
             ok &= shapely.contains_xy(dominio, sonda[:, 0], sonda[:, 1])
         termina[k] = ok & (w_vis[k] > 0) & (w_vis[k] < cota - 0.1)
+    modo = config.BORDE_MODO.split("+")
+    if imagen is not None and ("escalon" in modo or "escalon_cont" in modo):
+        _aplicar_escalon(pos, nor, w_vis, termina, imagen, gsd, paso_real, "escalon_cont" in modo)
     return pos, t, nor, paso_real, w_vis, termina
 
 
@@ -257,6 +323,8 @@ def _extender_cota(
         # asfalto contiguo (un lado) que supera el techo de la vía (estacionamiento/plaza): se acota al techo
         # y el resto queda fuera (pavimento contiguo), no incierto
         rech = sat[k] & ~sat0[1 - k] & np.isfinite(techo)  # unilateral: un cruce satura ambos lados
+        if "sat_incierto" in config.BORDE_MODO.split("+"):
+            rech[:] = False  # el lado saturado sigue siendo incierto (no se acota a un techo supuesto)
         w_vis[k][rech] = min(techo, cota)
         termina[k][rech] = True
         sat[k][rech] = False
@@ -370,7 +438,7 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         local = asfalto.intersection(linea.buffer(cota + 1.0 + config.m_gsd(config.SONDA_BORDE_M, gsd)))
         if local.is_empty:
             continue
-        modelos[n_via] = (local, _modelo_via(linea, cota, local, oscuro, dominio_ev, gsd))
+        modelos[n_via] = (local, _modelo_via(linea, cota, local, oscuro, dominio_ev, gsd, ev.get("imagen")))
         cubierto.append(_tiras_visibles(*modelos[n_via][1]))
     envolvente = unary_union(cubierto) if cubierto else vacio
     shapely.prepare(envolvente)
