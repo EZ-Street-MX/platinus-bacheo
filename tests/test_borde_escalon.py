@@ -58,3 +58,38 @@ def test_continuidad_descarta_escalon_aislado():
     termina = np.zeros((2, len(pos)), bool)
     contexto._aplicar_escalon(pos, nor, w, termina, (oscuro, tf), 0.5, 1.5, continuo=True)
     assert np.allclose(w, 9.0)
+
+
+def _imagen_sombra(gsd=0.5, n=400, sombra=(5.0, 8.0), bordillo=8.5, v_sombra=0.15):
+    """Asfalto 0.3 hasta el bordillo; sombra proyectada (0.15) en `sombra` m del eje; banqueta clara (0.6)."""
+    gris = np.full((n, n), 0.3, np.float32)
+    y0 = n * gsd / 2
+    y = y0 - (np.arange(n) + 0.5) * gsd
+    gris[(y > sombra[0]) & (y <= sombra[1]), :] = v_sombra
+    gris[y > bordillo, :] = 0.6
+    return gris, from_origin(0.0, y0, gsd, gsd)
+
+
+def test_sombra_junto_a_bordillo_v6_corta_carril_real(monkeypatch):
+    """LIMITACIÓN DOCUMENTADA (auditoría panel, no es un criterio de aceptación de precisión).
+
+    Asfalto real hasta 8.5 m (bordillo) con sombra de 5 a 8 m. El primer escalón del perfil es la entrada de la
+    sombra (|Δ|=0.15 > umbral 0.08), no el bordillo: v6 recorta a ~5 m y pierde ~3.5 m de carril real por lado.
+    Esta prueba fija el comportamiento actual; si cambia (v7) debe revisarse a propósito."""
+    monkeypatch.setattr(config, "BORDE_MODO", "escalon")
+    pos, nor = _estaciones()
+    w = np.full((2, len(pos)), 9.0)
+    termina = np.zeros((2, len(pos)), bool)
+    contexto._aplicar_escalon(pos, nor, w, termina, _imagen_sombra(), 0.5, 3.0, continuo=False)
+    assert np.allclose(w[0], 5.0, atol=0.6)  # corta en la sombra
+    assert (9.0 - w[0]).mean() > 3.0  # carril real perdido (borde real = 8.5 m)
+
+
+def test_sombra_tenue_no_corta(monkeypatch):
+    """Una sombra con |Δ brillo| < umbral (0.08) no dispara el corte; solo el bordillo (si cae a >= 1 m del borde)."""
+    monkeypatch.setattr(config, "BORDE_MODO", "escalon")
+    pos, nor = _estaciones()
+    w = np.full((2, len(pos)), 9.0)
+    termina = np.zeros((2, len(pos)), bool)
+    contexto._aplicar_escalon(pos, nor, w, termina, _imagen_sombra(v_sombra=0.25), 0.5, 3.0, continuo=False)
+    assert np.allclose(w[0], 9.0)  # bordillo a 8.5 m: dentro del margen de 1 m, no se aplica
