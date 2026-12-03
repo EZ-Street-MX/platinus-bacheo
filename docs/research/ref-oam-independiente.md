@@ -62,5 +62,21 @@ reduce la referencia con su propia huella.
 
 Los valores previos de recall 0.92 y 0.78 usaron recortes por motor. Su
 diferencia no permite atribuir una pérdida a v5. Hay que comparar conteos
-de verdaderos positivos y omisiones con la misma referencia antes de
-explicarla. El entorno de ejecución no dispone de los tres JSON guardados.
+de verdaderos positivos y omisiones con la misma referencia (ver abajo).
+
+### Resultados en ventana común, INEGI 2010 (2026-12-03, #153)
+JSON de "Periférico Sur" con `platinus.unificada --congelado` (ortofoto INEGI 1 m 2010; OAM solo en la referencia), en `data/resultados/<motor>/`:
+v7 = por omisión; v6 = `PLATINUS_MDS_LIMITE=0`; v5 = además `PLATINUS_BORDE=` (vacío); v4 = código en `970ee9a^` (sin rechazo de terreno
+ni tramo largo; sin `--congelado`, con `PLATINUS_AUTO_INEGI=0`, misma calibración local). Ventana OAM 400x400 m, n=1, sin IC.
+| motor | ref | pos_ref m² | pred m² | err. sup. | IoU | prec. | recall | FP m² | FN m² |
+|---|---|---|---|---|---|---|---|---|---|
+| v4 = v5 | estricta | 9 128 | 5 084 | -60.4 % | 0.300 | 0.815 | 0.322 | 669 | 6 185 |
+| v6 | estricta | 9 128 | 4 324 | -65.4 % | 0.291 | 0.878 | 0.304 | 384 | 6 357 |
+| v7 | estricta | 9 128 | 4 312 | -65.5 % | 0.290 | 0.878 | 0.303 | 384 | 6 366 |
+| v4 = v5 / v6 / v7 | liberal | 24 071 | 5 084 / 4 324 / 4 312 | -79 / -82 / -82 % | 0.176 / 0.159 / 0.159 | 0.872 / 0.917 / 0.917 | 0.181 / 0.162 / 0.161 | 641 / 354 / 354 | 19 713 / 20 178 / 20 187 |
+- v7 reproduce `mds-limite-fisico.md` (pred 4 324 -> 4 312 m², precisión 0.878): el recall difiere (0.304 vs 0.737) por la referencia común.
+- **Discrepancia v4 0.92 vs v5 0.78**: no viene de v4 -> v5. Aquí v4 y v5 son idénticos (mismos m² por categoría) y el recall común es 0.32 en ambos.
+  Esas cifras recortaban la referencia a la huella de cada motor (y 0.92 era "unificada anterior" sobre imagen OAM): recall alto = poca referencia dentro.
+  Con referencia común, v5 -> v6 (borde) quita 285 m² de FP (669 -> 384) y 172 m² de TP (2 943 -> 2 771): ya no es "pérdida de recall" sino -5.8 % de TP.
+- El recall común bajo (0.32) es de cobertura: la referencia incluye calles y terracería de la ventana que Periférico Sur no mide. No es error de v4-v7.
+- No se reejecutó sobre imagen OAM: estas cifras no son comparables con las de la tabla anterior (que mezcla imagen OAM).
