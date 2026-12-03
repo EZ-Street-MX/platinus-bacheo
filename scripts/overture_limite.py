@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Prueba prefijada docs/research/overture-limite.md: m² medido+inferido v8 dentro de huellas Overture (+1.0 m).
 
 Uso: nice -n 19 python -m scripts.overture_limite [--v8 DIR] [--salida CSV]
