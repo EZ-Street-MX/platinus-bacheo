@@ -20,6 +20,8 @@ def _coordenadas(padre: ET.Element, posiciones: list | tuple) -> None:
 
 
 def _orientar(anillo: list | tuple, *, antihorario: bool) -> list | tuple:
+    if not anillo:
+        return anillo
     x0, y0 = anillo[0][:2]
     area_doble = sum(
         (a[0] - x0) * (b[1] - y0) - (b[0] - x0) * (a[1] - y0)
@@ -39,7 +41,7 @@ def _geometria(padre: ET.Element, geojson: dict | None) -> None:
         _coordenadas(ET.SubElement(padre, "LineString"), coordenadas)
     elif tipo == "Polygon":
         poligono = ET.SubElement(padre, "Polygon")
-        for indice, anillo in enumerate(coordenadas):
+        for indice, anillo in enumerate(a for a in coordenadas if a):
             limite = ET.SubElement(poligono, "innerBoundaryIs" if indice else "outerBoundaryIs")
             _coordenadas(ET.SubElement(limite, "LinearRing"), _orientar(anillo, antihorario=indice == 0))
     elif tipo == "MultiPolygon":
