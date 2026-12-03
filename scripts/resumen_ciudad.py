@@ -109,7 +109,28 @@ def main() -> int:
     pendientes_error = [
         e for e in ult.values() if not (raiz / "v7" / f"{mapa._etiqueta(e['via'])}.json").exists()
     ]
+    inv = {}
+    try:
+        inv = json.loads((raiz / "_inventario_ciudad.json").read_text("utf-8"))
+    except OSError:
+        pass
+    km_red = (inv.get("nombradas_km") or 0) + (inv.get("sin_nombre_km") or 0)
+    km_eje = sum(km_cl.values())
+    est_rec = 0.0
+    for f in (raiz / "v7_reciente").glob("*.json"):
+        try:
+            est_rec += json.loads(f.read_text("utf-8")).get("intervalo_m2", [0, 0])[1]
+        except (OSError, ValueError, IndexError, AttributeError):
+            pass
+    sn_dir = raiz / "v7_sinnombre"
     out = {
+        "m2_por_categoria": {c: round(x) for c, x in dedup.items()},
+        "km_medidos": round(km_eje, 1),
+        "km_red": round(km_red, 1),
+        "cobertura_red_pct": round(100 * km_eje / km_red, 1) if km_red else None,
+        "vias_con_nombre": por_carpeta.get("v7", {}).get("vias", 0),
+        "vias_sin_nombre": por_carpeta.get("v7_sinnombre", {}).get("vias", 0) if sn_dir.is_dir() else 0,
+        "estimado_reciente_m2": round(est_rec),
         "generado": datetime.now(UTC).isoformat(timespec="seconds"),
         "vias_medidas": n_vias,
         "km_medidos_corredor": round(km_med, 1),
