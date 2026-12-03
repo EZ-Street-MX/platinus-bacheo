@@ -115,12 +115,12 @@ def _areas(version: str, r: dict) -> dict:
 def main() -> None:
     filas = []
     for r in REGISTROS:
-        a6, a5, a7 = _areas("v6", r), _areas("v5", r), _areas("v7", r)
+        a6, a5, a7, a8 = _areas("v6", r), _areas("v5", r), _areas("v7", r), _areas("v8s", r)
         f = {"via": r["via"], "tramo": f"entre {r['a']} y {r['b']}", "anio": r["anio"],
              "tipo_obra": r["tipo"], "m2_licitacion": r["m2"], "km_tramo": a6.get("km"),
              "longitud_tramo_m": round(a6.get("long_m", 0), 1),
              "metodo_cruces": a6.get("metodo_cruces")}
-        for ver, a in (("v6", a6), ("v5", a5), ("v7", a7)):
+        for ver, a in (("v6", a6), ("v5", a5), ("v7", a7), ("v8s", a8)):
             m = a.get("asfalto")
             f[f"m2_{ver}"] = round(m, 1) if m is not None else None
             f[f"m2_{ver}_con_incierto"] = round(m + a.get("incierto", 0), 1) if m is not None else None
@@ -133,7 +133,8 @@ def main() -> None:
     df = pd.DataFrame(filas)
     df.to_csv(SALIDA, index=False)
     print(df[["via", "tramo", "m2_licitacion", "longitud_tramo_m", "m2_v6", "m2_v6_con_incierto", "m2_v5",
-              "error_v6_pct", "error_v5_pct", "error_v7_pct", "metodo_cruces"]].to_string(index=False))
+              "error_v6_pct", "error_v5_pct", "error_v7_pct", "error_v8s_pct",
+              "metodo_cruces"]].to_string(index=False))
 
 
 if __name__ == "__main__":
