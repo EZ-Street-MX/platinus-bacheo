@@ -1,4 +1,4 @@
-"""Δ por vía v7 − v6 (medido+inferido, incierto, causa limite_fisico_mds) -> docs/evaluacion/mds_limite_delta.csv.
+"""Δ por vía v7 − v6 (medido+inferido, incierto, causa limite_fisico_mds) -> docs/evaluacion/.
 Uso: python scripts/mds_limite_delta.py [v7 v6]"""
 from __future__ import annotations
 
