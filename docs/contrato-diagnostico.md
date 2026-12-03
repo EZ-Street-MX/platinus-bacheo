@@ -49,3 +49,26 @@ Todas son opcionales. Ausente en un polígono incierto se muestra «sin diagnós
 - `FeatureCollection` de `Point` WGS84, uno por estación de 50 m y calzada OSM (sentido `A→B`, `B→A` o `ambos`; sin enlaces/glorietas), de `scripts/calle_lote.py`.
 - `properties`: `estacion` (`<way>:<m>`), `sentido`, `con_foto` (bool: foto Mapillary 2023+ a ≤25 m del punto), `n_fotos`, `fecha_mas_reciente`.
 - Los `<slug>.geojson` de ancho solo existen donde `pct_cubierto ≥ 50`; calzada única (doble sentido o sin opuesta a <60 m): `ancho_m` = ancho de esa calzada, `camellon_m` null. Resumen por vía: `docs/evaluacion/mapa_resumen.csv`.
+
+## Exportación de las vías prioritarias (#141)
+
+```sh
+python -m scripts.exportar_ciudad
+```
+
+Lee `DATA_DIR/resultados/{nuevo,mapillary,sentinel2}` y genera
+`DATA_DIR/exportes/platinus_hermosillo.{gpkg,kml}` y
+`docs/evaluacion/ciudad_resumen.csv`. Se puede indicar otro directorio con
+`--resultados` y otras salidas con `--destino` y `--resumen`. GeoPackage
+usa Fiona en el entorno GIS. Ambos mapas salen en EPSG:4326. Los cálculos
+geométricos usan UTM 12N. No se consulta la red.
+
+El resumen conserva las 51 vías y deja campos vacíos cuando falta su
+fuente. `pct_incierto` usa medido + inferido + estimado + incierto como
+denominador. La causa dominante tiene la mayor superficie diagnosticada.
+La cobertura Mapillary usa estaciones con indicador `con_foto`; el ancho
+histórico usa los tramos con ancho fotográfico disponible y asfalto
+medido o inferido en la misma ventana. El porcentaje Sentinel-2 excluye
+tramos sin datos. Las fechas provienen de la metadata de entrada. Las
+capas Sentinel-2 y Mapillary pueden quedar vacías. Un conjunto sin
+geometrías en ninguna capa genera un error y no escribe archivos.

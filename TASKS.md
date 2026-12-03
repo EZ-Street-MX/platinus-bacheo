@@ -28,3 +28,5 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 - A integración/merge (Claude dirección) · B lote+tiempos #126 `claude/frente-b-lote` · C investigación #127 (ChatGPT; sin actividad en #117)
 - D visión 1 m #128 `claude/frente-d-vision` · E validación #129 `claude/frente-e-validacion` · F rendimiento #130 (Claude)
 - Operación normal sin LLM: verificado (`grep` sin clientes LLM en `platinus/`).
+
+- [~] (codex, 2026-12-03; #141) Exportación local de las capas de ciudad, PR para revisión.
