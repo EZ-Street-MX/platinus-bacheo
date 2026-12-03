@@ -17,6 +17,7 @@ jobs:
           cache: pip
       - run: pip install -q -e ".[dev]"
       - run: ruff check platinus tests
+      - run: ruff check scripts
       - run: pytest -q
   e2e:
     runs-on: ubuntu-24.04  # Playwright aún no soporta chromium en ubuntu 26.04

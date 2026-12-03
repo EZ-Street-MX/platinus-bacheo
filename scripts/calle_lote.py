@@ -19,11 +19,11 @@ RAIZ = Path(__file__).resolve().parent.parent
 os.chdir(RAIZ)
 sys.path[:0] = [str(RAIZ), str(RAIZ / "scripts" / "poc")]
 os.environ.setdefault("MLY", "")
-import numpy as np  # noqa: E402
-from shapely.geometry import LineString, MultiPoint, Point  # noqa: E402
-
 import calle_fetch as cf  # noqa: E402
 import calle_medir as cm  # noqa: E402
+import numpy as np  # noqa: E402
+from shapely.geometry import LineString, Point  # noqa: E402
+
 from platinus import mapa  # noqa: E402
 from platinus.prioritarias import PRIORITARIAS  # noqa: E402
 
@@ -63,7 +63,7 @@ def cobertura_geojson(via, ests):
         pts = [Point(p) for p in xy]
         fechas = [r["captured_at"] for r in imgs]
     feats = []
-    for s, x, y, ux, uy, sen in ests:
+    for s, x, y, _ux, _uy, sen in ests:
         near = [i for i, p in enumerate(pts) if abs(p.x - x) < DIST and abs(p.y - y) < DIST and p.distance(Point(x, y)) <= DIST] if imgs else []
         f = max((fechas[i] for i in near), default=None)
         feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(c, 6) for c in cf.U2L.transform(x, y)]},
@@ -95,7 +95,7 @@ def medir_estaciones(ests):
     sel = [cm.elegir(e) for e in ests]
     imgs = {c[1]["id"]: c[1] for s in sel for c in s}
     with ThreadPoolExecutor(6) as ex:
-        proc = {k: v for k, v in zip(imgs, ex.map(_proc_seguro, imgs.values())) if v is not None}
+        proc = {k: v for k, v in zip(imgs, ex.map(_proc_seguro, imgs.values()), strict=False) if v is not None}
     hs = {}
     sel = [[c for c in s if c[1]["id"] in proc] for s in sel]
     for i, r in proc.items():
@@ -104,9 +104,9 @@ def medir_estaciones(ests):
     h_glob = float(np.median(gl)) if len(gl) >= 10 else 1.5
     h_seq = {s: (float(np.median(v)), len(v)) if len(v) >= 5 and 1.0 <= np.median(v) <= 2.2 else (h_glob, 0) for s, v in hs.items()}
     out = []
-    for e, s in zip(ests, sel):
+    for e, s in zip(ests, sel, strict=False):
         row = {"s": e["s"], "sen": e["sen"], "fotos": [], "fechas": [], "lum": []}
-        P, I = [], []
+        P, muestras_islas = [], []
         for c in s:
             im = c[1]
             r = proc[im["id"]]
@@ -114,19 +114,19 @@ def medir_estaciones(ests):
             hd = np.radians(im["computed_compass_angle"])
             h = h_seq[im["sequence"]][0]
             P.append(_puntos(r["road"], r, h, g[0], g[1], hd))
-            I.append(_puntos(r["isla"], r, h, g[0], g[1], hd))
+            muestras_islas.append(_puntos(r["isla"], r, h, g[0], g[1], hd))
             row["fotos"].append(im["id"])
             row["fechas"].append(datetime.datetime.fromtimestamp(int(im["captured_at"]) / 1000, datetime.UTC).strftime("%Y-%m-%d"))
             if r["lum"]:
                 row["lum"].append(r["lum"])
-        row["res"] = cm.ancho_union(e, np.vstack(P), np.vstack(I)) if P else None
+        row["res"] = cm.ancho_union(e, np.vstack(P), np.vstack(muestras_islas)) if P else None
         out.append(row)
     return out, h_glob
 
 
 def contrato(ests, filas):
     """Un Feature por tramo de 50 m: pareja A→B + B→A más cercana (<60 m); calzada sin pareja -> ancho_m null, completo false."""
-    rows = list(zip(ests, filas))
+    rows = list(zip(ests, filas, strict=False))
     A = [(e, r) for e, r in rows if e["sen"] in ("A→B", "ambos")]
     B = [(e, r) for e, r in rows if e["sen"] == "B→A"]
     usados = set()
@@ -139,7 +139,9 @@ def contrato(ests, filas):
         ra, rb = r["res"], (fb[1]["res"] if fb else None)
         if not ra and not rb:
             return
-        pa = np.array([e["x"], e["y"]]); u = np.array([e["ux"], e["uy"]]); n = np.array([-u[1], u[0]])
+        pa = np.array([e["x"], e["y"]])
+        u = np.array([e["ux"], e["uy"]])
+        n = np.array([-u[1], u[0]])
         sa, sb = (ra, rb) if e["sen"] != "B→A" else (rb, ra)
         if e["sen"] == "ambos":
             sa = sb = None
@@ -147,7 +149,7 @@ def contrato(ests, filas):
             sa, sb = (ra, None) if e["sen"] != "B→A" else (None, ra)
         fechas = r["fechas"] + (fb[1]["fechas"] if fb else [])
         nf = len(r["fotos"]) + (len(fb[1]["fotos"]) if fb else 0)
-        lum = [l[0] for rr in ([r] + ([fb[1]] if fb else [])) for l in rr["lum"]]
+        lum = [muestra[0] for rr in ([r] + ([fb[1]] if fb else [])) for muestra in rr["lum"]]
         p = {"metodo": "imagen", "material": "desconocido", "estacion": e["s"], "ancho_sentido_a_m": lado(sa), "ancho_sentido_b_m": lado(sb),
              "fecha_mas_reciente": max(fechas) if fechas else None, "n_fotos": nf,
              "luminancia_calzada": round(float(np.median(lum)), 0) if lum else None}
@@ -157,13 +159,16 @@ def contrato(ests, filas):
                 p.update(nota="calzada única", ancho_m=round(ra["w"], 1), ancho_min_m=round(ra["p10"], 1), ancho_max_m=round(ra["p90"], 1), camellon_m=None, completo=True,
                          confianza=round(float(np.clip(0.1 * nf - (ra["p90"] - ra["p10"]) / ra["w"] * 0.5, 0.05, 0.7)), 2))
         elif ra and rb:
-            pb = np.array([fb[0]["x"], fb[0]["y"]]); mid = (pa + pb) / 2
-            t = ra["w"] + rb["w"]; sep = abs((pb - pa) @ n)
+            pb = np.array([fb[0]["x"], fb[0]["y"]])
+            mid = (pa + pb) / 2
+            t = ra["w"] + rb["w"]
+            sep = abs((pb - pa) @ n)
             p.update(ancho_m=round(t, 1), ancho_min_m=round(ra["p10"] + rb["p10"], 1), ancho_max_m=round(ra["p90"] + rb["p90"], 1),
                      camellon_m=round(max(0.0, sep - t / 2), 1), completo=True,
                      confianza=round(float(np.clip(0.1 * nf - (ra["p90"] - ra["p10"] + rb["p90"] - rb["p10"]) / t * 0.5, 0.05, 0.7)), 2))
         else:
-            mid = pa; w = ra or rb
+            mid = pa
+            w = ra or rb
             p.update(ancho_m=None, ancho_min_m=round(w["p10"], 1), ancho_max_m=round(w["p90"], 1), camellon_m=None, completo=False, confianza=0.05,
                      nota="solo una calzada con fotos propias (la otra sin foto <=10 m o sin pareja)")
         ln = LineString([cf.U2L.transform(*(mid - 25 * u)), cf.U2L.transform(*(mid + 25 * u))])
@@ -228,7 +233,8 @@ def main():
                 filas, hg = medir_estaciones(met)
                 fc = contrato(met, filas)
                 _dump(f_med, fc)
-                n = len(fc["features"]); c = sum(1 for x in fc["features"] if x["properties"]["completo"])
+                n = len(fc["features"])
+                c = sum(1 for x in fc["features"] if x["properties"]["completo"])
                 print(f"{via}: {len(ests)} est, {n} tramos, {c} completos, h {hg:.2f}, {time.time()-t0:.0f}s, RAM {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1e6:.1f}GB", flush=True)
             else:
                 print(f"{via}: cobertura {len(ests)} est", flush=True)

@@ -79,9 +79,11 @@ def main() -> int:
         for item in list(activos):
             via, p, ruta, t0 = item
             if p.poll() is not None:
-                activos.remove(item); cerrar(via, p, ruta, t0)
+                activos.remove(item)
+                cerrar(via, p, ruta, t0)
             elif time.time() - t0 > a.timeout:
-                activos.remove(item); cerrar(via, p, ruta, t0, True)
+                activos.remove(item)
+                cerrar(via, p, ruta, t0, True)
     return 0
 
 
