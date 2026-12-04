@@ -8,6 +8,7 @@ from platinus import corridor
 
 U2L = Transformer.from_crs(32612, 4326, always_xy=True)
 F = "id,width,height,computed_rotation,captured_at,camera_type,camera_parameters,computed_geometry,computed_compass_angle,computed_altitude,sequence,sfm_cluster,thumb_2048_url,is_pano"
+INICIO = "2023-01-01T00:00:00Z"  # fecha mínima de captura (calle_lote --todos la baja a 2011)
 H = {"Authorization": "OAuth " + os.environ["MLY"]}
 
 
@@ -32,7 +33,7 @@ def estaciones(nombre, paso=50.0):
 def consulta(est, r=30.0):
     s, x, y, ux, uy, sen = est
     (a, b), (c, d) = U2L.transform(x - r, y - r), U2L.transform(x + r, y + r)
-    p = {"bbox": f"{a:.6f},{b:.6f},{c:.6f},{d:.6f}", "fields": F, "limit": 100, "start_captured_at": "2023-01-01T00:00:00Z"}
+    p = {"bbox": f"{a:.6f},{b:.6f},{c:.6f},{d:.6f}", "fields": F, "limit": 100, "start_captured_at": INICIO}
     for _ in range(3):
         try:
             j = requests.get("https://graph.mapillary.com/images", params=p, headers=H, timeout=40).json()

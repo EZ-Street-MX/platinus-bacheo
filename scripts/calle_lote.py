@@ -55,8 +55,8 @@ def _slug_meta(via):
     return fm.slug(via)
 
 
-def cobertura_geojson(via, ests):
-    meta = json.loads((RAIZ / "data" / "mapillary" / _slug_meta(via) / "meta.json").read_text())
+def cobertura_geojson(via, ests, meta_nombre="meta.json"):
+    meta = json.loads((RAIZ / "data" / "mapillary" / _slug_meta(via) / meta_nombre).read_text())
     imgs = meta["imagenes"]
     if imgs:
         xy = [cm.L2U.transform(*r["computed_geometry"]["coordinates"][:2]) for r in imgs]
@@ -152,6 +152,8 @@ def contrato(ests, filas):
         lum = [muestra[0] for rr in ([r] + ([fb[1]] if fb else [])) for muestra in rr["lum"]]
         p = {"metodo": "imagen", "material": "desconocido", "estacion": e["s"], "ancho_sentido_a_m": lado(sa), "ancho_sentido_b_m": lado(sb),
              "fecha_mas_reciente": max(fechas) if fechas else None, "n_fotos": nf,
+             "anios_fotos": sorted({int(f[:4]) for f in fechas}) if fechas else [],
+             "anio_foto_mas_antigua": int(min(fechas)[:4]) if fechas else None,
              "luminancia_calzada": round(float(np.median(lum)), 0) if lum else None}
         if e["sen"] == "ambos" or fb is None:  # calzada única (doble sentido o sin calzada opuesta a <60 m): la corrida transversal es el ancho total
             mid = pa
@@ -208,11 +210,20 @@ def main():
     ap.add_argument("--solo", nargs="*")
     ap.add_argument("--min-pct", type=float, default=50.0)
     ap.add_argument("--forzar", action="store_true")
+    ap.add_argument("--todos", action="store_true",
+                    help="fotos 2011+ (meta_todos.json, % de mapillary_cobertura_todos_anios.csv) -> data/resultados/mapillary_todos/")
     ap.add_argument("--sin-medir", action="store_true", help="solo cobertura (no requiere token)")
     a = ap.parse_args()
     if not a.sin_medir and not os.environ.get("MLY"):
         sys.exit("falta variable de entorno MLY")
-    cob = {r["via"]: float(r["pct_cubierto"] or 0) for r in csv.DictReader(CSV_COB.open(encoding="utf-8"))}
+    global SALIDA
+    meta_nombre, col = "meta.json", "pct_cubierto"
+    csv_cob = CSV_COB
+    if a.todos:
+        SALIDA = RAIZ / "data" / "resultados" / "mapillary_todos"
+        csv_cob = RAIZ / "docs" / "evaluacion" / "mapillary_cobertura_todos_anios.csv"
+        meta_nombre, col, cf.INICIO = "meta_todos.json", "pct_todos", "2011-01-01T00:00:00Z"
+    cob = {r["via"]: float(r[col] or 0) for r in csv.DictReader(csv_cob.open(encoding="utf-8"))}
     SALIDA.mkdir(parents=True, exist_ok=True)
     for via in a.solo or PRIORITARIAS:
         slug = mapa._etiqueta(via)
@@ -223,7 +234,7 @@ def main():
         t0 = time.time()
         try:
             ests = estaciones(via)
-            _dump(f_cob, cobertura_geojson(via, ests))
+            _dump(f_cob, cobertura_geojson(via, ests, meta_nombre))
             if quiere_med:
                 with ThreadPoolExecutor(6) as ex:
                     met = list(ex.map(cf.consulta, ests))
