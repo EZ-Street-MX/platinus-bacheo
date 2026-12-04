@@ -43,7 +43,7 @@ exclusión física conservadora de ~1.3 % del asfalto (estacionamientos/frontale
 exceso de borde**: ese frontal está pegado a la calzada, dentro de ≤ 5 m del borde de manzana (o fuera de la tolerancia del MGN),
 donde la regla no puede actuar. Limitaciones: X no citado (ver arriba); manzanas 2020 frente a imagen 2010; un solo observador.
 
-## v9 re-medido (51 vías, `PLATINUS_LIMITE_MANZANA=1`, `--congelado`; `docs/evaluacion/rango_m2_v9.csv`)
+## v9 re-medido (51 vías, `PLATINUS_LIMITE_MANZANA=1`, `--congelado`; `docs/evaluacion/rango_m2_v9x.csv`)
 Suma por vía v9–v5: 4,253,971–5,502,937 m² (+ 1,089,267 incierto). Unión sin doble conteo: v9 medido+inferido 4,166,299 m²
 (v8: 4,220,486; −54,187 m², −1.3 %); incierto 1,082,381 (v8 1,084,174). Rango oficial v9–v5 unión: ver `total_union_51.py v9 v5`.
-Resultados en `data/resultados/v9` (fuera de git). v8 sigue siendo el oficial hasta decisión del usuario.
+Resultados en `data/resultados/v9x` (fuera de git). v8 sigue siendo el oficial hasta decisión del usuario.

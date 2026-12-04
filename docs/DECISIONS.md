@@ -92,3 +92,5 @@ Las entradas caducan a los siete días y se limita el espacio por tipo de result
 - v8: asfalto saturado dentro del semiancho (+1 m) de otra vía OSM → excluido (es de la otra vía); nunca promueve a medido.
 - Total oficial de las 51 vías = unión geométrica (sin doble conteo en cruces y calzadas compartidas), no la suma por vía.
 - Ciudad completa en pausa por instrucción del usuario: prioridad a las 51 vías.
+- v9 (límite de manzana MGN, X=5 m sin fuente) queda EXPERIMENTAL como `v9x` (carpeta y rango_m2_v9x.csv): precisión 2/2 (IC95 34–100 %),
+  recall 6 % de frontales; −1.3 % del medido. El motor oficial sigue siendo v8. Bandera PLATINUS_LIMITE_MANZANA apagada.
