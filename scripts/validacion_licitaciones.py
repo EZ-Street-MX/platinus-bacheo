@@ -86,6 +86,21 @@ PRIMARIAS = (
 )
 SENSIBILIDAD = ("Avenida Mazatán", "Benito Juárez")
 
+# Ampliación de cobertura (2026-12-04): el motor v8 se corre sobre la vía OSM que contiene el tramo exacto
+# (`python -m platinus.unificada "<consulta>" --congelado --json data/resultados/v8t/<slug>.json`). Solo v8.
+# Clave = (vía, tramo_de) -> consulta al motor. Evidencia: docs/research/validacion-licitaciones.md §6.
+CONSULTAS = {
+    ("Calle Quijada", "Blvd. Solidaridad"): "Avenida Enrique Quijada",
+    ("Calle Quijada", "Calle López del Castillo"): "Avenida Enrique Quijada",
+    ("Calle Leandro P. Gaxiola", "Periférico Norte"): "Leonardo P Gaxiola",
+}
+# Alias de nombre de cruce -> nombres OSM aceptados (igualdad exacta normalizada). Solo si la vía OSM
+# cruza topológicamente la calle principal; si no hay cruce topológico no se usa la búsqueda aproximada.
+CRUCE_ALIAS = {
+    "ignacio lopez rayon": ("Rayon",),  # única 'Rayon' que cruza Gastón Madrid (la otra está a 497 m)
+    "campeche": ("Campeche",),  # clave = names.normalize('Calle Campeche'); excluye 'Callejon Campeche'
+}
+
 
 def particion() -> dict[str, str]:
     """Colosio en PRUEBA; las otras 6 ordenadas, barajadas con semilla fija: 3 AJUSTE / 3 PRUEBA."""
@@ -142,15 +157,20 @@ def _contiene(nombre_osm: str, clave: str) -> bool:
     return re.search(rf"(^| ){re.escape(clave)}( |$)", names.normalize(nombre_osm)) is not None
 
 
+def _coincide(nm: str, clave: str, exactos: set[str]) -> bool:
+    return names.normalize(nm) in exactos if exactos else _contiene(nm, clave)
+
+
 def puntos_cruce(nombre: str, principal) -> tuple[list[Point], float]:
     """Puntos (clusters a 60 m) donde vías con ese nombre cruzan la calle principal (a <= 15 m)."""
     filas, arbol, lineas, _ = red()
     clave = names.normalize(nombre)
+    exactos = {names.normalize(x) for x in CRUCE_ALIAS.get(clave, ())}
     zona = principal.buffer(15)
     pts = []
     for i in arbol.query(zona, predicate="intersects"):
         nm = filas[i]["tags"].get("name", "")
-        if nm and _contiene(nm, clave):
+        if nm and _coincide(nm, clave, exactos):
             inter = lineas[i].intersection(zona)
             if not inter.is_empty:
                 pts.append(inter.centroid)
@@ -164,6 +184,8 @@ def puntos_cruce(nombre: str, principal) -> tuple[list[Point], float]:
             grupos.append([p])
     if grupos:
         return [MultiPoint(g).centroid for g in grupos], 0.0
+    if exactos:  # alias: sin cruce topológico no se ubica (no se adivina)
+        return [], 0.0
     # sin cruce topológico: vía de ese nombre más cercana (<= 300 m; desnivel o corredor truncado)
     mejor = None
     for i in arbol.query(principal.buffer(300), predicate="intersects"):
@@ -279,6 +301,11 @@ def _fc(g):
 
 def procesar(version: str, f: dict) -> dict:
     ruta = RES / version / f"{SLUG[f['via']]}.json"
+    consulta = CONSULTAS.get((f["via"], f["tramo_de"]))
+    if consulta and version != "v8":
+        return {"banderas": "sin_resultado_motor:ampliacion_solo_v8"}
+    if consulta:
+        ruta = RES / "v8t" / f"{names.normalize(consulta).replace(' ', '-')}.json"
     if not ruta.exists():
         return {"banderas": "sin_resultado_motor"}
     v = json.loads(ruta.read_text())["vialidades"][0]
