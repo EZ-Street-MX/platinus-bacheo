@@ -66,3 +66,23 @@ sobre la calzada entre dos tramos medidos. Un solo observador, sin referencia in
 
 ## Reproducir
 `PLATINUS_CONTINUIDAD=1 python scripts/remedir_51.py --motor v10x` (~1 h; un worker puede superar 6 GB: no más de 2 en paralelo).
+
+## Iteración 2 (v10x2, 2026-12-04): por lado, ancho menor, cadenas saturadas, borde de imagen
+Cambios en `continuidad.py` (19 pruebas): (1) evaluación POR LADO; (2) semianchos vecinos con dif. 1.5–4 m (`CONT_DIF_ANCHO_MAX_M`)
+→ puente con el semiancho MENOR (el sobrante sigue incierto), > 4 m no; (3) vecino saturado (medido ≥ cota − 0.1) se suma a la
+franja como cadena: se rellena solo si la longitud TOTAL sin vecino medido ≤ 40 m; lo rellenado nunca es vecino; (4) estaciones
+con borde de imagen fiable (`bordes`, estado 0) cortan la franja y son vecino (un tramo > 40 m se recorta ahí; sin borde fiable
+sigue incierto). Camellón, cruce, otra vía, concreto y manchas igual que antes.
+Resultados 51 vías (suma por vía; v8 → v10x2): incierto 1,090,970 → 994,310 (−96,660, −8.9 %); inferido 34,591 → 131,810
+(+97,219; v10x: +22,111); medido −167 (efecto colateral de la recuperación multitemporal, 0.004 %). Unión sin doble conteo:
+medido+inferido 4,220,486 → 4,316,183 (+95,697, +2.3 %); incierto 1,074,605 → 979,273. 51/51 vías con ganancia.
+Top 10 (m² a inferido): Quiroga 8,940; Lázaro Cárdenas 7,299; Camino del Seri 5,961; Mazatán 4,682; Colosio 4,668; Luis Encinas
+4,273; Río Sonora Norte 4,193; Solidaridad 3,629; Francisco Serna 3,317; Progreso 3,187. Calle Yáñez 545 → 1,037.
+Origen: `supera_techo_via` 44,450; `asfalto_mas_alla_de_ext` 37,820; `interrupcion_artificial` 9,493 (resto de `fallo_algoritmo`).
+Por modo: 14,589 m² con ancho menor, 3,814 m² por cadena saturada.
+Distribución «no aplica» (m² candidatos por lado, 50 de 51 corridas con registro): largo > 40 m sin borde 49 %; calzadas solapadas
+11 %; sin vecino medido 10 %; cruce 6 %; otra vía 5 %; ancho > 4 m 2 %; camellón/concreto 0.1 %; rellenado 17 %.
+Verificación visual (INEGI 2010, PNG en el scratchpad): Yáñez (-110.95790, 29.08912) ahora se rellena (franja cian sobre la calzada;
+quedan astillas rojas de borde, otra causa). Avenida Mazatán (-110.96654, 29.13456): rectángulos cian transversales entre tramos
+medidos, **pero algunos sobresalen de la calzada visible hacia los lotes**: el puente hereda el semiancho de los vecinos medidos v8
+(8–10 m), por lo que cualquier exceso de v8 en los vecinos se copia a la franja. Riesgo de sobre-relleno, sin referencia independiente.

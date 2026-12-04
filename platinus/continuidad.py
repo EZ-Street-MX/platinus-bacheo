@@ -1,13 +1,17 @@
-"""Continuidad de calzada (v10x, bandera PLATINUS_CONTINUIDAD; docs/research/continuidad-franjas.md).
+"""Continuidad de calzada (v10x2, bandera PLATINUS_CONTINUIDAD; docs/research/continuidad-franjas.md).
 
 Una franja incierta por `fallo_algoritmo` (cota saturada o corte de interpolación) entre tramos medidos
-de la MISMA calzada, corta y con bordes vecinos consistentes, no es una interrupción real de la calle: se
-reclasifica a `inferido_continuidad` SOLO el área del puente entre los bordes vecinos (interpolación lineal
-del semiancho medido antes/después), nunca más ancho que el mayor de los vecinos. Sigue incierta si: es larga
-(> CONT_LARGO_MAX_M), falta vecino medido en un extremo, los semianchos difieren (> CONT_DIF_ANCHO_M), hay un
-nodo de intersección cerca, otra vía OSM u otra calzada objetivo en el puente, un camellón (no-pavimento
-alargado y paralelo al eje) o un no-pavimento compacto grande (concreto). Las manchas compactas pequeñas
-(sombra, árbol, vehículo, ruido) no la frenan: se descuentan del puente. Sin IA ni datos manuales.
+de la MISMA calzada no es una interrupción real de la calle: se reclasifica a `inferido_continuidad` SOLO el
+área de un puente entre los bordes vecinos. Se evalúa POR LADO (izq./der. de forma independiente):
+- semianchos vecinos (antes/después) difieren <= CONT_DIF_ANCHO_M: interpolación lineal; si difieren más pero
+  <= CONT_DIF_ANCHO_MAX_M: puente conservador con el semiancho MENOR (el sobrante sigue incierto); si no, no.
+- vecino saturado (el asfalto medido también toca la cota): su estación se suma a la franja (cadena); solo
+  se rellena si la longitud TOTAL sin vecino medido es <= CONT_LARGO_MAX_M. Lo rellenado nunca es vecino.
+- una estación con borde de imagen fiable (`bordes`, estado 0) en ese lado corta la franja y es vecino: así
+  un tramo largo se recorta en ese borde; sin borde fiable, un tramo > CONT_LARGO_MAX_M sigue incierto.
+Sigue incierta si hay nodo de intersección cerca, otra vía OSM u otra calzada objetivo, camellón (no-pavimento
+alargado y paralelo al eje) o no-pavimento compacto grande (concreto) en el puente. Las manchas compactas
+pequeñas (sombra, árbol, vehículo, ruido) no la frenan: se descuentan. Sin IA ni datos manuales.
 """
 
 from __future__ import annotations
@@ -81,16 +85,16 @@ def _cerrar_huecos(gap, max_est):
         i = j
 
 
-def _vecinos(gap, a0, a1, nv):
-    """Índices de estaciones no-franja contiguas antes de a0 y después de a1 (hasta nv)."""
+def _vecinos(gap, valido, a0, a1, nv):
+    """Estaciones no-franja contiguas válidas antes de a0 y después de a1 (hasta nv, de cerca a lejos)."""
     n = len(gap)
     antes, despues = [], []
     i = a0 - 1
-    while i >= 0 and not gap[i] and len(antes) < nv:
+    while i >= 0 and not gap[i] and valido[i] and len(antes) < nv:
         antes.append(i)
         i -= 1
     i = a1 + 1
-    while i < n and not gap[i] and len(despues) < nv:
+    while i < n and not gap[i] and valido[i] and len(despues) < nv:
         despues.append(i)
         i += 1
     return antes, despues
@@ -111,6 +115,23 @@ def _es_camellon(pieza, eje_t) -> bool:
     return math.degrees(math.acos(min(1.0, cosang))) <= config.CONT_CAMELLON_ANGULO_GRADOS
 
 
+def _anchos_borde(res, via_id, linea, pos, nor, paso, cota):
+    """Semiancho (m) de los bordes de imagen FIABLES (estado 0) por estación y lado: array (n, 2) con NaN."""
+    out = np.full((len(pos), 2), np.nan)
+    for vid, lado, estado, ln in res.get("bordes") or []:
+        if vid != via_id or estado != 0 or ln is None or ln.is_empty:
+            continue
+        k = 0 if lado == "izq" else 1
+        xy = shapely.get_coordinates(ln)
+        loc = shapely.line_locate_point(linea, shapely.points(xy))
+        idx = np.clip((loc // paso).astype(int), 0, len(pos) - 1)
+        w = ((xy - pos[idx]) * nor[idx]).sum(1) * (1.0, -1.0)[k]
+        for i, x in zip(idx, w, strict=True):
+            if 0.5 <= x < cota - 0.1:
+                out[i, k] = x
+    return out
+
+
 def aplicar(
     res,
     vias,
@@ -123,8 +144,8 @@ def aplicar(
 ) -> dict:
     """Rellena franjas inciertas cortas entre tramos medidos consistentes de la misma calzada (in situ).
 
-    res: salida de `contexto.reconstruir` (usa `zonas_via`, `incierto_causas`). vias: [(id, línea, cota)].
-    diag: contador opcional {motivo: m² candidatos} (ok / largo / ancho_distinto / cruce / otra_via / ...).
+    res: salida de `contexto.reconstruir` (usa `zonas_via`, `incierto_causas`, `bordes`). vias: [(id, ln, c)].
+    diag: contador opcional {motivo: m² candidatos por lado} (ok / largo / ancho_distinto / cruce / ...).
     """
     diag = diag if diag is not None else Counter()
     causas = res.get("incierto_causas") or []
@@ -142,23 +163,22 @@ def aplicar(
     nopav = nopav if nopav is not None else Polygon()
     piezas_np = [p for p in shapely.get_parts(nopav) if isinstance(p, Polygon) and not p.is_empty]
     arbol_np = shapely.STRtree(piezas_np) if piezas_np else None
-    partes = []  # (índice de causa, parte poligonal)
+    partes = []
     for i, g in cand:
         partes += [(i, p) for p in shapely.get_parts(g) if isinstance(p, Polygon) and not p.is_empty]
     ids = [v for v, ln, _ in vias if ln is not None and v in zonas]
     asign: dict = {v: [] for v in ids}
     for i, p in partes:
         sol = {v: p.intersection(zonas[v]).area for v in ids if p.intersects(zonas[v])}
-        tot = sum(sol.values())
-        if not sol or tot <= 0:
+        if not sol or sum(sol.values()) <= 0:
             continue
         v = max(sol, key=sol.get)
         if sum(1 for a in sol.values() if a > 0.1 * p.area) > 1:  # calzadas solapadas: identidad ambigua
             diag["calzadas_solapadas"] += p.area
             continue
         asign[v].append((i, p))
-    otras = [(ln, w) for ln, w in (otras_vias or [])]
-    fills, fill_idx = [], []
+    otras = list(otras_vias or [])
+    fills = []
     for via_id, linea, cota in vias:
         if via_id not in asign or not asign[via_id] or linea is None:
             continue
@@ -175,65 +195,71 @@ def aplicar(
         if loc.is_empty:
             continue
         nv = max(2, int(round(config.CONT_VENTANA_M / paso)))
+        # anchos medidos solo cerca de las franjas (cadena de saturados y vecinos caben en la ventana)
+        d = int(math.ceil((config.CONT_LARGO_MAX_M + config.CONT_VENTANA_M) / paso)) + 2
+        cerca = np.convolve(gap.astype(int), np.ones(2 * d + 1, int), mode="full")[d : d + n] > 0
+        W = np.full((n, 2), np.nan)
+        idx = np.flatnonzero(cerca)
+        W[idx] = _anchos(pos, nor, idx, cota, loc)
+        E = _anchos_borde(res, via_id, linea, pos, nor, paso, cota)
+        partes_via = [p for _, p in asign[via_id]]
+        arbol_c = shapely.STRtree(partes_via)
+        union_via = unary_union(partes_via)
         otras_geo = [ln.buffer(w) for ln, w in otras] + [
             ln2.buffer(c2) for v2, ln2, c2 in vias if v2 != via_id and ln2 is not None
         ]
-        i = 0
-        while i < n:
-            if not gap[i]:
-                i += 1
-                continue
-            j = i
-            while j + 1 < n and gap[j + 1]:
-                j += 1
-            a0, a1 = i, j
-            i = j + 1
-            area_run = sum(
-                p.area for _, p in asign[via_id] if a0 * paso <= linea.project(p.centroid) <= (a1 + 1) * paso
-            )
-            if area_run <= 0:
-                continue
-            info: dict = {}
-            motivo = _evaluar(
-                linea,
-                cota,
-                pos,
-                t,
-                nor,
-                paso,
-                gap,
-                a0,
-                a1,
-                nv,
-                loc,
-                topologia,
-                otras_geo,
-                arbol_np,
-                piezas_np,
-                info,
-            )
-            if registro is not None:
-                ok = "ok" if not isinstance(motivo, str) else motivo
-                registro.append(
-                    {"via": via_id, "x": float(pos[a0, 0]), "y": float(pos[a0, 1]), "n": a1 - a0 + 1,
-                     "area": round(area_run, 1), "motivo": ok, **info}
+        valido0 = np.isfinite(W[:, 0]) & (np.nan_to_num(W[:, 0]) + np.nan_to_num(W[:, 1]) >= 1.0)
+        for k in (0, 1):
+            tiene_borde = np.isfinite(E[:, k])
+            valido = valido0 | tiene_borde
+            wk = np.where(tiene_borde, E[:, k], W[:, k])  # el borde de imagen fiable manda
+            sat = np.isfinite(W[:, k]) & (wk >= cota - 0.1) & ~tiene_borde
+            gapk = (gap | sat) & ~tiene_borde
+            signo = (1.0, -1.0)[k]
+            i = 0
+            while i < n:
+                if not gapk[i]:
+                    i += 1
+                    continue
+                j = i
+                while j + 1 < n and gapk[j + 1]:
+                    j += 1
+                a0, a1 = i, j
+                i = j + 1
+                if not gap[a0 : a1 + 1].any():
+                    continue  # saturado medido sin franja incierta: nada que rellenar
+                info: dict = {"lado": k}
+                lado_q = _quads(pos, t, nor, paso, a0, a1, np.full(a1 - a0 + 1, cota + 1.0), signo)
+                zona_q = _poligonos(unary_union(lado_q).buffer(0.05))
+                area_run = sum(
+                    partes_via[int(m)].intersection(zona_q).area
+                    for m in arbol_c.query(zona_q, predicate="intersects")
+                )
+                if area_run <= 0:
+                    continue
+                motivo = _evaluar_lado(
+                    linea, cota, pos, t, nor, paso, gapk, valido, wk, k, a0, a1, nv, topologia,
+                    otras_geo, arbol_np, piezas_np, info,
                 )  # fmt: skip
-            if isinstance(motivo, str):
-                diag[motivo] += area_run
-                continue
-            puente = motivo
-            propias = [(k, p) for k, p in asign[via_id] if puente.intersects(p)]
-            relleno = (
-                _poligonos(puente.intersection(unary_union([p for _, p in propias])))
-                if propias
-                else Polygon()
-            )
-            if relleno.is_empty or relleno.area <= 0:
-                continue
-            diag["ok"] += relleno.area
-            diag["ok_n"] += 1
-            fills.append(relleno)
-            fill_idx += [k for k, _ in propias]
+                if registro is not None:
+                    ok = "ok" if not isinstance(motivo, str) else motivo
+                    registro.append(
+                        {"via": via_id, "x": float(pos[a0, 0]), "y": float(pos[a0, 1]), "n": a1 - a0 + 1,
+                         "area": round(area_run, 1), "motivo": ok, **info}
+                    )  # fmt: skip
+                if isinstance(motivo, str):
+                    diag[motivo] += area_run
+                    continue
+                relleno = _poligonos(motivo.intersection(union_via))
+                if relleno.is_empty or relleno.area <= 0:
+                    continue
+                diag["ok"] += relleno.area
+                diag["ok_n"] += 1
+                if info.get("modo") == "menor":
+                    diag["ok_ancho_menor"] += relleno.area
+                if info.get("cadena_sat"):
+                    diag["ok_cadena_saturada"] += relleno.area
+                fills.append(relleno)
     if not fills:
         return res
     fill = unary_union(fills)
@@ -261,46 +287,48 @@ def aplicar(
     return res
 
 
-def _evaluar(
-    linea,
-    cota,
-    pos,
-    t,
-    nor,
-    paso,
-    gap,
-    a0,
-    a1,
-    nv,
-    medido,
-    topologia,
-    otras_geo,
-    arbol_np,
-    piezas_np,
-    info=None,
-):
-    """Puente (Polygon) si la franja a0..a1 cumple la regla; si no, el motivo de rechazo (str)."""
+def _quads(pos, t, nor, paso, a0, a1, w, signo):
+    """Medias tiras (un lado) de las estaciones a0..a1 con semiancho w (array)."""
+    hp = paso / 2
+    out = []
+    for m, j in enumerate(range(a0, a1 + 1)):
+        pi, ti, ni = pos[j], t[j], nor[j]
+        q = Polygon([pi - ti * hp, pi + ti * hp, pi + signo * ni * w[m] + ti * hp,
+                     pi + signo * ni * w[m] - ti * hp])  # fmt: skip
+        if q.is_valid and q.area > 0:
+            out.append(q)
+    return out or [Polygon()]
+
+
+def _evaluar_lado(
+    linea, cota, pos, t, nor, paso, gapk, valido, wk, k, a0, a1, nv, topologia, otras_geo, arbol_np,
+    piezas_np, info,
+):  # fmt: skip
+    """Puente (Polygon) de un lado para la franja a0..a1, o el motivo de rechazo (str)."""
     largo = (a1 - a0 + 1) * paso
+    info["largo_m"] = round(largo, 1)
     if largo > config.CONT_LARGO_MAX_M + 1e-6:
         return "largo"
-    antes, despues = _vecinos(gap, a0, a1, nv)
-    if info is not None:
-        info.update(nantes=len(antes), ndesp=len(despues), cota=round(cota, 1))
+    antes, despues = _vecinos(gapk, valido, a0, a1, nv)
+    info.update(nantes=len(antes), ndesp=len(despues), cota=round(cota, 1))
     if len(antes) < 2 or len(despues) < 2:
         return "sin_vecino"
-    wa = _anchos(pos, nor, np.array(antes), cota, medido)
-    wb = _anchos(pos, nor, np.array(despues), cota, medido)
-    va, vb = wa.sum(1) >= 1.0, wb.sum(1) >= 1.0
-    if va.sum() < 2 or vb.sum() < 2:
-        return "sin_vecino"
-    wa, wb = np.median(wa[va], axis=0), np.median(wb[vb], axis=0)
-    if info is not None:
-        info.update(wa=[round(x, 1) for x in wa], wb=[round(x, 1) for x in wb])
-    if max(wa.max(), wb.max()) >= cota - 0.1:
+    wa, wb = float(np.median(wk[antes])), float(np.median(wk[despues]))
+    info.update(wa=round(wa, 1), wb=round(wb, 1))
+    if min(wa, wb) < 0.5:
+        return "sin_vecino"  # ese lado no tiene borde medido en un extremo: nada que interpolar
+    if max(wa, wb) >= cota - 0.1:
         return "vecino_saturado"
-    if np.abs(wa - wb).max() > config.CONT_DIF_ANCHO_M:
+    dif = abs(wa - wb)
+    if dif > config.CONT_DIF_ANCHO_MAX_M:
         return "ancho_distinto"
-    i0, i1 = antes[0], despues[0]  # estaciones vecinas inmediatas (extremos de la interpolación)
+    i0, i1 = antes[0], despues[0]
+    if dif > config.CONT_DIF_ANCHO_M:  # puente conservador: el semiancho menor de los dos vecinos
+        w = np.full(a1 - a0 + 1, min(wa, wb))
+        info["modo"] = "menor"
+    else:
+        w = np.array([wa + (j - i0) / max(i1 - i0, 1) * (wb - wa) for j in range(a0, a1 + 1)])
+    info["cadena_sat"] = bool((wk[a0 : a1 + 1] >= cota - 0.1).any())
     tramo = (
         LineString(pos[a0 : a1 + 1]) if a1 > a0 else linea.interpolate(linea.project(shapely.Point(pos[a0])))
     )
@@ -308,25 +336,18 @@ def _evaluar(
     for pt in topologia or ():
         if zona.distance(pt) <= 0.0:
             return "cruce"
-    hp = paso / 2
-    quads = []
-    for j in range(a0, a1 + 1):
-        f = (j - i0) / max(i1 - i0, 1)
-        w = wa + f * (wb - wa)
-        pi, ti, ni = pos[j], t[j], nor[j]
-        quads.append(Polygon([pi + ni * w[0] - ti * hp, pi + ni * w[0] + ti * hp,
-                              pi - ni * w[1] + ti * hp, pi - ni * w[1] - ti * hp]))  # fmt: skip
-    puente = _poligonos(unary_union([q for q in quads if q.is_valid and q.area > 0]).buffer(0.05))
+    signo = (1.0, -1.0)[k]
+    puente = _poligonos(unary_union(_quads(pos, t, nor, paso, a0, a1, w, signo)).buffer(0.05))
     if puente.is_empty:
         return "vacio"
     if any(g.intersects(puente) for g in otras_geo):
         return "otra_via"
     if arbol_np is not None:
         quitar = []
-        k = min(a1, a0 + (a1 - a0) // 2)
+        m = min(a1, a0 + (a1 - a0) // 2)
         for idx in arbol_np.query(puente, predicate="intersects"):
             pieza = piezas_np[int(idx)]
-            if _es_camellon(pieza, t[k]):
+            if _es_camellon(pieza, t[m]):
                 return "camellon"
             if pieza.intersection(puente).area > config.CONT_MANCHA_MAX_M2:
                 return "concreto"

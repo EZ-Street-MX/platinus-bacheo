@@ -1,4 +1,4 @@
-"""Continuidad (v10x): calle de 200 m sobre y=0, medida en x∈[0,80] y [110,200], franja incierta al centro."""
+"""Continuidad (v10x2): calle de 200 m sobre y=0, medida en x 0-80 y 110-200, franja incierta al centro."""
 
 from collections import Counter
 
@@ -46,8 +46,8 @@ def test_interpola_linealmente_entre_anchos_distintos_consistentes():
     assert inf.bounds[3] <= 6.1
 
 
-def test_anchos_inconsistentes_no_rellena():
-    res, vias = _caso(w_izq=4, w_der=4, w2_izq=7, w2_der=7)
+def test_anchos_muy_distintos_no_rellena():
+    res, vias = _caso(w_izq=4, w_der=4, w2_izq=9, w2_der=9)  # dif. 5 m > CONT_DIF_ANCHO_MAX_M
     res, diag = _correr(res, vias)
     assert res.get("inferido_continuidad") is None and diag["ancho_distinto"] > 0
 
@@ -121,3 +121,71 @@ def test_dos_franjas_separadas_por_tramo_medido_corto_se_unen():
     res["incierto_causas"].append(("fallo_algoritmo", "interrupcion_artificial:tramo_largo", f2))
     res, _ = _correr(res, vias)
     assert res["inferido_continuidad"].area > 0.9 * (10 * 12 + 13 * 12)
+
+
+def test_lado_independiente_un_lado_cumple_y_el_otro_no():
+    res, vias = _caso()
+    res["directo"] = (
+        box(0, 0, 80, 6).union(box(0, -4, 80, 0)).union(box(110, 0, 200, 6)).union(box(110, -10, 200, 0))
+    )
+    res, diag = _correr(res, vias)  # izq. 6/6 consistente; der. 4 vs 10 (dif. 6 m) no
+    inf = res["inferido_continuidad"]
+    assert abs(inf.area - 30 * 6) < 3.0 and inf.bounds[1] >= -0.1 and diag["ancho_distinto"] > 0
+
+
+def test_ancho_distinto_moderado_usa_el_semiancho_menor():
+    res, vias = _caso(w_izq=4, w_der=4, w2_izq=7, w2_der=7)  # dif. 3 m: entre 1.5 y 4
+    res, diag = _correr(res, vias)
+    inf = res["inferido_continuidad"]
+    assert abs(inf.area - 30 * 8) < 3.0  # 4 m por lado (el menor), nunca 7
+    assert inf.bounds[3] <= 4.1 and inf.bounds[1] >= -4.1 and diag["ok_ancho_menor"] > 0
+    assert res["incierto"].area > 30 * 18 - 30 * 8 - 3  # el sobrante sigue incierto
+
+
+def _cadena(sat_izq, sat_der):
+    """Vecinos saturados (asfalto medido hasta la cota 12 m) pegados a la franja de 20 m (x 80-100)."""
+    res, vias = _caso(g0=80, g1=100)
+    r = 12.0
+    res["directo"] = (
+        box(0, -6, 80 - sat_izq, 6).union(box(80 - sat_izq, -r, 80, r))
+        .union(box(100, -r, 100 + sat_der, r)).union(box(100 + sat_der, -6, 200, 6))
+    )  # fmt: skip
+    return res, vias
+
+
+def test_cadena_saturada_corta_se_rellena():
+    res, vias = _cadena(10, 6)  # 10 + 20 + 6 = 36 m sin vecino medido (<= 40)
+    res, diag = _correr(res, vias)
+    assert abs(res["inferido_continuidad"].area - 20 * 12) < 3.0 and diag["ok_cadena_saturada"] > 0
+
+
+def test_cadena_saturada_larga_no_se_rellena():
+    res, vias = _cadena(25, 25)  # 70 m sin vecino medido
+    res, diag = _correr(res, vias)
+    assert res.get("inferido_continuidad") is None and diag["largo"] > 0
+
+
+def test_via_corta_con_menos_estaciones_que_la_ventana():
+    linea = LineString([(0, 0), (60, 0)])  # 30 estaciones < ventana de dilatación
+    franja = box(24, -9, 36, 9)
+    vacio = box(0, 0, 0, 0)
+    res = {
+        "directo": box(0, -6, 24, 6).union(box(36, -6, 60, 6)),
+        "inferido_sombra": vacio, "inferido_vehiculo": vacio, "inferido_follaje": vacio, "excluido": vacio,
+        "incierto": franja, "zonas_via": {"v": box(0, -12, 60, 12)},
+        "incierto_causas": [("fallo_algoritmo", "cota_saturada:supera_techo_via", franja)],
+    }  # fmt: skip
+    res, _ = _correr(res, [("v", linea, 12.0)])
+    assert res["inferido_continuidad"].area > 100
+
+
+def test_tramo_largo_se_recorta_en_borde_de_imagen_fiable():
+    res, vias = _caso(g0=60, g1=120)  # 60 m > 40
+    borde = LineString([(x, 6.0) for x in range(84, 97, 2)])  # borde izq. fiable (estado 0) a 6 m, x 84-96
+    res["bordes"] = [("v", "izq", 0, borde)]
+    res, diag = _correr(res, vias)
+    inf = res["inferido_continuidad"]
+    assert (
+        inf.bounds[1] >= -0.1 and 40 < inf.area < 50 * 6
+    )  # solo el lado izq.; el der. (sin borde) sigue incierto
+    assert diag["largo"] > 0  # el lado derecho no tiene borde: tramo largo, incierto

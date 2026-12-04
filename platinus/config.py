@@ -176,6 +176,7 @@ CTX_COREG_FRAC_ANCHO = 0.1  # desplazamiento >= esta fracción del ancho local: 
 CONTINUIDAD_ACTIVA = os.getenv("PLATINUS_CONTINUIDAD", "0").strip().lower() in _ON  # v10x; apagada
 CONT_LARGO_MAX_M = 40.0  # una franja incierta más larga que esto (a lo largo del eje) no se rellena
 CONT_DIF_ANCHO_M = 1.5  # dif. máx. del semiancho vecino antes/después, por lado (1.5 × TOLERANCIA)
+CONT_DIF_ANCHO_MAX_M = 4.0  # entre 1.5 y esto: puente con el semiancho menor; más: no se rellena
 CONT_FUSION_M = 4.0  # dos franjas separadas por un tramo medido más corto que esto se tratan como una sola
 CONT_VENTANA_M = 6.0  # los semianchos vecinos son la mediana de esta longitud medida junto a la franja
 CONT_MANCHA_MAX_M2 = 15.0  # no-pavimento compacto menor que esto dentro de la franja (mancha) no la bloquea
