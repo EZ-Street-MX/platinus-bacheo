@@ -38,3 +38,13 @@ def test_comparar_por_particion_sin_inventar():
     assert r[("AJUSTE", "incluidos")] == {"particion": "AJUSTE", "dudosos": "incluidos", "n": 1,
                                          "sesgo_m": 2.0, "mae_m": 2.0, "error_rel_pct": 25.0}
     assert r[("PRUEBA", "incluidos")] == {"particion": "PRUEBA", "dudosos": "incluidos", "n": 0}
+
+
+def test_modo_areas():
+    puntos = [{"id": "GT01", "particion": "PRUEBA", "area_v8_m2": "3000"}]
+    f = {"id": "GT01", "via": "x", "lat_ini": "29", "lon_ini": "-111", "lat_fin": "29", "lon_fin": "-111",
+         "largo_m": "250", "area_medida_m2": "2500", "fecha_imagen": "2026-09-23",
+         "dudoso_si_no": "no", "nota": ""}
+    assert eg.validar(eg.CAMPOS_TRAMOS, [f], puntos, "areas") == []
+    r = eg.comparar([f], puntos, "areas")[2]
+    assert r["sesgo_m2"] == 500.0 and r["error_rel_pct"] == 20.0

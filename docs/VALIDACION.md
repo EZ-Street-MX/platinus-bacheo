@@ -27,6 +27,11 @@ computer use según `.claude/skills/medir-google-earth/SKILL.md` (excepción a A
 el marcador**, perpendicular, de guarnición a guarnición, sin camellón, banqueta ni concreto; fecha de imagen; dudosos
 marcados y puntos no medibles vacíos con motivo. Captura ciega en `ge_captura.csv`; comparación: `python scripts/evaluar_ge.py`.
 
+## Protocolo 3 — Áreas por tramo GT (Google Earth Pro, polígono de la regla, computer use)
+Un tramo aleatorio de 250 m por vía con resultado v8 (`scripts/tramos_google_earth.py`, partición por vía congelada).
+Claude traza el asfalto de todas las calzadas entre los cortes del KML (skill `medir-google-earth`); compara
+`python scripts/evaluar_ge.py --tramos` contra `area_v8_m2`. Es la referencia de m² independiente que pide AGENTS.md 3.
+
 ## Resultados
 (pendiente)
 

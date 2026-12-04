@@ -30,3 +30,4 @@ usuario tendría que relajar para validación. Si se hace: partición AJUSTE/PRU
 El usuario autoriza que Claude mida con computer use **solo** la muestra de validación GE01–GE30, con la regla nativa,
 sin capturas ni exportes y sin usarla como fuente del motor ni a escala. El riesgo de términos lo asume el usuario;
 la medición a escala de 51 vías sigue descartada. Procedimiento: skill `medir-google-earth`.
+- Ampliación (mismo día): también áreas de un tramo de 250 m por vía (muestra GT, polígono de la regla), con los mismos límites.

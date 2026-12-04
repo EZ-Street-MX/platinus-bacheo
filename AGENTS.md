@@ -14,8 +14,8 @@
 5. Licencias: proyecto escolar (preparatoria), uso educativo no comercial: se permiten datos, cuentas gratuitas y pesos NC/educativos con atribución. **Prohibida** la extracción
    automatizada de servicios que la vetan (Google, Bing, Mapbox, Esri). Google Earth solo como visor de KML.
    **Excepción (usuario, 2026-12-04):** Claude puede medir con computer use y la regla nativa de Google Earth Pro solo
-   la muestra de validación GE01–GE30, sin capturas ni exportes y nunca como fuente del motor ni a escala
-   (skill `medir-google-earth`).
+   las muestras de validación GE01–GE30 (anchos) y GT (un tramo de 250 m por vía, área con el polígono de la regla),
+   sin capturas ni exportes y nunca como fuente del motor ni a escala (skill `medir-google-earth`).
 6. El programa no usa LLMs en operación normal.
 
 ## Forma de trabajar
