@@ -12,6 +12,7 @@ import os
 import resource
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -72,10 +73,22 @@ def cobertura_geojson(via, ests, meta_nombre="meta.json"):
     return {"type": "FeatureCollection", "features": feats}
 
 
+H_MIN, H_MAX = 1.2, 3.5  # altura de cámara plausible (m) para la mediana global; fuera -> se rechaza, no se usa
+RECHAZOS: Counter = Counter()  # motivo -> n de fotos/secuencias descartadas (se imprime por vía)
+
+
+def tiene_segmentacion(dets):
+    """Mapillary solo segmenta semánticamente (calzada, cielo...) fotos recientes; las antiguas traen solo objetos (postes, señales)."""
+    return any(d["value"] == "construction--flat--road" for d in dets)
+
+
 def _proc_seguro(im):
-    """procesar_imagen; una foto con metadatos/detecciones rotos se descarta (None) en vez de tumbar la vía."""
+    """procesar_imagen; una foto con metadatos/detecciones rotos o SIN segmentación semántica se descarta (None) en vez de tumbar la vía."""
     try:
         if (im.get("height") or 0) <= 0 or (im.get("width") or 0) <= 0:
+            return None
+        if not tiene_segmentacion(cm.det_cache(im["id"])):
+            RECHAZOS["sin_segmentacion_" + str(datetime.datetime.fromtimestamp(int(im["captured_at"]) / 1000, datetime.UTC).year)] += 1
             return None
         return cm.procesar_imagen(im)
     except Exception:  # noqa: BLE001
@@ -102,7 +115,16 @@ def medir_estaciones(ests):
         hs.setdefault(imgs[i]["sequence"], []).extend(cm.h_imagen(r))
     gl = [x for v in hs.values() for x in v]
     h_glob = float(np.median(gl)) if len(gl) >= 10 else 1.5
-    h_seq = {s: (float(np.median(v)), len(v)) if len(v) >= 5 and 1.0 <= np.median(v) <= 2.2 else (h_glob, 0) for s, v in hs.items()}
+    if not H_MIN <= h_glob <= H_MAX:  # mediana absurda (p. ej. 8.68 m): sin altura válida, las secuencias sin h propia se rechazan
+        RECHAZOS["h_global_implausible"] += 1
+        h_glob = None
+    h_seq = {s: (float(np.median(v)), len(v)) for s, v in hs.items() if len(v) >= 5 and 1.0 <= np.median(v) <= 2.2}
+    if h_glob is not None:
+        h_seq.update({s: (h_glob, 0) for s in hs if s not in h_seq})
+    sin_h = sum(c[1]["sequence"] not in h_seq for s in sel for c in s)
+    if sin_h:
+        RECHAZOS["foto_sin_altura"] += sin_h
+    sel = [[c for c in s if c[1]["sequence"] in h_seq] for s in sel]
     out = []
     for e, s in zip(ests, sel, strict=False):
         row = {"s": e["s"], "sen": e["sen"], "fotos": [], "fechas": [], "lum": []}
@@ -246,7 +268,7 @@ def main():
                 _dump(f_med, fc)
                 n = len(fc["features"])
                 c = sum(1 for x in fc["features"] if x["properties"]["completo"])
-                print(f"{via}: {len(ests)} est, {n} tramos, {c} completos, h {hg:.2f}, {time.time()-t0:.0f}s, RAM {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1e6:.1f}GB", flush=True)
+                print(f"{via}: {len(ests)} est, {n} tramos, {c} completos, h {hg if hg is None else round(hg, 2)}, rechazos {dict(RECHAZOS)}, {time.time()-t0:.0f}s, RAM {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1e6:.1f}GB", flush=True)
             else:
                 print(f"{via}: cobertura {len(ests)} est", flush=True)
         except Exception as ex:  # noqa: BLE001
