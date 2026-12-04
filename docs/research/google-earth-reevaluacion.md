@@ -25,3 +25,9 @@ Validación por muestreo hecha por una persona, con la regla nativa: ~30 estacio
 fecha de la imagen anotada. No se copian imágenes ni se trazan polígonos para el motor. Sirve como referencia de
 ancho reciente para medir el sesgo, nunca como medición. Choca con la condición 1 del usuario (nada manual), que el
 usuario tendría que relajar para validación. Si se hace: partición AJUSTE/PRUEBA como en validacion-licitaciones.
+
+## Decisión del usuario (2026-12-04)
+El usuario autoriza que Claude mida con computer use **solo** la muestra de validación GE01–GE30, con la regla nativa,
+sin capturas ni exportes y sin usarla como fuente del motor ni a escala. El riesgo de términos lo asume el usuario;
+la medición a escala de 51 vías sigue descartada. Procedimiento: skill `medir-google-earth`.
+- Ampliación (mismo día): también áreas de un tramo de 250 m por vía (muestra GT, polígono de la regla), con los mismos límites.

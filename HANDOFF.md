@@ -45,7 +45,7 @@ Apagados con evidencia negativa: sombra-bordillo (v8s), techos, concreto 1 m, Co
 Pendiente: Codex #159–#165; Claude local #158 (CompraNet: única vía a error real), #143, #144.
 
 ## Bloqueos
-- Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
+- Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² licitaciones). En curso: 30 anchos ciegos en Google Earth Pro por Claude con computer use (una calzada, skill `medir-google-earth`).
 - Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
