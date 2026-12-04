@@ -167,6 +167,32 @@ def procesar(tr, s_fija, rng):
                 sesgo_motor=float(np.median(e_eng) - fij[0]), disp_motor=float(np.std(e_eng)))
 
 
+def oam_unica(todas, ruta="docs/evaluacion/banco/ref_oam_independiente.geojson"):
+    """UNA comparación al final, sin ajustar nada: distancia eje→borde de la referencia estricta (calzada_segura OAM 2020)."""
+    import geopandas as gpd
+    from shapely.geometry import LineString, Point
+    from shapely.ops import unary_union
+
+    g = gpd.read_file(ruta)
+    seg = unary_union(g[g["clase"] == "calzada_segura"].to_crs(config.CRS_CALCULO).geometry)
+    d = []
+    for r in todas:
+        ln = LineString([(r["x"], r["y"]), (r["x"] + r["nx"] * R_MAX, r["y"] + r["ny"] * R_MAX)])
+        inter = ln.intersection(seg)
+        piezas = [q for q in getattr(inter, "geoms", [inter]) if q.geom_type == "LineString" and not q.is_empty]
+        piezas = [q for q in piezas if ln.project(Point(q.coords[0])) <= 1.0]  # tramo contiguo desde el eje
+        if not piezas:
+            continue
+        ref = max(ln.project(Point(c)) for q in piezas for c in q.coords)
+        if 3.0 <= ref < R_MAX - 1:
+            d.append((r["e_fit"] - ref, r["e_fit"] + r["sesgo_motor"] - ref))
+    d = np.array(d)
+    print(f"OAM (única, sin ajustar): {len(d)} tramos-lado en ventana")
+    if len(d):
+        print(f"  ajuste − ref: mediana {np.median(d[:, 0]):+.2f} m, MAE {np.abs(d[:, 0]).mean():.2f} m | "
+              f"motor − ref: mediana {np.median(d[:, 1]):+.2f} m, MAE {np.abs(d[:, 1]).mean():.2f} m")
+
+
 def main(argv) -> int:
     csv = argv[argv.index("--csv") + 1] if "--csv" in argv else None
     nombres = [a for a in argv if not a.startswith("--") and a != csv] or [
@@ -187,11 +213,15 @@ def main(argv) -> int:
                 libres.append(r[1])
         s_fija = float(np.median(libres)) if libres else 0.8
         res = []
+        geo = {vi: (pos, nor) for vi, pos, nor in est}
         for vi, s, i0, blq, e_eng in trs:
             r = procesar((s, i0, blq, e_eng), s_fija, rng)
             if r:
                 r["via"] = nom
                 r["id"] = f"{vi}-{i0}"
+                pos, nor = geo[vi]
+                r["x"], r["y"] = pos[i0 + NTR // 2]
+                r["nx"], r["ny"] = nor[i0 + NTR // 2] * (1.0, -1.0)[s]
                 res.append(r)
         print(f"{nom}: tramos {len(res)}/{len(trs)}, s_psf mediana {s_fija:.2f} m (n={len(libres)})")
         todas += res
@@ -215,6 +245,8 @@ def main(argv) -> int:
     pares = [(v[0], v[1]) for v in d.values() if 0 in v and 1 in v]
     ds = np.array([a["s_libre"] - b["s_libre"] for a, b in pares])
     print(f"simetría: {len(pares)} pares; s_L−s_R mediana {np.median(ds):+.2f} m, MAD {mad(ds):.2f} m (σ_s por lado ≈ MAD/√2={mad(ds)/np.sqrt(2):.2f})")
+    if "--oam" in argv:
+        oam_unica(todas)
     if csv:
         import csv as C
         with open(csv, "w", newline="") as f:
