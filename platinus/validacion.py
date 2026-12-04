@@ -167,6 +167,96 @@ def resumen(resultados: list[dict]) -> dict:
     return out
 
 
+# --- Indicadores automáticos de consistencia (issue #129). No son verdad de campo. ---
+# Umbrales heurísticos sin fuente externa: calibrar cuando exista referencia real (#117).
+UMBRAL_INCIERTO_REVISAR = 0.15  # fracción incierta sobre el total clasificado
+UMBRAL_IMAGEN_INSUFICIENTE = 0.5  # (medido+inferido)/total mínimo para no ser "insuficiente"
+TOL_M2M_INF, TOL_M2M_SUP = 0.8, 1.5  # holgura sobre el rango de ancho esperado por carriles OSM
+UMBRAL_SALTO_P90_P10 = 3.0
+UMBRAL_COHERENCIA_CALZADAS = 0.30  # diferencia relativa de ancho/esperado entre calzadas
+UMBRAL_DIF_HOJAS_PCT = 15.0
+
+
+def anchos_locales(linea, util, semiancho_m: float, seg_m: float = 25.0) -> list[float]:
+    """Ancho local (m) = área de `util` (UTM) en cada segmento del eje / su longitud; 0 si no hay."""
+    from .area import cortar
+
+    out = []
+    for s in cortar(linea, seg_m):
+        if s.length <= 0:
+            continue
+        franja = s.buffer(semiancho_m, cap_style="flat")
+        out.append(util.intersection(franja).area / s.length)
+    return out
+
+
+def salto_ancho(anchos: list[float]) -> dict:
+    """p10, p90 y razón p90/p10 de los anchos locales positivos; fracción de segmentos sin medición."""
+    pos = [a for a in anchos if a > 0]
+    vacio = {"p10_m": None, "p90_m": None, "razon_p90_p10": None}
+    frac = None if not anchos else round(1 - len(pos) / len(anchos), 4)
+    if len(pos) < 4:
+        return {**vacio, "frac_sin_medicion": frac}
+    p10, p90 = (float(x) for x in np.percentile(pos, [10, 90]))
+    return {"p10_m": round(p10, 2), "p90_m": round(p90, 2),
+            "razon_p90_p10": round(p90 / p10, 3) if p10 > 0 else None, "frac_sin_medicion": frac}
+
+
+def coherencia_calzadas(
+    calzadas: list[tuple[float, float, float]], min_largo_m: float = 100.0
+) -> float | None:
+    """Diferencia relativa de (ancho medido / ancho esperado) entre las dos calzadas más largas.
+
+    `calzadas`: (largo_m, ancho_medio_medido_m, ancho_esperado_m). None si hay menos de dos útiles.
+    """
+    c = sorted((x for x in calzadas if x[0] >= min_largo_m and x[2] > 0 and x[1] > 0), reverse=True)
+    if len(c) < 2:
+        return None
+    a, b = c[0][1] / c[0][2], c[1][1] / c[1][2]
+    return round(abs(a - b) / max(a, b), 4)
+
+
+def consistencia_hojas(geom_a, geom_b, region) -> dict:
+    """Compara dos mediciones (UTM) del mismo tramo en `region`; consistencia, no verdad."""
+    a, b = geom_a.intersection(region), geom_b.intersection(region)
+    union = a.union(b).area
+    return {
+        "m2_a": round(a.area, 2), "m2_b": round(b.area, 2),
+        "dif_pct": round(100 * (b.area - a.area) / a.area, 2) if a.area > 0 else None,
+        "iou": round(a.intersection(b).area / union, 4) if union > 0 else None,
+        "area_region_m2": round(region.area, 2),
+    }
+
+
+def clasificar_via(ind: dict) -> tuple[str, list[str]]:
+    """confiable / revisar / insuficiente con motivos (reglas heurísticas; no es verdad de campo)."""
+    if ind.get("error"):
+        return "insuficiente", [f"error de medición: {str(ind['error'])[:60]}"]
+    tot = ind.get("total_clasificado_m2") or 0
+    util = (ind.get("medido_m2") or 0) + (ind.get("inferido_m2") or 0)
+    if tot <= 0 or util / tot < UMBRAL_IMAGEN_INSUFICIENTE:
+        motivo = f"imagen explica {100 * util / tot:.0f} % del total" if tot > 0 else "sin área"
+        return "insuficiente", [motivo]
+    motivos = []
+    if (ind.get("frac_incierta") or 0) > UMBRAL_INCIERTO_REVISAR:
+        motivos.append(f"incierto {100 * ind['frac_incierta']:.0f} %")
+    m, lo, hi = ind.get("m2_por_m"), ind.get("m2m_esperado_min"), ind.get("m2m_esperado_max")
+    if m is not None and lo is not None and hi is not None and not TOL_M2M_INF * lo <= m <= TOL_M2M_SUP * hi:
+        motivos.append(f"m2/m {m:.1f} fuera de esperado [{lo:.1f}, {hi:.1f}]")
+    r = ind.get("razon_p90_p10")
+    if r is not None and r > UMBRAL_SALTO_P90_P10:
+        motivos.append(f"saltos de ancho p90/p10 {r:.1f}")
+    c = ind.get("coherencia_calzadas")
+    if c is not None and c > UMBRAL_COHERENCIA_CALZADAS:
+        motivos.append(f"calzadas incoherentes {100 * c:.0f} %")
+    if ind.get("sin_evidencia_2010"):
+        motivos.append("tramos sin evidencia en imagen antigua")
+    d = ind.get("dif_hojas_max_pct")
+    if d is not None and d > UMBRAL_DIF_HOJAS_PCT:
+        motivos.append(f"hojas difieren {d:.0f} %")
+    return ("revisar", motivos) if motivos else ("confiable", ["sin alertas automáticas"])
+
+
 def _fmt(v, f="{:.2f}") -> str:
     return "n/d" if v is None else f.format(v)
 

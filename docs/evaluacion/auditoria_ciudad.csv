@@ -1,0 +1,528 @@
+tipo,id,clase,anomalia,detalle,longitud_m,total_m2,m2_por_km,incierto_pct
+nombrada,?,,error_proceso,ValueError: no encontrada: nombre sin token distintivo: 'Calle H',,,,
+nombrada,boulevard-colosio-return,(nombrada),longitud_cero,longitud_corredor_m=0,0.0,332.2,,0.0
+sin_nombre,sin-nombre-primary-28811134,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-secondary-f3c0684c,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-secondary-c823a9e6,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-secondary-246fec09,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-secondary-e93d0fc2,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary-af72f320,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary-5fa1b2f9,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary-770073f3,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-trunk_link-35f7f635,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-trunk_link-b1dd8748,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-trunk_link-71e0e67a,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-trunk_link-4e491057,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-trunk_link-280b4e34,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-8a46eeef,,error_proceso,GEOSException('TopologyException: Ring edge missing at 500743.57970601245 3218407.309170993'),,,,
+sin_nombre,sin-nombre-primary_link-f5ed95b7,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-5ff42b3e,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-8061566e,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-48edc8a1,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-8d348c31,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-320d10c5,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-c16b2739,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-e2490047,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-619bb0cf,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-e43ca32a,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-490d1f60,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-71c84206,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-56f144dd,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-primary_link-2d1a866b,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-secondary_link-42dba1c4,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-secondary_link-0b4b4261,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary_link-d3a9d31c,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary_link-41e9ad68,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary_link-2f5806ad,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-tertiary_link-2d2453eb,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-unclassified-1e7f8b49,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-unclassified-67525ea2,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-unclassified-024c545a,,error_proceso,GEOSException('AssertionFailedException: Should never reach here: Unable to determine overlay result,,,,
+sin_nombre,sin-nombre-motorway_link-10e1442e,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=990.7),990.7,15381.0,15525,55.9
+sin_nombre,sin-nombre-motorway_link-1ec8578b,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=50.8),50.8,956.8,18835,45.3
+sin_nombre,sin-nombre-motorway_link-487ec87a,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=1982.0),1982.0,13353.4,6737,30.8
+sin_nombre,sin-nombre-motorway_link-517f1303,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=1874.2),1874.2,12956.3,6913,35.4
+sin_nombre,sin-nombre-motorway_link-6f6f9b6f,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=48.3),48.3,797.8,16517,31.0
+sin_nombre,sin-nombre-motorway_link-9ca7f7aa,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.9),31.9,622.9,19527,38.9
+sin_nombre,sin-nombre-motorway_link-d251b227,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=101.7),101.7,1664.7,16369,44.3
+sin_nombre,sin-nombre-motorway_link-d430f483,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=694.2),694.2,9304.1,13403,59.0
+sin_nombre,sin-nombre-motorway_link-f694163c,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=1995.2),1995.2,9541.6,4782,35.5
+sin_nombre,sin-nombre-motorway_link-fc0a8b4c,motorway_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=370.2),370.2,4636.9,12525,45.8
+sin_nombre,sin-nombre-primary_link-03c4ee46,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.9),35.9,552.7,15396,29.1
+sin_nombre,sin-nombre-primary_link-04ca989a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=38.8),38.8,739.5,19059,62.4
+sin_nombre,sin-nombre-primary_link-05790bbd,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=37.1),37.1,683.1,18413,34.8
+sin_nombre,sin-nombre-primary_link-058d7de0,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=22.0),22.0,332.0,15092,9.4
+sin_nombre,sin-nombre-primary_link-077a9cad,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=82.7),82.7,1515.4,18324,52.2
+sin_nombre,sin-nombre-primary_link-0ad308ed,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=46.3),46.3,494.0,10669,32.8
+sin_nombre,sin-nombre-primary_link-0ffefa24,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.8),33.8,557.5,16495,20.7
+sin_nombre,sin-nombre-primary_link-1060e941,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.7),12.7,243.2,19149,0.0
+sin_nombre,sin-nombre-primary_link-10ce69d5,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=46.3),46.3,652.4,14091,21.8
+sin_nombre,sin-nombre-primary_link-1174d531,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=192.0),192.0,2796.8,14567,47.8
+sin_nombre,sin-nombre-primary_link-11d59f49,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.9),39.9,531.3,13315,23.9
+sin_nombre,sin-nombre-primary_link-12cddd13,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.7),35.7,310.5,8698,15.8
+sin_nombre,sin-nombre-primary_link-12e4afc1,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=63.8),63.8,984.4,15429,64.7
+sin_nombre,sin-nombre-primary_link-158a74af,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=80.6),80.6,1064.4,13206,28.1
+sin_nombre,sin-nombre-primary_link-172e2d3b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=19.7),19.7,390.1,19805,0.0
+sin_nombre,sin-nombre-primary_link-1b1d9c4b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=56.3),56.3,1083.8,19251,61.4
+sin_nombre,sin-nombre-primary_link-1ba6f73d,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.2),28.2,558.2,19794,27.0
+sin_nombre,sin-nombre-primary_link-1cdf6f7d,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.8),13.8,206.1,14932,2.0
+sin_nombre,sin-nombre-primary_link-1e50f59b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.7),16.7,326.4,19543,10.9
+sin_nombre,sin-nombre-primary_link-1ed5440f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=79.7),79.7,1098.7,13785,27.6
+sin_nombre,sin-nombre-primary_link-1f9dc16a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=61.7),61.7,1093.2,17719,39.2
+sin_nombre,sin-nombre-primary_link-206aa9c3,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.4),14.4,282.1,19591,17.3
+sin_nombre,sin-nombre-primary_link-20b48b50,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.5),43.5,718.4,16515,25.7
+sin_nombre,sin-nombre-primary_link-25c01818,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=63.3),63.3,740.9,11705,17.5
+sin_nombre,sin-nombre-primary_link-25def246,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.0),30.0,292.9,9763,7.2
+sin_nombre,sin-nombre-primary_link-263e00d4,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=41.3),41.3,429.6,10401,14.1
+sin_nombre,sin-nombre-primary_link-2833103b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.8),16.8,330.5,19670,7.3
+sin_nombre,sin-nombre-primary_link-28903bfe,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=80.4),80.4,670.3,8338,33.1
+sin_nombre,sin-nombre-primary_link-292e13fb,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.0),40.0,461.3,11533,4.6
+sin_nombre,sin-nombre-primary_link-29491e80,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=23.9),23.9,470.8,19697,8.8
+sin_nombre,sin-nombre-primary_link-2aed4914,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.0),42.0,430.5,10250,25.3
+sin_nombre,sin-nombre-primary_link-2eda19e9,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=70.0),70.0,1228.8,17554,51.6
+sin_nombre,sin-nombre-primary_link-31a0694a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=24.6),24.6,409.6,16650,13.7
+sin_nombre,sin-nombre-primary_link-31c68368,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.3),35.3,552.4,15649,21.8
+sin_nombre,sin-nombre-primary_link-31f6712d,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=68.6),68.6,1169.5,17048,32.8
+sin_nombre,sin-nombre-primary_link-34e1bb9c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.4),45.4,694.9,15306,38.0
+sin_nombre,sin-nombre-primary_link-35c9b7af,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.9),29.9,557.0,18630,18.4
+sin_nombre,sin-nombre-primary_link-36ac1c32,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=25.3),25.3,496.2,19614,19.0
+sin_nombre,sin-nombre-primary_link-37bd8269,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.9),39.9,344.7,8639,12.7
+sin_nombre,sin-nombre-primary_link-3b2cb7b1,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=153.3),153.3,1925.5,12561,60.2
+sin_nombre,sin-nombre-primary_link-3b2e45d6,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=59.9),59.9,690.4,11526,22.1
+sin_nombre,sin-nombre-primary_link-3bfee4ea,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=25.0),25.0,473.9,18956,16.7
+sin_nombre,sin-nombre-primary_link-3e3972ec,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=172.3),172.3,2912.2,16902,48.7
+sin_nombre,sin-nombre-primary_link-3f2a24b0,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=64.3),64.3,1213.5,18872,53.7
+sin_nombre,sin-nombre-primary_link-3f3476f0,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=404.2),404.2,5306.5,13128,49.3
+sin_nombre,sin-nombre-primary_link-42bd799a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=361.1),361.1,5857.2,16220,48.9
+sin_nombre,sin-nombre-primary_link-43045cbb,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=56.4),56.4,762.9,13527,52.4
+sin_nombre,sin-nombre-primary_link-43b80788,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=34.4),34.4,465.0,13517,43.1
+sin_nombre,sin-nombre-primary_link-460fe60b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=44.9),44.9,730.0,16258,7.5
+sin_nombre,sin-nombre-primary_link-467838b8,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=34.2),34.2,551.3,16119,43.4
+sin_nombre,sin-nombre-primary_link-46c93a0e,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=20.8),20.8,328.1,15774,6.0
+sin_nombre,sin-nombre-primary_link-47451ead,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.3),43.3,588.3,13587,33.4
+sin_nombre,sin-nombre-primary_link-4829ddd1,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=71.9),71.9,838.9,11668,44.3
+sin_nombre,sin-nombre-primary_link-4a550f46,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=9.5),9.5,188.7,19866,0.0
+sin_nombre,sin-nombre-primary_link-4b951616,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=90.7),90.7,1258.6,13876,41.0
+sin_nombre,sin-nombre-primary_link-4c62eab5,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=86.5),86.5,1425.8,16483,51.2
+sin_nombre,sin-nombre-primary_link-4d3d4d1f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=62.2),62.2,847.8,13630,12.7
+sin_nombre,sin-nombre-primary_link-5077938c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.2),31.2,535.9,17176,30.8
+sin_nombre,sin-nombre-primary_link-524da561,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.8),40.8,610.7,14969,37.2
+sin_nombre,sin-nombre-primary_link-524f0655,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.1),27.1,535.3,19753,28.6
+sin_nombre,sin-nombre-primary_link-53976bde,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=55.0),55.0,986.4,17935,48.3
+sin_nombre,sin-nombre-primary_link-5b095c4f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=34.7),34.7,614.8,17718,43.4
+sin_nombre,sin-nombre-primary_link-5caec071,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=80.7),80.7,993.2,12307,29.3
+sin_nombre,sin-nombre-primary_link-5e02e66b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=64.7),64.7,858.4,13267,50.9
+sin_nombre,sin-nombre-primary_link-5e7299b9,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.1),40.1,385.0,9601,27.8
+sin_nombre,sin-nombre-primary_link-5e8a38f4,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=74.0),74.0,1249.5,16885,21.9
+sin_nombre,sin-nombre-primary_link-61d5b9d3,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=90.6),90.6,1304.3,14396,30.7
+sin_nombre,sin-nombre-primary_link-62ff1354,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.0),29.0,348.8,12028,13.7
+sin_nombre,sin-nombre-primary_link-63a38836,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.4),28.4,344.9,12143,27.1
+sin_nombre,sin-nombre-primary_link-696d4367,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=68.4),68.4,1245.0,18202,65.9
+sin_nombre,sin-nombre-primary_link-69e79280,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.5),26.5,524.3,19784,14.5
+sin_nombre,sin-nombre-primary_link-6baec7ff,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.9),29.9,377.4,12623,34.5
+sin_nombre,sin-nombre-primary_link-6c93ba49,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.6),30.6,530.9,17350,29.4
+sin_nombre,sin-nombre-primary_link-6cbd2822,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.7),33.7,577.4,17134,39.2
+sin_nombre,sin-nombre-primary_link-6d5c053c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=849.2),849.2,11625.0,13689,44.2
+sin_nombre,sin-nombre-primary_link-6fc3753a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=114.2),114.2,1680.9,14719,31.2
+sin_nombre,sin-nombre-primary_link-72ce9f93,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=44.2),44.2,737.3,16681,47.9
+sin_nombre,sin-nombre-primary_link-73377b30,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.1),26.1,476.8,18269,20.5
+sin_nombre,sin-nombre-primary_link-77d3e4c4,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.9),45.9,203.7,4438,64.0
+sin_nombre,sin-nombre-primary_link-7a4a2af0,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.3),40.3,531.0,13176,27.0
+sin_nombre,sin-nombre-primary_link-7adafda4,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=38.8),38.8,448.9,11570,25.2
+sin_nombre,sin-nombre-primary_link-7c3c0470,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=208.8),208.8,1895.0,9075,35.8
+sin_nombre,sin-nombre-primary_link-7daec968,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=41.8),41.8,578.6,13842,28.6
+sin_nombre,sin-nombre-primary_link-7dd83ea5,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=62.6),62.6,1056.5,16878,35.9
+sin_nombre,sin-nombre-primary_link-7e30a8f1,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.2),39.2,748.9,19106,25.7
+sin_nombre,sin-nombre-primary_link-7e9a316c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.5),28.5,444.6,15601,23.2
+sin_nombre,sin-nombre-primary_link-7ef7ad4a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=34.2),34.2,542.6,15865,36.5
+sin_nombre,sin-nombre-primary_link-7f7ca34c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.8),43.8,679.0,15503,16.5
+sin_nombre,sin-nombre-primary_link-7fd33814,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=63.4),63.4,923.4,14565,37.6
+sin_nombre,sin-nombre-primary_link-7fe8adb5,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=114.2),114.2,2136.7,18710,71.1
+sin_nombre,sin-nombre-primary_link-81bbd863,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.6),15.6,290.1,18596,0.0
+sin_nombre,sin-nombre-primary_link-85e9b139,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.6),28.6,480.8,16813,32.5
+sin_nombre,sin-nombre-primary_link-86e7a8e7,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=57.4),57.4,243.0,4234,12.2
+sin_nombre,sin-nombre-primary_link-86ead762,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.1),27.1,530.6,19580,28.5
+sin_nombre,sin-nombre-primary_link-8aff6846,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.2),30.2,488.7,16183,33.5
+sin_nombre,sin-nombre-primary_link-8b93e548,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.3),29.3,479.8,16376,50.2
+sin_nombre,sin-nombre-primary_link-8e17a560,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=37.2),37.2,718.4,19312,40.2
+sin_nombre,sin-nombre-primary_link-8e2676eb,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.2),42.2,561.0,13293,72.1
+sin_nombre,sin-nombre-primary_link-91d2352e,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=79.5),79.5,1438.2,18091,49.5
+sin_nombre,sin-nombre-primary_link-923cda6a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.5),42.5,634.6,14932,47.5
+sin_nombre,sin-nombre-primary_link-95132ee3,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.5),27.5,544.5,19799,28.8
+sin_nombre,sin-nombre-primary_link-960962f5,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=113.8),113.8,781.8,6870,13.8
+sin_nombre,sin-nombre-primary_link-96866e8f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=46.6),46.6,806.2,17300,27.0
+sin_nombre,sin-nombre-primary_link-96c6e641,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=22.4),22.4,440.1,19649,20.3
+sin_nombre,sin-nombre-primary_link-96cfdab0,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=302.8),302.8,5329.8,17602,66.4
+sin_nombre,sin-nombre-primary_link-9736a348,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.7),33.7,641.8,19045,37.0
+sin_nombre,sin-nombre-primary_link-98ad06ba,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=44.6),44.6,488.3,10948,29.7
+sin_nombre,sin-nombre-primary_link-99453cb8,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=74.6),74.6,1378.0,18472,42.9
+sin_nombre,sin-nombre-primary_link-9aa922db,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.8),13.8,266.9,19341,0.0
+sin_nombre,sin-nombre-primary_link-9ba442ec,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=22.5),22.5,348.6,15492,11.2
+sin_nombre,sin-nombre-primary_link-9cd5ef20,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.5),12.5,240.8,19260,4.1
+sin_nombre,sin-nombre-primary_link-9e88355a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=74.4),74.4,1179.2,15849,31.3
+sin_nombre,sin-nombre-primary_link-a0940080,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=65.6),65.6,861.0,13125,27.4
+sin_nombre,sin-nombre-primary_link-a20bfa4b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.8),33.8,509.8,15083,41.8
+sin_nombre,sin-nombre-primary_link-a360d01d,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=23.0),23.0,385.0,16738,10.2
+sin_nombre,sin-nombre-primary_link-a3655553,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=55.8),55.8,459.8,8239,14.7
+sin_nombre,sin-nombre-primary_link-a36fa9b3,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=24.1),24.1,473.8,19660,20.0
+sin_nombre,sin-nombre-primary_link-a4e80da7,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.3),39.3,432.8,11013,42.2
+sin_nombre,sin-nombre-primary_link-a4eaa166,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=504.1),504.1,6058.4,12018,40.0
+sin_nombre,sin-nombre-primary_link-a7188664,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=54.3),54.3,363.1,6686,10.7
+sin_nombre,sin-nombre-primary_link-a748120f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.4),14.4,225.0,15628,0.0
+sin_nombre,sin-nombre-primary_link-a8c0c739,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=66.1),66.1,304.3,4604,1.5
+sin_nombre,sin-nombre-primary_link-a9ed8973,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=47.5),47.5,717.8,15111,28.0
+sin_nombre,sin-nombre-primary_link-ac74b354,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=61.2),61.2,720.6,11774,30.2
+sin_nombre,sin-nombre-primary_link-ad1b2735,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.0),39.0,398.6,10221,12.4
+sin_nombre,sin-nombre-primary_link-ad2215de,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=153.7),153.7,1990.1,12948,34.7
+sin_nombre,sin-nombre-primary_link-aee5b3b4,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=76.5),76.5,1100.8,14390,23.8
+sin_nombre,sin-nombre-primary_link-b26f35ef,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.9),29.9,350.8,11732,8.7
+sin_nombre,sin-nombre-primary_link-b3c2eef9,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=162.3),162.3,466.7,2875,29.8
+sin_nombre,sin-nombre-primary_link-b3c2eef9,primary_link,ancho_fuera_3_60m,ancho_efectivo=2.9 m,162.3,466.7,2875,29.8
+sin_nombre,sin-nombre-primary_link-b3c2eef9,primary_link,m2_km_fuera_rango,rango 3000-20000,162.3,466.7,2875,29.8
+sin_nombre,sin-nombre-primary_link-b43e5012,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.6),49.6,733.1,14779,53.7
+sin_nombre,sin-nombre-primary_link-b5a38bde,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.9),18.9,362.9,19198,0.0
+sin_nombre,sin-nombre-primary_link-b814a720,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=134.5),134.5,2161.0,16067,43.5
+sin_nombre,sin-nombre-primary_link-ba095fdb,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=47.0),47.0,714.9,15211,17.9
+sin_nombre,sin-nombre-primary_link-ba5c0593,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.7),39.7,731.8,18432,40.1
+sin_nombre,sin-nombre-primary_link-bc5df1ea,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.8),17.8,267.8,15043,0.0
+sin_nombre,sin-nombre-primary_link-bdbc9100,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=156.3),156.3,1236.8,7913,19.7
+sin_nombre,sin-nombre-primary_link-bfa6ea73,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.3),18.3,322.8,17640,1.1
+sin_nombre,sin-nombre-primary_link-c07c02d5,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=21.1),21.1,417.6,19791,9.4
+sin_nombre,sin-nombre-primary_link-c0bf1b97,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=52.2),52.2,915.9,17546,22.4
+sin_nombre,sin-nombre-primary_link-c12959dd,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=66.1),66.1,1088.2,16462,34.4
+sin_nombre,sin-nombre-primary_link-c3eeefdd,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=59.2),59.2,673.4,11375,47.9
+sin_nombre,sin-nombre-primary_link-c5300468,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=41.4),41.4,513.6,12406,25.5
+sin_nombre,sin-nombre-primary_link-c8286a63,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.6),27.6,449.4,16281,25.5
+sin_nombre,sin-nombre-primary_link-c905e691,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=19.4),19.4,385.1,19852,0.0
+sin_nombre,sin-nombre-primary_link-ca3d27e3,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.9),18.9,323.3,17108,0.0
+sin_nombre,sin-nombre-primary_link-cb670ad0,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=34.4),34.4,412.3,11986,21.8
+sin_nombre,sin-nombre-primary_link-cd32c86c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=48.2),48.2,654.0,13569,61.6
+sin_nombre,sin-nombre-primary_link-d0446dfc,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=19.3),19.3,383.1,19850,0.0
+sin_nombre,sin-nombre-primary_link-d06b41ad,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.4),15.4,306.6,19911,0.0
+sin_nombre,sin-nombre-primary_link-d12e8059,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.2),45.2,868.9,19223,44.3
+sin_nombre,sin-nombre-primary_link-d169ec82,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.7),29.7,471.1,15862,20.9
+sin_nombre,sin-nombre-primary_link-d2118243,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=64.9),64.9,428.9,6609,60.2
+sin_nombre,sin-nombre-primary_link-d3eb1acd,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.1),16.1,314.3,19524,3.3
+sin_nombre,sin-nombre-primary_link-d62f8245,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.3),18.3,361.6,19758,3.8
+sin_nombre,sin-nombre-primary_link-d6d17944,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.2),35.2,428.9,12185,28.7
+sin_nombre,sin-nombre-primary_link-d76c96fd,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=21.3),21.3,337.8,15859,0.5
+sin_nombre,sin-nombre-primary_link-d7c45cc7,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=517.7),517.7,5224.8,10092,26.6
+sin_nombre,sin-nombre-primary_link-d863e2d6,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.6),43.6,657.4,15078,32.6
+sin_nombre,sin-nombre-primary_link-d8e1ab33,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.7),45.7,35.0,765,55.0
+sin_nombre,sin-nombre-primary_link-d8e1ab33,primary_link,ancho_fuera_3_60m,ancho_efectivo=0.8 m,45.7,35.0,765,55.0
+sin_nombre,sin-nombre-primary_link-d8e1ab33,primary_link,m2_km_fuera_rango,rango 3000-20000,45.7,35.0,765,55.0
+sin_nombre,sin-nombre-primary_link-dadad87a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.3),14.3,283.8,19843,0.0
+sin_nombre,sin-nombre-primary_link-dda2a023,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.7),15.7,242.1,15418,0.0
+sin_nombre,sin-nombre-primary_link-df9a42ff,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=37.4),37.4,368.5,9853,13.2
+sin_nombre,sin-nombre-primary_link-e026e693,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=55.0),55.0,714.2,12985,31.8
+sin_nombre,sin-nombre-primary_link-e0440e30,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.4),17.4,344.2,19784,0.0
+sin_nombre,sin-nombre-primary_link-e12c4137,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.3),26.3,487.4,18532,29.8
+sin_nombre,sin-nombre-primary_link-e22e4d27,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=25.9),25.9,511.2,19737,23.3
+sin_nombre,sin-nombre-primary_link-e3551945,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.6),18.6,267.6,14385,0.0
+sin_nombre,sin-nombre-primary_link-e37a2d00,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=85.6),85.6,1130.6,13208,41.2
+sin_nombre,sin-nombre-primary_link-e3f61328,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=66.8),66.8,654.2,9793,46.0
+sin_nombre,sin-nombre-primary_link-e4e1d989,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.6),13.6,268.5,19742,0.9
+sin_nombre,sin-nombre-primary_link-eba5714a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.6),28.6,562.8,19680,33.9
+sin_nombre,sin-nombre-primary_link-ebf09e18,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.9),40.9,797.1,19489,45.8
+sin_nombre,sin-nombre-primary_link-ed50a333,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.8),42.8,622.5,14545,26.0
+sin_nombre,sin-nombre-primary_link-ed66ec88,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.8),33.8,485.0,14348,40.0
+sin_nombre,sin-nombre-primary_link-f59b3771,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.8),42.8,801.1,18718,25.6
+sin_nombre,sin-nombre-primary_link-f60bb7c7,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.0),35.0,503.3,14380,29.9
+sin_nombre,sin-nombre-primary_link-f654402f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=57.8),57.8,943.0,16316,46.7
+sin_nombre,sin-nombre-primary_link-f65f8b3f,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.3),49.3,894.6,18146,49.5
+sin_nombre,sin-nombre-primary_link-f66fb1e2,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=41.7),41.7,538.6,12915,15.7
+sin_nombre,sin-nombre-primary_link-f7132030,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=72.0),72.0,1207.1,16766,30.1
+sin_nombre,sin-nombre-primary_link-f7ab518e,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=242.6),242.6,2166.0,8928,30.0
+sin_nombre,sin-nombre-primary_link-f81fcece,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=66.2),66.2,646.9,9771,28.0
+sin_nombre,sin-nombre-primary_link-f8af7195,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=114.1),114.1,2154.0,18878,76.9
+sin_nombre,sin-nombre-primary_link-fb97182c,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.0),39.0,595.8,15278,18.8
+sin_nombre,sin-nombre-primary_link-fe61045b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.4),15.4,286.7,18618,0.0
+sin_nombre,sin-nombre-primary_link-feb0821b,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.3),28.3,558.0,19716,30.9
+sin_nombre,sin-nombre-primary_link-ff0bd90a,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=32.0),32.0,586.6,18332,24.1
+sin_nombre,sin-nombre-primary_link-ff5fb784,primary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.7),26.7,529.0,19814,28.9
+sin_nombre,sin-nombre-secondary_link-001ebfda,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.5),30.5,441.9,14487,30.7
+sin_nombre,sin-nombre-secondary_link-0126a7ad,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.4),18.4,361.1,19625,8.3
+sin_nombre,sin-nombre-secondary_link-01cd0c90,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=61.4),61.4,568.5,9259,20.8
+sin_nombre,sin-nombre-secondary_link-0d9514af,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.1),16.1,318.2,19764,0.0
+sin_nombre,sin-nombre-secondary_link-1048e086,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=122.2),122.2,527.1,4314,20.8
+sin_nombre,sin-nombre-secondary_link-148193a9,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.0),30.0,524.5,17482,32.6
+sin_nombre,sin-nombre-secondary_link-1dab0cf0,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=51.2),51.2,550.5,10751,34.9
+sin_nombre,sin-nombre-secondary_link-1df2d824,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=32.5),32.5,276.4,8506,5.4
+sin_nombre,sin-nombre-secondary_link-2165de04,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.8),12.8,253.4,19798,1.3
+sin_nombre,sin-nombre-secondary_link-26f081ee,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.6),26.6,493.7,18561,23.5
+sin_nombre,sin-nombre-secondary_link-2e1d8f37,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=112.1),112.1,869.4,7755,23.9
+sin_nombre,sin-nombre-secondary_link-2f3ae169,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=22.2),22.2,371.1,16717,12.4
+sin_nombre,sin-nombre-secondary_link-318b8d23,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.8),49.8,691.0,13877,26.2
+sin_nombre,sin-nombre-secondary_link-337e9c53,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=184.4),184.4,2673.9,14500,38.5
+sin_nombre,sin-nombre-secondary_link-363cdc71,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=60.6),60.6,1005.0,16584,36.2
+sin_nombre,sin-nombre-secondary_link-3728c8ac,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=258.1),258.1,3324.6,12881,43.8
+sin_nombre,sin-nombre-secondary_link-37ae828a,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=32.0),32.0,448.6,14019,44.1
+sin_nombre,sin-nombre-secondary_link-38f807c6,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=24.5),24.5,417.6,17047,15.3
+sin_nombre,sin-nombre-secondary_link-39a32880,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.7),30.7,561.5,18291,30.8
+sin_nombre,sin-nombre-secondary_link-3a10ecdc,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.2),12.2,243.2,19932,0.0
+sin_nombre,sin-nombre-secondary_link-3f7025dc,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.2),35.2,522.9,14854,27.2
+sin_nombre,sin-nombre-secondary_link-4dccbddb,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.6),12.6,188.0,14924,12.6
+sin_nombre,sin-nombre-secondary_link-4de9deb4,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=20.3),20.3,321.1,15815,0.0
+sin_nombre,sin-nombre-secondary_link-4eb3b2e1,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.1),39.1,490.9,12555,21.9
+sin_nombre,sin-nombre-secondary_link-53145a1f,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=63.1),63.1,1190.6,18868,72.8
+sin_nombre,sin-nombre-secondary_link-53f8c6e9,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.2),33.2,453.1,13648,13.3
+sin_nombre,sin-nombre-secondary_link-540755c1,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=93.5),93.5,1208.4,12924,49.4
+sin_nombre,sin-nombre-secondary_link-54aac608,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=50.6),50.6,563.3,11132,15.7
+sin_nombre,sin-nombre-secondary_link-54fc1a43,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=58.4),58.4,1105.3,18927,64.3
+sin_nombre,sin-nombre-secondary_link-55b50718,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.2),29.2,319.3,10936,20.0
+sin_nombre,sin-nombre-secondary_link-5f949c88,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=38.0),38.0,533.0,14027,27.0
+sin_nombre,sin-nombre-secondary_link-62f3c1f1,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.3),14.3,284.1,19869,0.0
+sin_nombre,sin-nombre-secondary_link-6346e11e,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=46.9),46.9,299.1,6377,13.8
+sin_nombre,sin-nombre-secondary_link-66566323,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.8),18.8,356.5,18963,0.0
+sin_nombre,sin-nombre-secondary_link-6814ad81,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.7),16.7,330.8,19810,0.0
+sin_nombre,sin-nombre-secondary_link-69553be4,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=59.0),59.0,981.0,16627,56.0
+sin_nombre,sin-nombre-secondary_link-69b37472,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.1),18.1,358.8,19821,0.0
+sin_nombre,sin-nombre-secondary_link-6af26142,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=24.9),24.9,431.4,17326,9.1
+sin_nombre,sin-nombre-secondary_link-6b9c6b73,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=8.2),8.2,158.4,19312,0.0
+sin_nombre,sin-nombre-secondary_link-7715f6b6,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=135.0),135.0,929.4,6884,47.4
+sin_nombre,sin-nombre-secondary_link-78bfcbf4,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=22.9),22.9,311.1,13586,24.8
+sin_nombre,sin-nombre-secondary_link-849d8ad9,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.4),27.4,438.8,16015,20.7
+sin_nombre,sin-nombre-secondary_link-8c360f70,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.0),30.0,397.7,13256,20.0
+sin_nombre,sin-nombre-secondary_link-8d5c3f15,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.9),45.9,201.0,4378,4.0
+sin_nombre,sin-nombre-secondary_link-94f594a4,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=93.7),93.7,853.6,9110,31.4
+sin_nombre,sin-nombre-secondary_link-96c6d737,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.5),27.5,337.6,12275,27.4
+sin_nombre,sin-nombre-secondary_link-9bc95c9c,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=65.7),65.7,780.4,11878,8.0
+sin_nombre,sin-nombre-secondary_link-9c723e31,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=264.4),264.4,2168.5,8202,54.0
+sin_nombre,sin-nombre-secondary_link-9ddb6806,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.0),17.0,328.3,19311,4.8
+sin_nombre,sin-nombre-secondary_link-a0eb706c,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=47.3),47.3,393.5,8319,63.8
+sin_nombre,sin-nombre-secondary_link-a3bb44ec,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.7),14.7,291.2,19808,4.8
+sin_nombre,sin-nombre-secondary_link-a46c4a24,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=20.2),20.2,330.7,16373,0.0
+sin_nombre,sin-nombre-secondary_link-a9f7e0cb,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.8),31.8,386.6,12158,48.5
+sin_nombre,sin-nombre-secondary_link-abee9b46,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.5),26.5,504.9,19051,19.4
+sin_nombre,sin-nombre-secondary_link-b5ef418e,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.2),16.2,317.4,19590,0.4
+sin_nombre,sin-nombre-secondary_link-b65acc33,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=48.5),48.5,829.7,17107,21.2
+sin_nombre,sin-nombre-secondary_link-b90c2401,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.5),49.5,697.8,14096,32.6
+sin_nombre,sin-nombre-secondary_link-bbbc7afa,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.4),17.4,344.1,19774,0.0
+sin_nombre,sin-nombre-secondary_link-bc706a1d,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.5),17.5,235.6,13460,29.0
+sin_nombre,sin-nombre-secondary_link-c56e63da,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=56.1),56.1,865.5,15428,41.7
+sin_nombre,sin-nombre-secondary_link-c6d96c36,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.3),45.3,440.9,9732,34.3
+sin_nombre,sin-nombre-secondary_link-cbf9af4c,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=53.5),53.5,784.9,14672,36.1
+sin_nombre,sin-nombre-secondary_link-cc87285a,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=36.5),36.5,326.0,8932,21.9
+sin_nombre,sin-nombre-secondary_link-d36750dd,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=24.7),24.7,484.6,19620,23.0
+sin_nombre,sin-nombre-secondary_link-daef5123,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.9),18.9,373.3,19753,0.0
+sin_nombre,sin-nombre-secondary_link-db74b513,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.5),14.5,286.6,19768,0.0
+sin_nombre,sin-nombre-secondary_link-de93719f,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=25.1),25.1,362.9,14459,15.5
+sin_nombre,sin-nombre-secondary_link-e095b18a,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=47.0),47.0,461.8,9825,8.0
+sin_nombre,sin-nombre-secondary_link-e230499b,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.0),33.0,287.9,8725,18.9
+sin_nombre,sin-nombre-secondary_link-e326e0c3,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=48.0),48.0,837.5,17448,52.9
+sin_nombre,sin-nombre-secondary_link-e47a1948,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.3),26.3,360.3,13699,6.0
+sin_nombre,sin-nombre-secondary_link-e543822a,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.6),26.6,360.0,13535,21.2
+sin_nombre,sin-nombre-secondary_link-e8bdde6c,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.8),16.8,332.0,19764,0.0
+sin_nombre,sin-nombre-secondary_link-feb7f75e,secondary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=53.2),53.2,793.1,14907,30.3
+sin_nombre,sin-nombre-tertiary-1f36afd8,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=45.9),45.9,372.4,8112,9.5
+sin_nombre,sin-nombre-tertiary-2a1e492b,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=119.8),119.8,1899.4,15855,51.3
+sin_nombre,sin-nombre-tertiary-2e57c848,tertiary,m2_km_fuera_rango,rango 3500-25000,45.6,1160.9,25458,11.9
+sin_nombre,sin-nombre-tertiary-36eaa9a1,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=0.5),0.5,15.4,30840,100.0
+sin_nombre,sin-nombre-tertiary-36eaa9a1,tertiary,m2_km_fuera_rango,rango 3500-25000,0.5,15.4,30840,100.0
+sin_nombre,sin-nombre-tertiary-36eaa9a1,tertiary,incierto_gt_80,incierto=100.0%,0.5,15.4,30840,100.0
+sin_nombre,sin-nombre-tertiary-3b2a2b70,tertiary,m2_km_fuera_rango,rango 3500-25000,22.3,652.6,29265,2.9
+sin_nombre,sin-nombre-tertiary-42db79f6,tertiary,incierto_gt_80,incierto=100.0%,35.2,422.6,12005,100.0
+sin_nombre,sin-nombre-tertiary-49883068,tertiary,m2_km_fuera_rango,rango 3500-25000,127.0,3828.0,30142,51.5
+sin_nombre,sin-nombre-tertiary-499aea0d,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=194.1),194.1,2668.1,13746,40.1
+sin_nombre,sin-nombre-tertiary-5e3a26be,tertiary,m2_km_fuera_rango,rango 3500-25000,20.5,623.1,30397,2.1
+sin_nombre,sin-nombre-tertiary-6d0756b3,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=295.0),295.0,1370.8,4647,5.8
+sin_nombre,sin-nombre-tertiary-6eb67cfd,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=214.7),214.7,3976.7,18522,56.8
+sin_nombre,sin-nombre-tertiary-7a0b3cfa,tertiary,incierto_gt_80,incierto=91.6%,885.5,7596.8,8579,91.6
+sin_nombre,sin-nombre-tertiary-93102e85,tertiary,m2_km_fuera_rango,rango 3500-25000,1381.7,36094.9,26124,66.0
+sin_nombre,sin-nombre-tertiary-9ffe3d6a,tertiary,m2_km_fuera_rango,rango 3500-25000,9.2,284.3,30900,0.0
+sin_nombre,sin-nombre-tertiary-a54af46f,tertiary,m2_km_fuera_rango,rango 3500-25000,313.1,9230.6,29481,17.8
+sin_nombre,sin-nombre-tertiary-a5b84909,tertiary,m2_km_fuera_rango,rango 3500-25000,243.4,6188.2,25424,78.1
+sin_nombre,sin-nombre-tertiary-a6ccef55,tertiary,incierto_gt_80,incierto=94.4%,1874.9,17597.2,9386,94.4
+sin_nombre,sin-nombre-tertiary-ba1ff095,tertiary,m2_km_fuera_rango,rango 3500-25000,17.2,507.8,29521,0.0
+sin_nombre,sin-nombre-tertiary-c731fdfb,tertiary,m2_km_fuera_rango,rango 3500-25000,271.9,7368.9,27101,55.5
+sin_nombre,sin-nombre-tertiary-ccda59f4,tertiary,m2_km_fuera_rango,rango 3500-25000,1012.2,26998.3,26673,48.0
+sin_nombre,sin-nombre-tertiary-cfb7e5b0,tertiary,m2_km_fuera_rango,rango 3500-25000,789.2,20228.8,25632,31.7
+sin_nombre,sin-nombre-tertiary-de5e8a83,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=130.8),130.8,2616.0,20000,54.5
+sin_nombre,sin-nombre-tertiary-ec6b582a,tertiary,incierto_gt_80,incierto=85.1%,1888.1,18717.5,9913,85.1
+sin_nombre,sin-nombre-tertiary-ef5fbf0b,tertiary,m2_km_fuera_rango,rango 3500-25000,18.0,547.7,30429,2.5
+sin_nombre,sin-nombre-tertiary-fa45a3ae,tertiary,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=199.9),199.9,4142.6,20723,33.5
+sin_nombre,sin-nombre-tertiary-fc2e577a,tertiary,m2_km_fuera_rango,rango 3500-25000,21.5,598.7,27846,6.7
+sin_nombre,sin-nombre-tertiary_link-03644b9b,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.6),31.6,520.9,16483,25.3
+sin_nombre,sin-nombre-tertiary_link-0512abee,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.9),16.9,213.5,12635,28.2
+sin_nombre,sin-nombre-tertiary_link-072a719d,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.9),28.9,209.9,7262,9.9
+sin_nombre,sin-nombre-tertiary_link-08d23e9d,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=62.8),62.8,347.8,5538,17.4
+sin_nombre,sin-nombre-tertiary_link-0b74c93a,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.0),17.0,305.5,17972,0.0
+sin_nombre,sin-nombre-tertiary_link-0efc77d8,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.6),14.6,283.7,19432,1.8
+sin_nombre,sin-nombre-tertiary_link-1451b3d1,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=57.2),57.2,1081.2,18902,44.3
+sin_nombre,sin-nombre-tertiary_link-151783d8,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.9),18.9,276.7,14641,16.5
+sin_nombre,sin-nombre-tertiary_link-156e03cd,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.8),17.8,186.2,10460,16.1
+sin_nombre,sin-nombre-tertiary_link-178993e5,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.1),11.1,221.5,19953,0.0
+sin_nombre,sin-nombre-tertiary_link-1af0dcc8,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=9.3),9.3,180.5,19413,10.7
+sin_nombre,sin-nombre-tertiary_link-1ea4e8f6,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=20.6),20.6,358.1,17382,0.0
+sin_nombre,sin-nombre-tertiary_link-21c22fe9,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.2),16.2,320.9,19810,0.0
+sin_nombre,sin-nombre-tertiary_link-235299a3,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.7),14.7,291.2,19811,0.0
+sin_nombre,sin-nombre-tertiary_link-28db3cbc,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.0),12.0,237.3,19778,3.8
+sin_nombre,sin-nombre-tertiary_link-2bde1ecd,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.7),10.7,212.0,19816,0.0
+sin_nombre,sin-nombre-tertiary_link-30f5a1cf,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.1),10.1,201.8,19976,0.0
+sin_nombre,sin-nombre-tertiary_link-31699ce5,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=19.3),19.3,240.2,12444,30.9
+sin_nombre,sin-nombre-tertiary_link-32ec2a54,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.4),10.4,167.4,16097,0.0
+sin_nombre,sin-nombre-tertiary_link-336e4976,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=56.4),56.4,1025.8,18188,55.3
+sin_nombre,sin-nombre-tertiary_link-36ff6350,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.2),12.2,224.1,18367,2.8
+sin_nombre,sin-nombre-tertiary_link-38f321a8,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.3),49.3,340.1,6899,59.0
+sin_nombre,sin-nombre-tertiary_link-3946353c,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=25.9),25.9,431.8,16673,24.4
+sin_nombre,sin-nombre-tertiary_link-3ae13897,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.2),10.2,201.8,19781,0.0
+sin_nombre,sin-nombre-tertiary_link-410c6302,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.1),31.1,604.0,19421,34.4
+sin_nombre,sin-nombre-tertiary_link-4adf0fea,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.3),13.3,263.5,19813,0.0
+sin_nombre,sin-nombre-tertiary_link-4c08fa91,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.9),43.9,652.0,14852,42.1
+sin_nombre,sin-nombre-tertiary_link-4c10ae11,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.4),17.4,53.4,3071,100.0
+sin_nombre,sin-nombre-tertiary_link-4c10ae11,tertiary_link,incierto_gt_80,incierto=100.0%,17.4,53.4,3071,100.0
+sin_nombre,sin-nombre-tertiary_link-4c8bbeb2,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=103.2),103.2,1874.4,18163,57.9
+sin_nombre,sin-nombre-tertiary_link-4cf8d0de,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.7),14.7,256.4,17442,0.0
+sin_nombre,sin-nombre-tertiary_link-4e55b921,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.8),11.8,235.8,19986,0.0
+sin_nombre,sin-nombre-tertiary_link-51d3d6fc,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.4),13.4,266.6,19893,0.0
+sin_nombre,sin-nombre-tertiary_link-53c2cead,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.8),10.8,214.8,19887,0.0
+sin_nombre,sin-nombre-tertiary_link-5ad51f77,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.9),12.9,256.7,19896,0.0
+sin_nombre,sin-nombre-tertiary_link-5c61e2dd,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.0),11.0,177.8,16162,10.4
+sin_nombre,sin-nombre-tertiary_link-6513be84,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.4),11.4,226.7,19882,0.0
+sin_nombre,sin-nombre-tertiary_link-6e0e32bd,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.9),13.9,118.2,8507,1.2
+sin_nombre,sin-nombre-tertiary_link-6e647132,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.5),26.5,462.2,17440,28.0
+sin_nombre,sin-nombre-tertiary_link-78e4b589,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.5),31.5,96.9,3076,9.5
+sin_nombre,sin-nombre-tertiary_link-79699e6f,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.4),17.4,314.9,18096,0.0
+sin_nombre,sin-nombre-tertiary_link-7e99ab35,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.1),12.1,141.3,11677,13.5
+sin_nombre,sin-nombre-tertiary_link-82f80404,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=44.1),44.1,593.5,13458,12.5
+sin_nombre,sin-nombre-tertiary_link-84c2600e,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=38.7),38.7,578.8,14956,37.3
+sin_nombre,sin-nombre-tertiary_link-8d9f6456,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.1),11.1,220.3,19845,0.0
+sin_nombre,sin-nombre-tertiary_link-94c2f872,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=86.3),86.3,1242.5,14397,48.2
+sin_nombre,sin-nombre-tertiary_link-95ceae7e,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.2),42.2,625.9,14832,30.1
+sin_nombre,sin-nombre-tertiary_link-9b5fdb0a,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=41.4),41.4,696.1,16813,11.7
+sin_nombre,sin-nombre-tertiary_link-9b8a243e,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.7),10.7,195.1,18234,1.8
+sin_nombre,sin-nombre-tertiary_link-a1f0443a,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=9.6),9.6,162.0,16875,0.6
+sin_nombre,sin-nombre-tertiary_link-a4ab283c,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.0),15.0,287.0,19134,9.2
+sin_nombre,sin-nombre-tertiary_link-a4c56cec,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=26.7),26.7,505.5,18934,29.6
+sin_nombre,sin-nombre-tertiary_link-a5210c3c,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=38.4),38.4,525.1,13674,25.7
+sin_nombre,sin-nombre-tertiary_link-a6c5bac0,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=9.1),9.1,180.2,19807,0.0
+sin_nombre,sin-nombre-tertiary_link-a7f0c8a7,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.9),16.9,334.4,19790,0.0
+sin_nombre,sin-nombre-tertiary_link-ac0951e7,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=34.5),34.5,467.3,13546,16.9
+sin_nombre,sin-nombre-tertiary_link-ad94f28d,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.0),49.0,769.7,15708,30.3
+sin_nombre,sin-nombre-tertiary_link-af1f191d,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.1),12.1,242.3,20026,0.0
+sin_nombre,sin-nombre-tertiary_link-af1f191d,tertiary_link,m2_km_fuera_rango,rango 3000-20000,12.1,242.3,20026,0.0
+sin_nombre,sin-nombre-tertiary_link-b02b8f06,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=52.5),52.5,178.5,3400,19.8
+sin_nombre,sin-nombre-tertiary_link-b8e7d95d,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.1),17.1,339.6,19859,0.0
+sin_nombre,sin-nombre-tertiary_link-bc99b6a7,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.9),16.9,333.7,19743,2.2
+sin_nombre,sin-nombre-tertiary_link-bdaa3512,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=37.1),37.1,454.1,12239,18.8
+sin_nombre,sin-nombre-tertiary_link-c1f28fd3,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=23.1),23.1,186.7,8081,20.4
+sin_nombre,sin-nombre-tertiary_link-c21144d3,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.7),14.7,247.9,16865,0.0
+sin_nombre,sin-nombre-tertiary_link-c3e76679,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=25.4),25.4,502.2,19771,15.8
+sin_nombre,sin-nombre-tertiary_link-c95ed99b,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.1),15.1,298.5,19769,0.0
+sin_nombre,sin-nombre-tertiary_link-cbd274ad,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.4),12.4,132.2,10661,5.9
+sin_nombre,sin-nombre-tertiary_link-cd7e8599,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=10.9),10.9,218.0,19996,0.0
+sin_nombre,sin-nombre-tertiary_link-d1ea6491,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.2),12.2,242.6,19883,0.0
+sin_nombre,sin-nombre-tertiary_link-d35f662e,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.9),13.9,276.7,19906,0.0
+sin_nombre,sin-nombre-tertiary_link-dce3ed72,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.7),15.7,259.3,16515,1.9
+sin_nombre,sin-nombre-tertiary_link-de427457,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.7),12.7,172.3,13567,0.0
+sin_nombre,sin-nombre-tertiary_link-e1b966b4,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.5),14.5,286.8,19776,0.0
+sin_nombre,sin-nombre-tertiary_link-e5ad8bbf,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.8),12.8,253.4,19794,0.0
+sin_nombre,sin-nombre-tertiary_link-e75671fb,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=13.6),13.6,268.8,19766,6.2
+sin_nombre,sin-nombre-tertiary_link-e87c2fb3,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.9),15.9,314.9,19804,0.0
+sin_nombre,sin-nombre-tertiary_link-ee5e9461,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=8.9),8.9,175.9,19761,3.0
+sin_nombre,sin-nombre-tertiary_link-f442d1b0,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=8.6),8.6,172.4,20051,0.0
+sin_nombre,sin-nombre-tertiary_link-f442d1b0,tertiary_link,m2_km_fuera_rango,rango 3000-20000,8.6,172.4,20051,0.0
+sin_nombre,sin-nombre-tertiary_link-f7683b9b,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.8),11.8,232.8,19731,0.0
+sin_nombre,sin-nombre-tertiary_link-f858cdb5,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=39.2),39.2,545.5,13916,29.5
+sin_nombre,sin-nombre-tertiary_link-fbcafc9a,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=12.8),12.8,253.8,19830,0.0
+sin_nombre,sin-nombre-tertiary_link-fe0cd446,tertiary_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=11.1),11.1,220.2,19836,0.0
+sin_nombre,sin-nombre-trunk_link-0266a696,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=14.3),14.3,272.5,19053,0.0
+sin_nombre,sin-nombre-trunk_link-02a03715,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=212.5),212.5,3395.7,15980,46.8
+sin_nombre,sin-nombre-trunk_link-0503b40d,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.5),40.5,583.6,14409,26.5
+sin_nombre,sin-nombre-trunk_link-09d01191,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=102.4),102.4,814.5,7954,18.3
+sin_nombre,sin-nombre-trunk_link-0cd89aea,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=458.0),458.0,4470.2,9760,15.7
+sin_nombre,sin-nombre-trunk_link-0d05338c,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.5),29.5,403.6,13682,15.0
+sin_nombre,sin-nombre-trunk_link-0d369119,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.4),31.4,557.1,17741,31.1
+sin_nombre,sin-nombre-trunk_link-0d990c99,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=96.7),96.7,1135.5,11743,12.4
+sin_nombre,sin-nombre-trunk_link-0e027345,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=47.6),47.6,737.8,15500,0.8
+sin_nombre,sin-nombre-trunk_link-0fee46b7,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.5),42.5,554.1,13037,36.9
+sin_nombre,sin-nombre-trunk_link-1030545e,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=28.0),28.0,466.2,16648,11.2
+sin_nombre,sin-nombre-trunk_link-10db5ca9,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=54.0),54.0,636.7,11791,27.0
+sin_nombre,sin-nombre-trunk_link-16d5a554,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=228.3),228.3,3972.3,17399,48.2
+sin_nombre,sin-nombre-trunk_link-181fcc55,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=468.2),468.2,9558.9,20416,67.8
+sin_nombre,sin-nombre-trunk_link-181fcc55,trunk_link,m2_km_fuera_rango,rango 3000-20000,468.2,9558.9,20416,67.8
+sin_nombre,sin-nombre-trunk_link-1a0f56d7,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=147.7),147.7,1851.5,12536,10.8
+sin_nombre,sin-nombre-trunk_link-1a78df84,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=805.8),805.8,7301.1,9061,10.0
+sin_nombre,sin-nombre-trunk_link-1d60dfc3,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=178.4),178.4,1434.2,8039,19.4
+sin_nombre,sin-nombre-trunk_link-1e72680f,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=55.3),55.3,519.1,9387,37.5
+sin_nombre,sin-nombre-trunk_link-252e024c,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=73.7),73.7,406.9,5521,26.6
+sin_nombre,sin-nombre-trunk_link-258405b7,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.4),17.4,345.4,19849,0.0
+sin_nombre,sin-nombre-trunk_link-2ec484e0,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.4),18.4,364.8,19824,0.0
+sin_nombre,sin-nombre-trunk_link-37823451,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=458.4),458.4,9814.6,21411,70.8
+sin_nombre,sin-nombre-trunk_link-37823451,trunk_link,m2_km_fuera_rango,rango 3000-20000,458.4,9814.6,21411,70.8
+sin_nombre,sin-nombre-trunk_link-39f2fe7b,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.0),35.0,670.1,19146,35.1
+sin_nombre,sin-nombre-trunk_link-3a5d45cf,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.0),35.0,579.0,16542,35.8
+sin_nombre,sin-nombre-trunk_link-3bfc3c85,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=44.5),44.5,718.6,16148,42.5
+sin_nombre,sin-nombre-trunk_link-3d6a8dca,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=7.2),7.2,22.3,3103,100.0
+sin_nombre,sin-nombre-trunk_link-3d6a8dca,trunk_link,incierto_gt_80,incierto=100.0%,7.2,22.3,3103,100.0
+sin_nombre,sin-nombre-trunk_link-406f2d13,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=21.9),21.9,338.0,15432,7.0
+sin_nombre,sin-nombre-trunk_link-46e7f2d3,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=41.0),41.0,665.3,16227,38.9
+sin_nombre,sin-nombre-trunk_link-4885e7a5,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=35.6),35.6,450.3,12650,41.3
+sin_nombre,sin-nombre-trunk_link-48f66fde,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=299.7),299.7,3610.0,12045,46.4
+sin_nombre,sin-nombre-trunk_link-4a1c4bc4,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=168.8),168.8,3250.5,19256,59.0
+sin_nombre,sin-nombre-trunk_link-4a2cfdea,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=415.1),415.1,3202.2,7714,33.5
+sin_nombre,sin-nombre-trunk_link-4a84f120,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.5),49.5,424.4,8574,5.1
+sin_nombre,sin-nombre-trunk_link-4d7f1d61,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.8),27.8,86.0,3095,100.0
+sin_nombre,sin-nombre-trunk_link-4d7f1d61,trunk_link,incierto_gt_80,incierto=100.0%,27.8,86.0,3095,100.0
+sin_nombre,sin-nombre-trunk_link-5255f495,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=82.0),82.0,1382.6,16860,44.4
+sin_nombre,sin-nombre-trunk_link-540aab72,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=49.2),49.2,648.4,13179,25.0
+sin_nombre,sin-nombre-trunk_link-55c79799,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=33.0),33.0,348.0,10545,32.3
+sin_nombre,sin-nombre-trunk_link-5a08b04e,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=100.8),100.8,1881.1,18662,63.7
+sin_nombre,sin-nombre-trunk_link-6018d6a9,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=87.1),87.1,1154.8,13258,26.5
+sin_nombre,sin-nombre-trunk_link-610d422e,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=542.8),542.8,5129.7,9450,37.8
+sin_nombre,sin-nombre-trunk_link-6b9a2281,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=52.1),52.1,999.2,19179,33.6
+sin_nombre,sin-nombre-trunk_link-7009e0ca,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=220.7),220.7,2361.2,10699,24.8
+sin_nombre,sin-nombre-trunk_link-75af920e,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=109.9),109.9,1555.4,14153,41.8
+sin_nombre,sin-nombre-trunk_link-7c011254,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=1239.2),1239.2,9260.7,7473,10.3
+sin_nombre,sin-nombre-trunk_link-8505feba,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=15.5),15.5,301.5,19453,0.0
+sin_nombre,sin-nombre-trunk_link-884b2017,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=40.5),40.5,175.7,4338,0.8
+sin_nombre,sin-nombre-trunk_link-8c7b4f8d,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=31.1),31.1,609.7,19604,34.4
+sin_nombre,sin-nombre-trunk_link-8de2f8d1,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=21.3),21.3,423.2,19867,9.4
+sin_nombre,sin-nombre-trunk_link-973b9424,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=42.4),42.4,586.0,13820,28.4
+sin_nombre,sin-nombre-trunk_link-aab5cf37,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=1941.4),1941.4,14774.1,7610,18.8
+sin_nombre,sin-nombre-trunk_link-b6573a95,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.9),43.9,217.9,4963,7.1
+sin_nombre,sin-nombre-trunk_link-bad08fbb,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=85.5),85.5,1107.0,12947,52.9
+sin_nombre,sin-nombre-trunk_link-bc5559cb,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=18.5),18.5,364.9,19722,0.0
+sin_nombre,sin-nombre-trunk_link-bd52ae90,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=53.2),53.2,725.5,13637,39.4
+sin_nombre,sin-nombre-trunk_link-be5d09c3,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=1063.3),1063.3,10449.7,9828,11.2
+sin_nombre,sin-nombre-trunk_link-bf4448d0,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=570.9),570.9,11645.3,20398,72.1
+sin_nombre,sin-nombre-trunk_link-bf4448d0,trunk_link,m2_km_fuera_rango,rango 3000-20000,570.9,11645.3,20398,72.1
+sin_nombre,sin-nombre-trunk_link-c2ec5917,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=607.7),607.7,10072.3,16574,57.0
+sin_nombre,sin-nombre-trunk_link-c84e1747,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=37.5),37.5,128.8,3434,15.9
+sin_nombre,sin-nombre-trunk_link-d3d7d376,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=507.3),507.3,11214.2,22106,67.2
+sin_nombre,sin-nombre-trunk_link-d3d7d376,trunk_link,m2_km_fuera_rango,rango 3000-20000,507.3,11214.2,22106,67.2
+sin_nombre,sin-nombre-trunk_link-d76ad4d9,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=71.6),71.6,1272.5,17772,47.5
+sin_nombre,sin-nombre-trunk_link-d98b68d3,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=16.5),16.5,325.8,19744,0.0
+sin_nombre,sin-nombre-trunk_link-de10410c,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=60.0),60.0,1166.4,19441,53.8
+sin_nombre,sin-nombre-trunk_link-de27c24a,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=113.1),113.1,1369.2,12106,41.5
+sin_nombre,sin-nombre-trunk_link-e3e17619,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=74.5),74.5,304.5,4088,3.1
+sin_nombre,sin-nombre-trunk_link-e8106e20,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=29.2),29.2,496.1,16989,38.5
+sin_nombre,sin-nombre-trunk_link-ebc95b70,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=78.0),78.0,1201.1,15399,30.1
+sin_nombre,sin-nombre-trunk_link-ec337606,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=105.6),105.6,1407.5,13328,19.1
+sin_nombre,sin-nombre-trunk_link-ef1a8b6f,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=47.3),47.3,702.4,14849,29.4
+sin_nombre,sin-nombre-trunk_link-f49f5b9d,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=58.1),58.1,778.0,13391,45.0
+sin_nombre,sin-nombre-trunk_link-f6e07ff5,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=43.5),43.5,765.0,17585,40.8
+sin_nombre,sin-nombre-trunk_link-f89537ea,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=30.2),30.2,93.7,3104,100.0
+sin_nombre,sin-nombre-trunk_link-f89537ea,trunk_link,incierto_gt_80,incierto=100.0%,30.2,93.7,3104,100.0
+sin_nombre,sin-nombre-trunk_link-fc7e73ec,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=17.6),17.6,343.0,19489,0.0
+sin_nombre,sin-nombre-trunk_link-fc91e70f,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=27.9),27.9,545.6,19554,25.5
+sin_nombre,sin-nombre-trunk_link-fd022a82,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=38.5),38.5,259.3,6734,21.7
+sin_nombre,sin-nombre-trunk_link-ffb4599a,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=37.2),37.2,402.8,10828,59.5
+sin_nombre,sin-nombre-trunk_link-ffef1feb,trunk_link,longitud_cero,longitud_corredor_m=0 (sin_nombre.longitud_m=72.2),72.2,1095.4,15172,42.3
+sin_nombre,sin-nombre-unclassified-071923d1,unclassified,incierto_gt_80,incierto=100.0%,2012.2,12470.6,6198,100.0
+sin_nombre,sin-nombre-unclassified-22b7bfa5,unclassified,incierto_gt_80,incierto=100.0%,2160.4,13393.2,6199,100.0
+sin_nombre,sin-nombre-unclassified-5c2b527b,unclassified,incierto_gt_80,incierto=100.0%,2804.4,17386.4,6200,100.0
+sin_nombre,sin-nombre-unclassified-60cc97b2,unclassified,incierto_gt_80,incierto=100.0%,2234.4,13841.7,6195,100.0
+sin_nombre,sin-nombre-unclassified-62c13d5e,unclassified,m2_km_fuera_rango,rango 3000-20000,3333.3,67104.9,20132,85.4
+sin_nombre,sin-nombre-unclassified-62c13d5e,unclassified,incierto_gt_80,incierto=85.4%,3333.3,67104.9,20132,85.4
+sin_nombre,sin-nombre-unclassified-66ec84b4,unclassified,incierto_gt_80,incierto=100.0%,3025.7,18758.2,6200,100.0
+sin_nombre,sin-nombre-unclassified-8f046e5c,unclassified,incierto_gt_80,incierto=100.0%,3636.9,22547.6,6200,100.0
+sin_nombre,sin-nombre-unclassified-9054214a,unclassified,incierto_gt_80,incierto=89.5%,2155.0,14899.1,6914,89.5
+sin_nombre,sin-nombre-unclassified-a8c15f89,unclassified,incierto_gt_80,incierto=100.0%,1997.5,12382.0,6199,100.0
+sin_nombre,sin-nombre-unclassified-b8bdd698,unclassified,incierto_gt_80,incierto=100.0%,2033.3,12606.0,6200,100.0
+sin_nombre,sin-nombre-unclassified-cc24c08e,unclassified,incierto_gt_80,incierto=100.0%,3275.5,20305.2,6199,100.0
+sin_nombre,sin-nombre-unclassified-d4b359f7,unclassified,incierto_gt_80,incierto=80.9%,1988.5,12801.4,6438,80.9
+sin_nombre,sin-nombre-unclassified-e6db1b9a,unclassified,incierto_gt_80,incierto=100.0%,2054.0,12732.1,6199,100.0
+sin_nombre,sin-nombre-unclassified-ee2192b8,unclassified,m2_km_fuera_rango,rango 3000-20000,2000.2,40433.9,20215,74.5
+sin_nombre,sin-nombre-trunk-22907ea0,trunk,duplicado_con_nombrada,1/1 ways en boulevard-ganaderos,421.2,2850.7,6768,0.5
+sin_nombre,sin-nombre-trunk-f63f5696,trunk,duplicado_con_nombrada,1/1 ways en boulevard-ganaderos,428.1,3229.0,7543,1.6

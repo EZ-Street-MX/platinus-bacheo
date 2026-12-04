@@ -949,3 +949,7 @@ document.querySelector('.saltar').onclick = () => {
 vistaMovil.addEventListener('change', sincronizarPanel);
 sincronizarPanel();
 window.addEventListener('resize', () => map.invalidateSize());
+
+fetch('/api/prioritarias').then((r) => r.ok ? r.json() : null).then((d) => {
+  if (d && $('sugerencias')) $('sugerencias').replaceChildren(...d.prioritarias.map((n) => Object.assign(document.createElement('option'), {value: n})));
+}).catch(() => {});

@@ -135,8 +135,9 @@ def _evaluar(c: dict) -> str | None:
         return f"licencia no aceptada ({c.get('licencia')})"
     if c.get("gsd_m") is None:
         return "sin GSD"
-    if c["gsd_m"] > config.VIGIA_GSD_MAX_M and not config.VIGIA_PERMITE_CONTEXTO_COMO_MEDICION:
-        return f"gsd {c['gsd_m']:.2f} m > {config.VIGIA_GSD_MAX_M} m"
+    lim = config.gsd_max(c.get("fuente"))
+    if c["gsd_m"] > lim and not config.VIGIA_PERMITE_CONTEXTO_COMO_MEDICION:
+        return f"gsd {c['gsd_m']:.2f} m > {lim} m"
     return None
 
 
@@ -299,14 +300,27 @@ def registrar_local(ruta: Path, cand: dict) -> dict:
     return registrar(Path(ruta), cand, mover=False)
 
 
-def vigilar(http=None, *, simular: bool = False) -> dict:
+def _fuentes():
+    from .fuente_inegi import buscar_inegi
+
+    return (
+        ("oam", buscar_oam),
+        ("maxar", buscar_maxar),
+        ("satellogic", buscar_satellogic),
+        ("inegi", buscar_inegi),
+    )
+
+
+def vigilar(http=None, *, simular: bool = False, descargar_inegi: bool | None = None) -> dict:
     """Una pasada del vigía. Devuelve {nuevas, contexto, descartadas, errores, vistas_previas}."""
     http = http or (cliente_simulado() if simular else Http())
+    if descargar_inegi is None:
+        descargar_inegi = config.VIGIA_DESCARGA_INEGI
     estado = cargar_estado()
     vistas = estado.setdefault("vistas", {})
     res = {"nuevas": [], "contexto": [], "descartadas": [], "errores": [], "ya_vistas": 0}
     candidatos = []
-    for nombre, buscar in (("oam", buscar_oam), ("maxar", buscar_maxar), ("satellogic", buscar_satellogic)):
+    for nombre, buscar in _fuentes():
         try:
             candidatos += buscar(http)
         except Exception as exc:  # noqa: BLE001 - una fuente caída no detiene a las demás
@@ -339,10 +353,20 @@ def vigilar(http=None, *, simular: bool = False) -> dict:
         if simular:
             res["nuevas"].append(f"{clave} (simulado, sin descargar)")
             continue
+        if c.get("fuente") == "inegi" and not descargar_inegi:
+            vistas[clave] = {"estado": "catalogada", "gsd_m": c["gsd_m"], "hoja": c.get("hoja"),
+                             "url": c["url"]}  # fmt: skip
+            res.setdefault("catalogadas", []).append(clave)
+            continue
         with tempfile.TemporaryDirectory(dir=_dir_ortos() if _dir_ortos().is_dir() else None) as tmp:
             tif = Path(tmp) / "imagen.tif"
             try:
-                http.descargar(c["url"], tif, config.VIGIA_MAX_BYTES)
+                if c.get("formato") == "zip-bil":
+                    from .fuente_inegi import preparar
+
+                    preparar(http, c, tif)
+                else:
+                    http.descargar(c["url"], tif, config.VIGIA_MAX_BYTES)
                 meta = registrar(tif, c)
             except ValueError as exc:  # inválida o demasiado grande: no reintentar
                 vistas[clave] = {"estado": "invalida", "motivo": str(exc)[:200]}
@@ -391,7 +415,7 @@ def buscar_candidatos(http=None, *, conocidas: set[str] | None = None) -> dict:
     http = http or Http()
     conocidas = conocidas or set()
     res = {"nuevas": [], "conocidas": 0, "errores": []}
-    for nombre, buscar in (("oam", buscar_oam), ("maxar", buscar_maxar), ("satellogic", buscar_satellogic)):
+    for nombre, buscar in _fuentes():
         try:
             for c in buscar(http):
                 if c["clase"] != "medicion" or _evaluar(c):
@@ -413,6 +437,8 @@ def main(argv=None) -> int:
     p.add_argument("--simular", action="store_true", help="respuestas simuladas, sin red ni descargas")
     p.add_argument("--solo-buscar", action="store_true", help="listar imágenes nuevas sin descargar")
     p.add_argument("--conocidas", type=Path, help="JSON con claves ya conocidas (para --solo-buscar)")
+    p.add_argument("--sin-descarga-inegi", action="store_true",
+                   help="INEGI solo se cataloga; descargar con platinus.fuente_inegi")
     a = p.parse_args(argv)
     if a.solo_buscar:
         hay = a.conocidas and a.conocidas.exists()
@@ -420,7 +446,7 @@ def main(argv=None) -> int:
         http = cliente_simulado() if a.simular else None
         print(json.dumps(buscar_candidatos(http, conocidas=conocidas), ensure_ascii=False, indent=1))
         return 0
-    r = vigilar(simular=a.simular)
+    r = vigilar(simular=a.simular, descargar_inegi=False if a.sin_descarga_inegi else None)
     print(json.dumps(r, ensure_ascii=False, indent=1))
     return 0
 

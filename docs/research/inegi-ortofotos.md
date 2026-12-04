@@ -28,3 +28,9 @@ Periférico Sur, zona con datos en ambas imágenes: asfalto (directo+inferido, v
 vs OAM 6.5 cm (2020) **12,954 m²** → **+2.5 %**, IoU 0.737; desfase de georreferencia entre imágenes ≈ dx 0.5 m, dy 2 m.
 Conversión: `.blw` da el centro del píxel superior izquierdo → origen = ULX−0.5, ULY+0.5; leer `.bil` con
 `np.memmap(bil,'uint8',shape=(NROWS,3,NCOLS))` (rasterio lo abre mal por el `.aux`). Scripts: `scripts/poc/inegi/`.
+
+## Implementación (Claude, 2026-12-01)
+`platinus/fuente_inegi.py`: barrido automático (rejilla 0.04°, 100 puntos, caché `data/inegi_catalogo.json`) →
+**99 productos, 41 hojas color 1 m (vuelo jul/ago-2010) cubren todo el bbox urbano**: H12C39 e4,f3,f4; H12C49 b2,b4,c1–c4,
+e2,e4,f1–f4; H12C59 b2,b4,c1–c4; H12D31 d3,d4,e3,e4; H12D41 a1–a4,b1–b4,d1–d4,e1–e4. B/N 2004 y 1:20 000 → contexto.
+CLI por vialidad: `python -m platinus.fuente_inegi "<vialidad>"` (puntos cada 1 km sobre ejes OSM → hojas → descarga → registro).

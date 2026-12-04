@@ -72,3 +72,98 @@ Consistencia con la medición automática v5.1 (no exactitud de campo); tramo cu
 estimado −49.6 %; 4 puntos propuestos −9.5 %; 4 puntos en extremos +7.8 %; cada 50 m +6.2 %; cada 25 m (5 puntos) +4.6 %.
 Bordes: distancia media 0.18–1.45 m según puntos. El eje OSM está descentrado hasta 6 m → anchos por lado obligatorios.
 Detalle: `docs/evaluacion/hibrido.md`.
+
+### Eje actual frente a ortofoto histórica de INEGI (#118)
+
+Se muestrea cada way OSM en tramos de hasta 25 m y una banda de ±3 m.
+Con ≥90 % de superficie clasificada y <20 % de asfalto directo,
+una imagen INEGI de más de cinco años deja el tramo como incierto.
+Poca evidencia puede ser obra posterior, sombra, material, desalineación
+o un error del clasificador. El aviso expresa esa incertidumbre y no
+atribuye fecha de construcción. Los huecos de imagen no activan la regla.
+Los tramos marcados quedan fuera de la calibración del estimado.
+
+Prueba sintética en `tests/test_unificada.py`: dos calzadas del mapa actual
+y una ortofoto histórica que muestra solo la primera mitad longitudinal
+de cada una. Se conservan aproximadamente 7,000 m² medidos y se marcan
+aproximadamente 7,000 m² como inciertos. Aún falta un caso real con fecha
+de construcción y huella verificadas.
+
+### Lote reproducible de bulevares con INEGI 1 m (#119)
+
+```sh
+PLATINUS_INDICE_OSM=data/indice_hermosillo.sqlite \
+  PLATINUS_DATA_DIR=data/inegi_lote \
+  python -m scripts.medir_bulevares_inegi --limite 10
+```
+
+El orden se determina por la longitud de ejes de los bulevares de clase
+troncal, primaria o secundaria del catálogo OSM. También se pueden
+indicar nombres exactos. El directorio de datos dedicado mantiene esta
+corrida separada de otras ortofotos registradas. Se reutilizan las hojas
+descargadas y el CSV se guarda tras cada vialidad. Una segunda corrida
+reanuda el lote y vuelve a intentar las filas con errores.
+
+El CSV separa m² medidos, inferidos, inciertos y estimados. La cobertura
+es la fracción de la superficie de referencia OSM bajo huella de imagen.
+La razón m²/m divide la suma medida, inferida y estimada por la longitud
+del corredor. Una alerta marca cobertura <90 % o razón fuera de [6, 60].
+Son criterios de revisión, no errores medidos contra una referencia.
+
+Verificación local: pruebas de ráster, medición unificada, reanudación y
+alertas. La primera corrida se detuvo por falta de memoria al procesar un
+recorte de unos 86 millones de píxeles en Solidaridad. El reintento conservó
+las cuatro ortofotos en caché y produjo la primera fila de
+[`inegi_bulevares.csv`](evaluacion/inegi_bulevares.csv). El área medida es la
+clasificada sobre la ortofoto histórica. La cobertura de imagen y el cociente
+m²/m son métricas descriptivas. Quedan pendientes las demás vialidades y la
+comparación con una referencia independiente.
+
+## Consistencia INEGI 1 m (2010) vs OAM (~6.5 cm, 2020), issue #123
+
+Se registró OAM en un directorio aparte (`data/oam_cmp`, fuera de git) con
+las funciones del vigía. El catálogo STAC de OAM devuelve una sola imagen
+sobre Hermosillo (id `5e223b4e50259f000541fc3c`, CC-BY-4.0, 2020-01-17,
+GSD 0.065 m, huella de unos 0.32 km², autor tirogue). Está contenida en la
+huella INEGI ya registrada. El script
+[`comparar_inegi_oam.py`](../scripts/comparar_inegi_oam.py) mide cada
+vialidad prioritaria con ambas carpetas (medido + inferido, recortado a la
+huella común) y escribe [`inegi_vs_oam.csv`](evaluacion/inegi_vs_oam.csv).
+
+Resultado (2026-12-01): n = 0, media y p90 de |dif_pct| sin dato. Ninguna
+de las vialidades prioritarias alcanza 30 % de cobertura OAM. La mayor
+intersección es Boulevard Solidaridad con unos 1.7e3 m² de zona (0.1 %);
+las demás no intersectan. El CSV queda solo con encabezado. No se baja el
+umbral para forzar muestras. La comparación se activará si OAM publica más
+imágenes (rerun reanuda y no recalcula filas existentes).
+
+Cuando haya filas, el resumen se reporta como consistencia entre imágenes,
+no verdad de campo: dos clasificaciones de imágenes de fechas y resolución
+distintas pueden diferir por cambios reales de la vía entre 2010 y 2020.
+
+## Lote INEGI prioritarias + Periférico Sur (issue #126, motor 45634f6, 2026-12-02)
+- 52 vialidades, 0 errores del motor. Tiempo total de cómputo: 1831 s (suma de `tiempo_s`).
+- m2 medido 5 105 819; inferido 45 999; incierto 1 050 096; estimado 253 599 (`docs/evaluacion/prioritarias_inegi.csv`).
+- Cobertura de imagen 0 % (sin ortofoto INEGI): Calle Nayarit, Calle José Carmelo, Paseo Río Sonora Norte/Sur,
+  Camino del Seri, Boulevard Francisco Serna, Avenida Mazatán, Avenida Quintana Roo.
+- m2/m fuera de [6,60] (criterio provisional): Calle Leandro P. Gaxiola 5.78, Vado del Río 4.69 y las de cobertura 0 con 0.0.
+- Sin referencia independiente: son cifras del motor, no validación de precisión.
+
+> 2026-12-02: las 8 vías con 0 % de cobertura se debían a una TopologyException en la hoja H12D41d1 (corregido en `contexto._interseccion_robusta`); re-medidas, 100 % de cobertura.
+## Indicadores automáticos de consistencia, 51 prioritarias (issue #129, 2026-12-02)
+
+**No es verdad de campo.** Son chequeos internos de coherencia sobre la medición unificada con ortofotos INEGI 2010
+([`validar_prioritarias.py`](../scripts/validar_prioritarias.py), [`validacion_prioritarias.csv`](evaluacion/validacion_prioritarias.csv)).
+Una vía "confiable" solo significa que no disparó alertas; no implica error < 5 %. Umbrales heurísticos sin fuente
+(constantes en `platinus/validacion.py`). Indicadores: m²/m vs. rango de ancho por carriles OSM (con holgura 0.8×–1.5×),
+fracción incierta, p90/p10 del ancho local (segmentos de 25 m), coherencia entre calzadas de sentido único, aviso de
+tramos sin evidencia en imagen antigua (solo bandera; el área no se expone fuera de `unificada`) y diferencia entre hojas
+contiguas medidas por separado en el solape (≥ 2000 m², máx. 3 pares por vía; consistencia, no verdad).
+
+Resultado (n = 51): confiable 1, revisar 41, insuficiente 9.
+- Insuficiente (imagen explica < 50 % del total; casi todo estimado/incierto): Calle Nayarit, Calle José Carmelo, Paseo Río
+  Sonora Norte y Sur, Camino del Seri, Vado del Río, Boulevard Francisco Serna, Avenida Mazatán, Avenida Quintana Roo.
+- Motivos de "revisar" (una vía puede tener varios): m²/m fuera del esperado 34, incierto > 15 % 15, tramos sin evidencia
+  2010 9, calzadas incoherentes 6, hojas difieren > 15 % 6, saltos de ancho 5.
+- Lectura: m²/m fuera de rango suele indicar carriles OSM subetiquetados, bahías o cruces, no necesariamente error; hay
+  que contrastar con referencia independiente (#117). Medido, inferido, estimado e incierto se mantienen separados en el CSV.

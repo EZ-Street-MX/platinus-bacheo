@@ -3,6 +3,11 @@
 # Lo invoca el hook SessionStart y el setup script del entorno cloud.
 set -u
 RTK_VERSION="v0.49.0"   # edición OSS (Apache-2.0), sin motor BUSL
+# Dependencias del proyecto: solo si faltan (evita reinstalar y diagnósticos manuales al iniciar)
+if ! python3 -c "import rasterio, shapely, pyproj, osmium" >/dev/null 2>&1; then
+  ( cd "$(dirname "$0")/.." && pip install -q -e ".[dev]" osmium >/dev/null 2>&1 ) \
+    && echo "[setup] deps OK" || echo "[setup] deps: fallo pip"
+fi
 BIN="$HOME/.local/bin"; mkdir -p "$BIN"
 export PATH="$BIN:$HOME/.cargo/bin:$PATH"
 

@@ -13,7 +13,7 @@ _MAX_ENTRADAS = 128
 _MAX_BYTES = 32 * 1024**2
 _MAX_DISCO = 256 * 1024**2
 _TTL_S = 7 * 86400
-CACHE_VERSION = 2  # incrementar al cambiar el algoritmo para invalidar cachés viejas
+CACHE_VERSION = 3  # incrementar al cambiar el algoritmo para invalidar cachés viejas
 _TIPOS_CONFIG = (int, float, str, bool, tuple, list, dict, frozenset, set)
 _EXT_MOSAICO = {".tif", ".tiff", ".vrt"}
 

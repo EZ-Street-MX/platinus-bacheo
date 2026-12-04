@@ -44,13 +44,21 @@ def extension(ruta: Path) -> tuple[float, float, float, float]:
         return transform_bounds(src.crs, "EPSG:4326", *src.bounds)
 
 
-def tesela_png(ruta: Path, z: int, x: int, y: int) -> bytes:
+def limites_tesela(z: int, x: int, y: int) -> tuple[float, float, float, float]:
+    """Límites (oeste, sur, este, norte) de la tesela XYZ en EPSG:3857."""
     if not 0 <= z <= 24 or not 0 <= x < 2**z or not 0 <= y < 2**z:
         raise ValueError("Índice de tesela XYZ fuera de rango")
     mitad = math.pi * 6378137
     lado = 2 * mitad / 2**z
     oeste, norte = -mitad + x * lado, mitad - y * lado
-    transform = from_bounds(oeste, norte - lado, oeste + lado, norte, 256, 256)
+    return oeste, norte - lado, oeste + lado, norte
+
+
+def tesela_rgba(ruta: Path, z: int, x: int, y: int,
+                resampling: Resampling = Resampling.bilinear) -> np.ndarray:
+    """Tesela 256x256x4 uint8 (alfa 0 fuera de la hoja) de un ráster RGB, vía WarpedVRT."""
+    oeste, sur, este, norte = limites_tesela(z, x, y)
+    transform = from_bounds(oeste, sur, este, norte, 256, 256)
     with rasterio.open(ruta) as src:
         tiene_alfa = ColorInterp.alpha in src.colorinterp
         with WarpedVRT(
@@ -60,14 +68,18 @@ def tesela_png(ruta: Path, z: int, x: int, y: int) -> bytes:
             width=256,
             height=256,
             add_alpha=not tiene_alfa,
-            resampling=Resampling.bilinear,
+            resampling=resampling,
         ) as vrt:
             datos = vrt.read([1, 2, 3])
             alfa = vrt.read(vrt.colorinterp.index(ColorInterp.alpha) + 1)
     if datos.dtype == np.uint16:
         datos = datos // 257
     alfa = np.where(alfa > 0, 255, 0)
-    imagen = np.concatenate((datos, alfa[None])).transpose(1, 2, 0).clip(0, 255).astype(np.uint8)
+    return np.concatenate((datos, alfa[None])).transpose(1, 2, 0).clip(0, 255).astype(np.uint8)
+
+
+def tesela_png(ruta: Path, z: int, x: int, y: int) -> bytes:
+    imagen = tesela_rgba(ruta, z, x, y)
     archivo = BytesIO()
     Image.fromarray(imagen).save(archivo, format="PNG")
     return archivo.getvalue()

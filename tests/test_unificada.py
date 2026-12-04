@@ -23,7 +23,7 @@ def entorno(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _registrar(carpeta, x_ini=X0 - 100.0, x_fin=X0 + 500.0, nombre="a"):
+def _registrar(carpeta, x_ini=X0 - 100.0, x_fin=X0 + 500.0, nombre="a", pavimento_fin=None, historica=False):
     """Ortofoto sintética: suelo saturado + dos calzadas de 7 m (ejes Y0±10) desde X0 hasta x_fin."""
     carpeta.mkdir(exist_ok=True)
     y_max = Y0 + 100.0
@@ -32,8 +32,9 @@ def _registrar(carpeta, x_ini=X0 - 100.0, x_fin=X0 + 500.0, nombre="a"):
     rgb[:] = (180, 150, 110)
     col = lambda x: int(round((x - x_ini) / GSD))  # noqa: E731
     fila = lambda y: int(round((y_max - y) / GSD))  # noqa: E731
+    ultima_columna = col(x_fin if pavimento_fin is None else pavimento_fin)
     for yc in (Y0 + 10, Y0 - 10):
-        rgb[fila(yc + 3.5) : fila(yc - 3.5), col(X0) : col(x_fin)] = 70
+        rgb[fila(yc + 3.5) : fila(yc - 3.5), col(X0) : ultima_columna] = 70
     tif = carpeta / f"{nombre}.tif"
     with rasterio.open(
         tif, "w", driver="GTiff", height=h, width=w, count=3, dtype="uint8", crs="EPSG:32612",
@@ -41,7 +42,12 @@ def _registrar(carpeta, x_ini=X0 - 100.0, x_fin=X0 + 500.0, nombre="a"):
     ) as dst:  # fmt: skip
         dst.write(np.moveaxis(rgb, -1, 0))
     tif.with_suffix(".json").write_text(
-        json.dumps({"id": nombre, "fuente": "sintetico", "licencia": "CC0", "fecha": "2026-01-01"})
+        json.dumps({
+            "id": nombre,
+            "fuente": "sintetico",
+            "licencia": "INEGI-libre-uso" if historica else "CC0",
+            "fecha": "2010-01-01" if historica else "2026-01-01",
+        })
     )
 
 
@@ -56,6 +62,13 @@ def test_mitad_medida_mitad_estimada_sin_doble_conteo(entorno):
     assert m2["estimado"] == pytest.approx(3500, rel=0.06)
     assert m2["estimado"] + m2["incierto"] == pytest.approx(7000, rel=0.06)
     assert v["cobertura_imagen_pct"] == pytest.approx(50, abs=5)
+    inc = v["geometrias_categorias"]["incierto"]  # contrato del mapa: FeatureCollection con causa
+    assert inc["type"] == "FeatureCollection" and inc["features"]
+    assert sum(f["properties"]["area_m2"] for f in inc["features"]) == pytest.approx(m2["incierto"], rel=0.01)
+    assert all({"causa", "metodos", "confianza"} <= set(f["properties"]) for f in inc["features"])
+    assert v["incierto_causas_m2"]
+    assert v["rango_no_confirmado_m2"] == [m2["incierto"]] * 2
+    assert v["rango_no_confirmado_m2"] != v["rango_bruta_m2"]
     lo, hi = v["estimado_intervalo_m2"]
     assert lo < m2["estimado"] < hi
     assert hi == pytest.approx(m2["estimado"] * config.EST_FACTOR_SUPERIOR, rel=0.01) or hi > m2["estimado"]
@@ -162,3 +175,41 @@ def test_api_medir_auto_y_kmz(entorno, monkeypatch):
     assert r.status_code == 200 and r.json()["vialidades"][0]["m2_por_categoria"]["medido"] > 0
     k = c.get("/api/medir_auto/Bulevar Prueba.kmz")
     assert k.status_code == 200 and k.content[:2] == b"PK"
+
+
+def test_inegi_historica_sin_calzada_visible_en_media_imagen(entorno):
+    ortos = entorno / "orto"
+    _registrar(ortos, x_fin=X0 + 1000, pavimento_fin=X0 + 500, historica=True)
+    v = unificada.medir_vialidad("Bulevar Prueba", fetch=fetch_falso, carpeta=ortos)["vialidades"][0]
+    m2 = v["m2_por_categoria"]
+    assert m2["medido"] == pytest.approx(7000, rel=0.06)
+    assert m2["incierto"] == pytest.approx(7000, rel=0.06)
+    assert m2["estimado"] < 1
+    assert any("posible obra posterior" in a for a in v["advertencias"])
+    calib = json.loads((entorno / "calib.json").read_text())
+    assert calib["tramos"]["bulevar prueba"]["estimado_m2"] == pytest.approx(7000, rel=0.06)
+
+
+def test_historica_distingue_vacio_de_imagen_sin_calzada(entorno):
+    from shapely.geometry import box
+
+    from platinus import corridor, geo
+
+    corr = corridor.identificar("Bulevar Prueba", fetch=fetch_falso)
+    zona_actual = box(X0, Y0 - 14, X0 + 1000, Y0 + 14)
+    # Izquierda: imagen clasificada sin pavimento. Derecha: no hay dato.
+    tierra = box(X0 - 1, Y0 - 15, X0 + 500, Y0 + 15)
+    r = {"geometrias_clases": {"otro": geo.a_geojson(tierra)}}
+    dudosa = unificada._tramos_sin_evidencia(corr, zona_actual, r)
+    assert dudosa.intersection(box(X0, Y0 - 15, X0 + 500, Y0 + 15)).area > 5000
+    assert dudosa.intersection(box(X0 + 501, Y0 - 15, X0 + 1000, Y0 + 15)).is_empty
+
+
+def test_lote_sin_calibrar_conserva_areas_repetibles(entorno):
+    carpeta = entorno / "orto"
+    _registrar(carpeta)
+    kwargs = {"fetch": fetch_falso, "carpeta": carpeta, "registrar_calibracion": False}
+    a = unificada.medir_auto("Bulevar Prueba", **kwargs)
+    b = unificada.medir_auto("Bulevar Prueba", **kwargs)
+    assert a["vialidades"][0]["m2_por_categoria"] == b["vialidades"][0]["m2_por_categoria"]
+    assert not (entorno / "calib.json").exists()

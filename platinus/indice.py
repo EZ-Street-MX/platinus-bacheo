@@ -7,13 +7,15 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
+import shapely
 from pyproj import Transformer
 from shapely.geometry import LineString, box, shape
-from shapely.ops import transform as reproyectar
 
-from . import config, exclusiones, names, overpass
+from . import alias, config, exclusiones, names, overpass
 
 _CLASES = sorted(config.CLASES_INCLUIDAS | {"service", "road", "track"})
 _FILTRO = "|".join(_CLASES)
@@ -98,7 +100,7 @@ def _leer_pbf(ruta, bbox):
                 except (RuntimeError, osmium.InvalidLocationError):
                     continue
                 if g.intersects(zona):
-                    g = reproyectar(transformar, g).buffer(0)
+                    g = shapely.transform(g, lambda a: np.column_stack(transformar(*a.T))).buffer(0)
                     if not g.is_empty:
                         poligonos[via.id] = exclusiones.tipo_de(via.tags), g
             continue
@@ -197,6 +199,15 @@ def buscar(nombre: str, *, ruta: Path | None = None) -> dict:
         db.create_function("coincide", 1, lambda n: bool(patron and patron.search(n)), deterministic=True)
         db.execute("CREATE TEMP TABLE objetivos (id INTEGER PRIMARY KEY)")
         db.execute("INSERT OR IGNORE INTO objetivos SELECT way_id FROM nombres WHERE coincide(normalizado)")
+        if (a := alias.resolver(nombre)) is not None:
+            normalizados = [names.normalize(n) for n in a.nombres_osm]
+            db.executemany(
+                "INSERT OR IGNORE INTO objetivos SELECT way_id FROM nombres WHERE normalizado = ?",
+                ((n,) for n in normalizados),
+            )
+            db.executemany(
+                "INSERT OR IGNORE INTO objetivos SELECT id FROM ways WHERE id = ?", ((i,) for i in a.way_ids)
+            )
         objetivos = db.execute("""
             SELECT id, tags_json, nodes_json, geom_json
             FROM objetivos JOIN ways USING (id) ORDER BY id
@@ -217,3 +228,26 @@ def buscar(nombre: str, *, ruta: Path | None = None) -> dict:
         elements.extend(_elementos(cruces, geometria=False))
         meta = json.loads(db.execute("SELECT json FROM metadatos").fetchone()[0])
     return {"elements": elements, "osm3s": {"timestamp_osm_base": meta["fecha_snapshot"]}, "_platinus": meta}
+
+
+@lru_cache(maxsize=2)
+def _red_utm(ruta: str) -> tuple[list[dict], tuple]:
+    """Todos los ways del índice en UTM + STRtree (se carga una vez por proceso)."""
+    a_utm = Transformer.from_crs(config.CRS_GEO, config.CRS_CALCULO, always_xy=True).transform
+    filas, lineas = [], []
+    with closing(sqlite3.connect(Path(ruta).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        for way_id, tags, geom in db.execute("SELECT id, tags_json, geom_json FROM ways"):
+            g = json.loads(geom)
+            if len(g) < 2:
+                continue
+            xs, ys = a_utm([p["lon"] for p in g], [p["lat"] for p in g])
+            lineas.append(LineString(list(zip(xs, ys, strict=True))))
+            filas.append({"id": way_id, "tags": json.loads(tags)})
+    return filas, (shapely.STRtree(lineas), lineas)
+
+
+def lineas_cercanas(geom, radio_m: float, *, ruta: Path | None = None) -> list[tuple[int, dict, LineString]]:
+    """Ways del índice (id, tags, línea UTM) a <= radio_m de `geom` (UTM). Lectura local, sin red."""
+    filas, (arbol, lineas) = _red_utm(str(config.RUTA_INDICE if ruta is None else ruta))
+    idx = arbol.query(geom.buffer(radio_m), predicate="intersects")
+    return [(filas[i]["id"], filas[i]["tags"], lineas[i]) for i in idx]

@@ -83,10 +83,10 @@ def medir_calzada(asfalto, vias, gsd: float):
             cortes = shapely.intersection(lineas, local)
             for i in range(n):
                 tr = _tramos_radiales(cortes[i], pos[i, 0], pos[i, 1])
-                anchos[k, i] = min(_longitud_contigua(tr, config.HUECO_MAX_M), cota)
+                anchos[k, i] = min(_longitud_contigua(tr, config.m_gsd(config.HUECO_MAX_M, gsd)), cota)
         valido = anchos.sum(0) > 0
         w = np.where(valido, anchos, np.nan)
-        topes = [_mediana_movil(w[k], n_vent) + config.TOLERANCIA_ANCHO_M for k in (0, 1)]
+        topes = [_mediana_movil(w[k], n_vent) + config.m_gsd(config.TOLERANCIA_ANCHO_M, gsd) for k in (0, 1)]
         wc = np.where(valido, np.minimum(anchos, np.where(np.isfinite(topes), topes, 0.0)), 0.0)
         for i in np.flatnonzero(valido):
             hp = paso_real / 2

@@ -127,7 +127,10 @@ def _pesos(h: int, w: int) -> np.ndarray:
     return np.outer(fy, fx)
 
 
-def mosaico(probs: Iterable[tuple[Tesela, np.ndarray]], ruta_ref: Path, destino: Path) -> Path:
+def mosaico(
+    probs: Iterable[tuple[Tesela, np.ndarray]], ruta_ref: Path, destino: Path, *,
+    compress: str | None = "deflate",
+) -> Path:
     """Fusiona (K,H,W) float32 por tesela con promedio ponderado; 0 donde no hay cobertura."""
     with rasterio.open(ruta_ref) as ref:
         h, w, perfil_crs, perfil_tr = ref.height, ref.width, ref.crs, ref.transform
@@ -146,13 +149,13 @@ def mosaico(probs: Iterable[tuple[Tesela, np.ndarray]], ruta_ref: Path, destino:
         peso[r : r + th, c : c + tw] += pw
     if acum is None:
         raise ValueError("no hay teselas para fusionar")
-    out = np.divide(acum, peso, out=np.zeros_like(acum), where=peso > 0).astype(np.float32)
+    np.divide(acum, peso, out=acum, where=peso > 0)
     destino = Path(destino)
     with rasterio.open(
-        destino, "w", driver="GTiff", height=h, width=w, count=out.shape[0], dtype="float32",
-        crs=perfil_crs, transform=perfil_tr, compress="deflate",
+        destino, "w", driver="GTiff", height=h, width=w, count=acum.shape[0], dtype="float32",
+        crs=perfil_crs, transform=perfil_tr, **({"compress": compress} if compress else {}),
     ) as dst:  # fmt: skip
-        dst.write(out)
+        dst.write(acum)
     return destino
 
 

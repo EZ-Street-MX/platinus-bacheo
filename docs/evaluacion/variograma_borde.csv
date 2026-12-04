@@ -1,0 +1,4 @@
+clase_ancho,vias,pares,ell_m,sigma_b_m,ell_inf_m,ell_sup_m,sigma_b_inf_m,sigma_b_sup_m,replicas_validas,fuente,sigma_mapillary_m
+<12,12,557,,,,,,,0,anchos_fusionados.csv,5.29
+12–15,7,32,,,,,,,0,anchos_fusionados.csv,5.29
+>=15,11,321,,,,,,,0,anchos_fusionados.csv,5.29

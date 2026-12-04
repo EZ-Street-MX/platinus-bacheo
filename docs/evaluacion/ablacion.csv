@@ -1,0 +1,8 @@
+componente,n_vias,d_medido_m2,d_inferido_m2,d_incierto_m2,d_incierto_pct,d_tiempo_s
+sin_coreg_eje,7,-3445,-56,9591,3.3,48
+sin_corte_gap,7,0,3125,-3176,-1.1,27
+sin_corte_salto_ancho,7,0,3134,-3130,-1.1,41
+sin_corte_topologia,7,0,44,-42,-0.0,-15
+sin_cota_adaptativa,7,-269374,-3745,286319,99.7,27
+sin_existencia,7,16546,1371,-20175,-7.0,39
+sin_tramos_evidencia,7,17616,2275,-35759,-12.4,23

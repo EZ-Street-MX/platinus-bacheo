@@ -1,5 +1,4 @@
 # HANDOFF — estado para la siguiente sesión
-
 **Fecha:** 2026-12-01 · **Base:** `main` · Reglas: `AGENTS.md` · Pendientes: `TASKS.md` · Decisiones: `docs/DECISIONS.md`
 
 ## Qué hace PLATINUS hoy
@@ -13,35 +12,49 @@
 - Ejecutar: `pip install -e ".[dev]"`; índice `python -m scripts.build_index --pbf data/sonora.osm.pbf`
   (extracto en download.openstreetmap.fr; **reconstruir tras cambios en `names.py`**); `uvicorn platinus.api:app`.
 
-## Hallazgo más importante (siguiente paso)
-**Ortofotos INEGI 1:10 000, 1 m, color, vuelo ≈2010**, gratuitas y descargables sin cuenta (términos INEGI con atribución).
-Método completo: `docs/research/inegi-ortofotos.md` (API de catálogo por punto, patrón `.../geografia/ortofoto_1_10/<UPC>_b.zip`,
-lectura del `.bil` y georreferencia), scripts en `scripts/poc/inegi/`. Hojas en color de Hermosillo: H12D41 d2, d3, d4, e1, e3, a4, b3
-(faltan revisar c, f, d1, e2, e4, H12D31, H12D42).
-Prueba Periférico Sur (zona común): INEGI 1 m **13,278 m²** vs OAM 6.5 cm **12,954 m²** → **+2.5 %**, IoU 0.74, desfase ≈2 m.
-Consistencia entre imágenes (n=1 tramo, 10 años de diferencia), **no** exactitud de campo.
-**Pendiente inmediato:** `platinus/fuente_inegi.py` (catálogo → descarga → BIL→GeoTIFF → registro), integrarlo al vigía y a
-`unificada` (prioridad: menor GSD, luego más reciente; advertir imagen > 5 años) y medir Solidaridad completo. Agente detenido sin código.
+## INEGI 1 m implementado (2026-12-01)
+`platinus/fuente_inegi.py`: catálogo por rejilla (41 hojas color 1 m, vuelo 2010, cubren toda la ciudad; caché
+`data/inegi_catalogo.json`) → ZIP → BIL→GeoTIFF → registro. `unificada` descarga sola las hojas faltantes (`AUTO_INEGI`,
+apagado en CI) y une hojas contiguas como mosaico VRT (`_campanas`). CLI: `python -m platinus.fuente_inegi "<vía>"`.
+Segmentación corregida (DECISIONS #25): sin 2 grupos, asfalto = cercano a la referencia del eje en V y r−b.
+Cota saturada (asfalto sigue más allá de la cota OSM, fuera de otra calzada y de nodos de cruce) → `incierto`.
 
-## Resultados reales actuales
-| Vialidad | Medido | Estimado (intervalo) | Incierto | Cobertura imagen |
-|---|---|---|---|---|
-| Periférico Sur (OAM) | 13,369 + 9 inferido | 13,849 | 1,295 | 37 % |
-| Bulevar Solidaridad | 0 | 501,062 (436,409–994,171) | 16,210 | 0 % |
-El estimado por carriles OSM salió −49.6 % vs imagen en el único tramo con verdad; usar solo como estimado.
+## Resultados reales actuales (INEGI 2010, sin validación de campo)
+| Vialidad | Medido | Incierto | Estimado | Cobertura | Corredor |
+|---|---|---|---|---|---|
+| Periférico Sur | 48,660 | 2,883 | 0 | 100 % | 1.5 km |
+| Bulevar Solidaridad | 723,839 | 87,234 | 5,484 | 98.9 % | 20.1 km |
+INEGI vs OAM zona común: +2.5 % (n=1). Estimado OSM subestima ×2.8 (calibración n=1). Imagen de 2010: obras posteriores no aparecen.
 
 ## Descartado con prueba (no repetir; detalle en `docs/research/`)
-Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS (6–7 m/px; GeoEye/WorldView
+Huellas de edificios Overture, Sentinel-2 (desmezcla y superresolución: MAE ≈6 m), INEGI WMS/SIIV/post-2010 (6–10 m/px; GeoEye/WorldView
 solo contornos), Satellogic EarthView (sin cobertura), Overture anchos (43/58,988), SAR Umbra/Capella (0 escenas),
 trazas GPS OSM (densidad), KartaView (0 fotos), Esri/Google (términos prohíben extracción), Planet NICFI/NASA/ESA (requisitos).
-Video y captura manual: excluidos por el usuario.
+
+## Motor actual v8 (2026-12-03) — cadena v3→v8 con evidencia en docs/research/; decisión: panel-decision.md
+v3 Otsu (FP huellas 24.9→4.6 %), v4 oclusión, v5 terreno→rechazado, v6 borde por escalón (Mapillary eval: sesgo +5.9→+0.9 m,
+MAE 8.1→4.6 m; por clase: auditoria-panel.md), v7 límite físico MDS INEGI 1.5 m (mds-limite-fisico.md; MDS refutó v5 en todas
+las clases: mds-refutacion.md), v8 asfalto saturado de vías OSM vecinas → excluido (incierto-51-causa1.md; medido igual).
+Oficial = RANGO v8–v5 SIN doble conteo (unión, scripts/total_union_51.py): 4.22–5.39 M m² + 1.08 M incierto
+(suma por vía 4.31–5.50 + 1.09; rango_m2_v8.csv). Auditoría 51: auditoria-51.md (Río Sonora N/S comparten 29 k m²).
+Ciudad (en pausa, foco 51 por el usuario): poblar_ciudad.py / poblar_sin_nombre.py reanudables (ciudad-completa.md);
+expansión 2010→2017 Landsat 108 km, 2017→2025 23 km (expansion-ciudad.md); vista Ciudad + teselas (capa_ciudad.py).
+Mapa de imágenes (toda la ciudad): INEGI 2010 1 m, S2 2025 10 m, OAM 2020 (parcial), Mapillary (env MLY) — imagenes.py, mapillary.js.
+Ref. real única: licitación Colosio 2018 (+29 % v7; desglose colosio-licitacion.md: 9.2 % del asfalto está en bocacalles).
+Apagados con evidencia negativa: sombra-bordillo (v8s), techos, concreto 1 m, Codex #140. Codex integrados #142,#148–151,#155–157.
+2026-12-04 experimentales (no oficiales): v10x4 continuidad de franjas (+68 k m², continuidad-franjas.md); v11x borde por banda
+axial (−5 % vs v10x4, mejora no significativa; medido-frontales.md: a 1 m/px tierra≈asfalto, siguiente = límite de lote geométrico).
+Validación licitaciones 9/11 (PRUEBA n=4, sesgo +24 %). Negativos: GEE/Colab sin VHR (gee-colab.md), AlphaEarth, Mapillary <2019.
+Calibración pendiente del usuario: 30 puntos regla Google Earth Pro (docs/evaluacion/ge_*.csv/kml, partición congelada).
 
 ## Bloqueos
-- Sin referencia independiente (campo o trazado humano) no se puede afirmar error < 5 %.
-- Hugging Face Space: cupo CPU gratuito agotado; la app corre local con Docker.
-- Codex sin issues activos (#91–#93 `en-pausa`). ChatGPT/Claude local: #12, #64, #81, #95, #112, #114 abiertos.
+- Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
 
 ## Siguiente IA debe
-1. Implementar `fuente_inegi.py` + integración (arriba) y medir Solidaridad y Periférico Sur con INEGI.
-2. Comparar INEGI vs OAM en más tramos si aparecen; recalibrar intervalo del estimado (`unificada.calibrar_estimado`).
-3. Revisar la mesa #112 y responder críticas; mantener `TASKS.md`.
+1. PRIORIDAD: imagen/medición reciente (2023+). Buscado y sin fuente libre VHR (docs/research/recientes-*.md, alt-*.md):
+   OAM solo 0.3 km² (2020); Maxar Open/Umbra/Capella/PC/Copernicus 0; gobierno MX no publica (Catastro tiene vuelo interno).
+   CSDA WV3 (62 escenas 0.31 m): EULA solo investigadores con fondos NASA → NO usar (rehusado; recientes-catalogos.md).
+   Pendiente: token Mapillary nuevo para ~10 vías con 20–47 % cobertura (scripts/calle_lote.py --min-pct 20).
+   Mapillary (token del usuario, solo env MLY): 51 vías ≥80 % cobertura en 10; ancho 2D por calzada ≈ +21 % vs 2010 (n=12),
+   3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
+   Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.

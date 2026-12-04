@@ -3,10 +3,11 @@
 Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` issue. Historial completo: git log y PRs.
 
 ## Prioridad 1 — medición automática con imágenes INEGI 1 m
-- [ ] `platinus/fuente_inegi.py`: catálogo por rejilla de puntos, descarga, BIL→GeoTIFF, registro (método: `docs/research/inegi-ortofotos.md`)
-- [ ] Integrar INEGI al vigía y a `unificada` (prioridad menor GSD/más reciente; advertencia de fecha > 5 años)
-- [ ] Medir Solidaridad, Periférico Sur y el resto de bulevares con INEGI; documentar en `docs/VALIDACION.md`
-- [ ] Detectar automáticamente obras posteriores a 2010 (comparar INEGI vs OSM/OAM; marcar incierto)
+- [x] `platinus/fuente_inegi.py`: catálogo por rejilla de puntos, descarga, BIL→GeoTIFF, registro (método: `docs/research/inegi-ortofotos.md`)
+- [x] Integrar INEGI al vigía y a `unificada` (prioridad menor GSD/más reciente; advertencia de fecha > 5 años)
+- [x] Medir Solidaridad y Periférico Sur (HANDOFF) · [ ] resto de bulevares con INEGI; documentar en `docs/VALIDACION.md`
+- [ ] Detectar obras posteriores a 2010 → Codex #118 · lotes → Codex #119 · referencia → ChatGPT #117
+- [x] DECISIONS #25: cota saturada → incierto · [ ] parámetros px escalados por GSD
 
 ## Prioridad 2 — validación y calibración
 - [ ] Referencia independiente (campo o trazado humano) para medir error real — bloqueado por condición de cero trabajo manual
@@ -22,3 +23,14 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 
 ## Mantenimiento
 - [ ] Revisión mensual de herramientas de optimización (próxima 2027-01)
+
+## Frentes en paralelo (2026-12-02) — PR de integración #131
+- A integración/merge (Claude dirección) · B lote+tiempos #126 `claude/frente-b-lote` · C investigación #127 (ChatGPT; sin actividad en #117)
+- D visión 1 m #128 `claude/frente-d-vision` · E validación #129 `claude/frente-e-validacion` · F rendimiento #130 (Claude)
+- Operación normal sin LLM: verificado (`grep` sin clientes LLM en `platinus/`).
+
+- [~] (codex, #139) Flujo de autoetiquetado y evaluación listo en borrador; faltan las hojas exactas del banco.
+- [~] (codex, #147) Lint de scripts en CI, PR para revisión.
+- [~] (codex, #145) Métricas de borde y área compartidas, PR para revisión.
+- [~] (codex, #146) Filtrar estimaciones sin evidencia de calzada, PR para revisión.
+- [~] (codex, 2026-12-03; #141) Exportación local de las capas de ciudad, PR para revisión.

@@ -13,16 +13,19 @@ L = 400.0
 GSD = 0.1
 
 
-def _escena(road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None):
+def _escena(
+    road, ejes, *, ocultos=(), sombra=None, follaje=None, nopav=None, topologia=None, gsd=GSD, otras_vias=None
+):
     """road: calzada real; ocultos: partes no visibles; el fondo 'otro' rodea la calzada."""
     visible = road
     for o in ocultos:
         visible = visible.difference(o)
     fondo = box(X0 - 50, Y0 - 150, X0 + L + 50, Y0 + 150).difference(road)
     otro = fondo.difference(follaje or Point())
-    ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro}
+    ev = {"sombra": sombra, "follaje": follaje, "nopavimento": nopav, "otro": otro, "topologia": topologia,
+          "otras_vias": otras_vias}  # fmt: skip
     vias = [(i + 1, e, 20.0) for i, e in enumerate(ejes)]
-    return contexto.reconstruir(visible, vias, GSD, ev)
+    return contexto.reconstruir(visible, vias, gsd, ev)
 
 
 def _recta():
@@ -77,9 +80,52 @@ def test_curva_con_sombra():
 def test_interseccion_en_cruz_no_cuenta_la_calle_transversal():
     eje, road = _recta()
     cruz = box(X0 + 200, Y0 - 100, X0 + 212, Y0 + 100)  # calle transversal de 12 m
-    r = _escena(road.union(cruz), [eje])
+    r = _escena(road.union(cruz), [eje], topologia=[Point(X0 + 206, Y0)])  # nodo de cruce OSM
     assert r["directo"].area == pytest.approx(12 * L, rel=0.02)
     assert r["excluido"].area > 1500  # brazos de la calle transversal
+
+
+def test_cruce_sin_nodo_osm_es_incierto_no_medido():
+    """Asfalto que sigue más allá de la cota sin nodo que lo explique: borde desconocido -> incierto."""
+    eje, road = _recta()
+    cruz = box(X0 + 200, Y0 - 100, X0 + 212, Y0 + 100)
+    r = _escena(road.union(cruz), [eje])
+    assert r["directo"].area + r["incierto"].area == pytest.approx(12 * L, rel=0.02)
+    assert 0 < r["incierto"].area <= 12 * 12 + 2 * 12 * 5  # solo las estaciones del cruce
+
+
+def test_calzada_mas_ancha_que_la_cota_con_borde_claro_es_medida():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 30, X0 + L, Y0 + 30)  # 60 m reales, cota 20 m por lado, borde a 30 m < CTX_COTA_MAX_M
+    r = _escena(road, [eje])
+    assert r["directo"].area == pytest.approx(60 * L, rel=0.05)
+    assert r["incierto"].area < 0.05 * 60 * L
+
+
+def test_calzada_mas_ancha_que_la_cota_extendida_va_a_incierto():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 45, X0 + L, Y0 + 45)  # sin terminador antes de 35 m
+    r = _escena(road, [eje])
+    assert r["directo"].area < 0.05 * 90 * L
+    assert r["incierto"].area > 0.5 * 40 * L
+
+
+def test_saturacion_se_detecta_con_gsd_grueso():
+    # con GSD 1 m la sonda de borde queda a cota + 1.5 m: `local` no debe truncarse a cota + 1 m
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 45, X0 + L, Y0 + 45)  # sin terminador: borde real desconocido
+    r = _escena(road, [eje], gsd=1.0)
+    assert r["incierto"].area > 0.5 * 50 * L
+    assert r["directo"].area < 0.5 * 90 * L
+
+
+def test_estacionamiento_contiguo_no_entra_como_medido():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    # calzada 12 m y lote contiguo de 22 m en un tramo (satura la cota de 20 m)
+    road = box(X0, Y0 - 6, X0 + L, Y0 + 6)
+    lote = box(X0 + 100, Y0 + 6, X0 + 300, Y0 + 28)
+    r = _escena(road.union(lote), [eje])
+    assert r["directo"].intersection(lote).area < 0.1 * lote.area
 
 
 def test_camellon_vegetado_no_se_infiere():
@@ -171,3 +217,25 @@ def test_calzadas_paralelas_solapadas_no_infieren_en_el_solape():
     assert r["inferido_sombra"].area + r["incierto"].area > 0
     solape = r["zonas_via"][1].intersection(r["zonas_via"][2])
     assert r["inferido_sombra"].intersection(solape).area < 1.0
+
+
+def test_interseccion_robusta_tolera_geometria_invalida():
+    from shapely.geometry import Polygon as P
+
+    from platinus import contexto
+
+    lazo = P([(0, 0), (10, 10), (10, 0), (0, 10)])  # autointersección: GEOS falla sin make_valid
+    r = contexto._interseccion_robusta(lazo, P([(0, 0), (10, 0), (10, 10), (0, 10)]))
+    assert abs(r.area - 50.0) < 1e-6
+
+
+def test_asfalto_saturado_sobre_otra_via_osm_se_excluye_no_se_mide():
+    eje = LineString([(X0, Y0), (X0 + L, Y0)])
+    road = box(X0, Y0 - 45, X0 + L, Y0 + 45)  # sin terminador: satura
+    transv = LineString([(X0 + 200, Y0 - 60), (X0 + 200, Y0 + 60)])
+    base = _escena(road, [eje], gsd=1.0)
+    r = _escena(road, [eje], gsd=1.0, otras_vias=[(transv, 8.0)])
+    assert r["excluido"].area > base["excluido"].area + 400  # franja transversal fuera de la cota propia
+    assert r["incierto"].area < base["incierto"].area - 400
+    assert r["directo"].area == pytest.approx(base["directo"].area, rel=1e-6)  # nada se promueve a medido
+    assert r["excluido"].difference(base["excluido"]).difference(transv.buffer(8.5)).area < 1.0

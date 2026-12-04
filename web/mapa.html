@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLATINUS · Mapa de diagnóstico</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+#mlyPanel{position:fixed;z-index:2000;right:0;top:0;bottom:0;width:min(420px,100vw);background:#fff;box-shadow:-2px 0 8px #0005;display:flex;flex-direction:column}
+#mlyPanel[hidden]{display:none}
+#mlyPanel .mlyCab{padding:6px 8px;font-size:12px;position:relative}
+#mlyPanel .mlyCab small{display:block}
+#mlyCerrar{position:absolute;right:4px;top:2px;font-size:20px}
+#mlyVisor{flex:1;min-height:200px;position:relative}
+@media(max-width:700px){#mlyPanel{top:auto;height:55vh;width:100vw}}
+html,body{max-width:100%;overflow-x:hidden}
+.top{flex-wrap:wrap;gap:6px}
+.top nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.top nav button,.top nav a{background:transparent;color:#fff;border:1px solid #ffffff88;border-radius:6px;padding:4px 10px;min-height:32px;text-decoration:none;font-size:13px}
+.top nav button[aria-pressed="true"]{background:#fff;color:var(--blue)}
+.barra{background:#fff;border-bottom:1px solid var(--line);padding:8px 12px;position:relative;flex:none}
+.barra label{margin:0 0 3px}
+#sug{position:absolute;left:12px;right:12px;top:100%;z-index:1500;margin:0;padding:0;list-style:none;background:#fff;border:1px solid var(--line);border-radius:0 0 6px 6px;max-height:min(50vh,320px);overflow-y:auto;box-shadow:0 6px 16px #0003}
+#sug li{padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line)}
+#sug li[aria-selected="true"],#sug li:hover{background:var(--blue-l)}
+#sug small{color:var(--mut);white-space:nowrap}
+#mapas{flex:1;min-width:0;display:grid;grid-template-columns:1fr;gap:2px}
+#mapas.lado{grid-template-columns:1fr 1fr}
+#mapas>div{min-height:0}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid #0004}
+.imgCtl{background:#fffd;padding:4px 8px;border-radius:4px;max-width:70vw}.imgCtl input{width:120px;vertical-align:middle}
+#resumen td,#resumen th,#leyenda td,#leyenda th{white-space:normal;text-align:left}
+#resumen td:nth-child(3){white-space:nowrap}
+#resumen td:nth-child(2),#resumen th:nth-child(2),#leyenda td:not(:first-child),#leyenda th:not(:first-child){text-align:right;white-space:nowrap}
+#resumen tbody tr,#leyenda tbody tr{cursor:default}
+label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;margin:0}
+#aviso{background:#fff8e6;border-color:#e6c46a}
+#diag dd{text-align:left;overflow-wrap:anywhere}#diag dl{grid-template-columns:auto 1fr}
+#resumen dd{text-align:right}#resumen li{margin:2px 0}
+.btn{display:inline-block;padding:8px 12px;border:1px solid var(--blue);border-radius:6px;color:var(--blue);text-decoration:none;background:#fff;min-height:36px}
+.btn:hover{background:var(--blue-l)}
+.fuentes li{font-size:11px;color:var(--mut);overflow-wrap:anywhere}
+#ciudad{flex:1;min-height:0;overflow:auto;padding:12px;background:var(--bg)}
+#ciudad .tablewrap{max-height:none;overflow-x:auto;background:#fff}
+#ciudad th{cursor:pointer;user-select:none}
+#ciudad th[aria-sort="ascending"]::after{content:" ▲"}#ciudad th[aria-sort="descending"]::after{content:" ▼"}
+#ciudad td a{color:var(--blue)}
+#ciudad{display:flex;flex-direction:column;gap:10px}#ciudad[hidden]{display:none}
+#ciudadMapaWrap{position:relative;flex:none}#mapC{height:62vh;min-height:320px;border:1px solid var(--line,#ccd);border-radius:6px;background:#e8ecef}
+#ciudadEstado{margin:2px 0 0}
+.cobbar{display:flex;height:14px;background:#dde2e7;border-radius:7px;overflow:hidden}.cobbar i{display:block;height:100%}
+#ciudadRes{list-style:none;margin:6px 0 0;padding:0;max-height:240px;overflow:auto}
+#ciudadRes li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 4px;border-top:1px solid #0001;min-height:40px}
+#ciudadRes button{min-height:40px}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:6px 0}
+.tot div{background:#fff;border:1px solid #0002;border-radius:6px;padding:6px 8px}.tot b{display:block;font-size:16px}
+#ciudadLeyenda label{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0}#ciudadLeyenda input{width:auto;margin:0}
+@media (max-width:820px){#mapC{height:56vh}#ciudad{padding:8px}}
+@media (max-width:820px){
+  main{flex-direction:column;overflow-y:auto}
+  #mapas{flex:none;height:46vh;order:-1}
+  #mapas.lado{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  #panel{position:static;transform:none;height:auto;width:100%;max-width:none;flex:none;overflow:visible;border:0;border-radius:0;box-shadow:none;padding:12px;z-index:auto}
+  .brand small{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">P</span><div><b>PLATINUS</b><small>Mapa de diagnóstico</small></div></div>
+  <nav aria-label="Vistas">
+    <button id="tabVia" aria-pressed="true">Vía</button><button id="tabCiudad" aria-pressed="false">Ciudad</button><a href="/">Análisis</a>
+  </nav>
+</header>
+<div class="barra" id="barra">
+  <label for="via">Buscar vialidad (51 prioritarias de Hermosillo)</label>
+  <input id="via" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug" aria-autocomplete="list" placeholder="Ej. Boulevard Kino">
+  <ul id="sug" role="listbox" hidden></ul>
+  <div id="status" role="status" aria-live="polite"></div>
+</div>
+<main id="vista-via">
+  <aside id="panel" aria-label="Resumen y controles del mapa">
+    <section class="card" id="resumen" aria-live="polite"><h2>Resumen de la vía</h2><p class="small">Elija una vialidad arriba para ver sus m², fechas y advertencias.</p></section>
+    <section class="card" id="aviso" role="note"></section>
+    <section class="card" id="mlyWeb">
+      <h2>Fotos de calle (Mapillary)</h2>
+      <label class="chk"><input type="checkbox" id="mlyWebChk"> Superponer secuencias e imágenes 2023+</label>
+      <div id="mlyWebInfo" class="small" role="status"></div>
+      <div id="mlyLeyendaWeb" class="small"></div>
+    </section>
+    <section class="card" id="mly">
+      <h2>Capas de fotos de calle 2023+</h2>
+      <label class="chk"><input type="checkbox" id="mlyAncho" checked> Ancho actual por tramo (fotos 2023+)</label>
+      <label class="chk"><input type="checkbox" id="mlyCob" checked> Cobertura de fotos recientes</label>
+      <label for="mlyMetodo">Método</label>
+      <select id="mlyMetodo"><option value="imagen">Imagen (segmentación)</option><option value="sfm">3D (SfM)</option></select>
+      <div id="mlyInfo" class="small" role="status"></div>
+      <div id="mlyLeyenda" class="small"></div>
+    </section>
+    <section class="card" id="s2">
+      <h2>Cambio 2017→2025 (Sentinel-2, 10 m)</h2>
+      <label class="chk"><input type="checkbox" id="s2Cambio"> Cambio 2017→2025 (Sentinel-2, 10 m): indicio, no medición</label>
+      <div id="s2Info" class="small" role="status"></div>
+      <div id="s2Leyenda" class="small"></div>
+    </section>
+    <section class="card" id="reciente">
+      <h2>Estimado reciente (no medición 2010)</h2>
+      <label class="chk"><input type="checkbox" id="recCapa"> Estimado reciente (no medición 2010)</label>
+      <div id="recInfo" class="small" role="status"></div>
+      <div id="recLeyenda" class="small"></div>
+    </section>
+    <section class="card" id="leyenda" aria-label="Comparación de motores" hidden></section>
+    <section class="card" id="diag" aria-live="polite"><h2>Diagnóstico</h2><p class="small">Toque un polígono del mapa.</p></section>
+    <details class="card" id="avanzado"><summary>Versiones de motor (avanzado)</summary>
+      <div class="row">
+        <div><label for="motorA">Motor A</label><select id="motorA"></select></div>
+        <div><label for="motorB">Motor B (comparar)</label><select id="motorB"><option value="">— ninguno —</option></select></div>
+      </div>
+      <label for="modo">Comparación</label>
+      <select id="modo"><option value="sup">Superpuesto (B en contorno azul)</option><option value="lado">Lado a lado</option></select>
+      <div class="btns" style="margin-top:10px"><button id="cargar" style="flex:1">Recargar resultado guardado</button>
+        <button id="calcular" title="Solo si no hay resultado guardado; puede tardar">Calcular y guardar</button></div>
+    </details>
+  </aside>
+  <div id="mapas"><div id="mapA" aria-label="Mapa de diagnóstico"></div></div>
+</main>
+<section id="ciudad" hidden aria-label="Ciudad completa">
+  <div class="card" id="ciudadBusca">
+    <label for="ciudadBuscar">Buscar entre todas las vías de la ciudad</label>
+    <input id="ciudadBuscar" maxlength="80" autocomplete="off" placeholder="Ej. Kino, Solidaridad, Colosio" aria-controls="ciudadRes">
+    <ul id="ciudadRes" aria-live="polite" hidden></ul>
+  </div>
+  <div id="ciudadMapaWrap"><div id="mapC" aria-label="Mapa de toda la ciudad"></div><p class="small" id="ciudadEstado" role="status"></p></div>
+  <div class="card" id="ciudadAncho">
+    <label class="chk"><input type="checkbox" id="ciudadAnchoChk"> Ancho actual (fotos 2023+) en vías de la ciudad</label>
+    <p class="small" id="ciudadAnchoInfo">Referencia relativa por tramo de 50 m (método de imagen, sin las 51 prioritarias). Sesgo conocido: +21 % vs 2010 (n=12). No es un m² medido.</p>
+    <div class="small" id="ciudadAnchoLeyenda"></div>
+  </div>
+  <div class="card" id="ciudadRango"><h2>Rango oficial de las 51 vías prioritarias</h2><p class="small">Cargando…</p></div>
+  <div class="card" id="ciudadTotales"><h2>Totales de la ciudad</h2><p class="small">Cargando…</p></div>
+  <div class="card" id="ciudadLeyenda"></div>
+  <details class="card"><summary>Tabla por vía (prioritarias)</summary>
+    <p class="small" id="ciudadFuente"></p>
+    <label for="ciudadFiltro">Filtrar</label><input id="ciudadFiltro" placeholder="Nombre de la vía">
+    <div class="tablewrap"><table id="ciudadTabla"></table></div>
+    <p class="small">Toque un encabezado para ordenar. Imagen del motor ~2010; fotos de calle 2023+. Sin validación independiente &lt; 5 %.</p>
+  </details>
+</section>
+<script src="vendor/leaflet/leaflet.js"></script>
+<div id="mlyPanel" hidden aria-label="Visor Mapillary">
+  <div class="mlyCab"><span id="mlyFecha"></span> <a id="mlyEnlace" target="_blank" rel="noopener">Ver en mapillary.com</a> <small>Foto CC BY-SA, &copy; colaboradores de Mapillary</small> <button id="mlyCerrar" type="button" aria-label="Cerrar visor">&times;</button></div>
+  <div id="mlyVisor"></div>
+</div>
+<script src="imagenes.js"></script>
+<script src="mapa.js"></script>
+<script src="mapillary.js"></script>
+</body>
+</html>

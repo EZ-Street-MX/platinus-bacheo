@@ -151,6 +151,8 @@ class SegmentadorClasico:
 
     def __init__(self) -> None:
         self.diagnosticos: list[dict] = []
+        self.gsd_m: float | None = None  # GSD de la imagen (lo fija medicion); None = calibración de 6.5 cm
+        self.techos: np.ndarray | None = None  # huellas (bool HxW) de la tesela; lo fija medicion
 
     def predecir(self, rgb: np.ndarray, prior: np.ndarray | None) -> np.ndarray:
         probs, diag = self.predecir_con_diagnostico(rgb, prior)
@@ -175,13 +177,13 @@ class SegmentadorClasico:
         v = a.max(-1)
         # La saturación es lo que el ruido/JPEG rompe en pavimento oscuro: se mide en la imagen con mediana;
         # vegetación, sombra y brillo usan la imagen original para no erosionar elementos estrechos.
-        af = filtro_mediana(a, c.SEG_MEDIANA_PX)
+        af = filtro_mediana(a, c.px_gsd(c.SEG_MEDIANA_PX, self.gsd_m, 3))
         mxf, mnf = af.max(-1), af.min(-1)
         s = np.where(mxf > 0, (mxf - mnf) / np.maximum(mxf, 1e-6), 0.0)
         suma = np.maximum(a.sum(-1), 1e-6)
         rn, gn, bn = a[..., 0] / suma, a[..., 1] / suma, a[..., 2] / suma
         exg = 2 * gn - rn - bn
-        tex = textura_local(v, c.SEG_VENTANA_TEXTURA_PX)
+        tex = textura_local(v, c.px_gsd(c.SEG_VENTANA_TEXTURA_PX, self.gsd_m, 3))
 
         sombra = (v < c.SEG_V_SOMBRA) | nodata
         verde = (exg > c.SEG_EXG_VEGETACION) | ((exg > c.SEG_EXG_VEG_TEXTURA) & (tex > c.SEG_TEXTURA_ALTA))
@@ -196,6 +198,7 @@ class SegmentadorClasico:
         n_ajuste = int(ajuste.sum())
         umbral = None
         dos_grupos = False
+        bimodal_ref = None  # grupo oscuro de Otsu si hay bimodalidad moderada (sin llegar a 'dos_grupos')
         diag: dict = {
             "n_pixeles_ajuste": n_ajuste,
             "fraccion_nodata": float(nodata.mean()),
@@ -219,6 +222,13 @@ class SegmentadorClasico:
                     and sep > c.SEG_SEPARACION_MIN_V
                     and min(f0, f1) > c.SEG_FRACCION_MIN_GRUPO
                 )
+                if (
+                    not dos_grupos
+                    and sep > c.SEG_K_BIMODAL_REF * sig
+                    and sep > c.SEG_BIMODAL_REF_MIN_V
+                    and min(f0, f1) > c.SEG_FRACCION_MIN_GRUPO
+                ):
+                    bimodal_ref = t
                 diag.update(
                     centros_v=(c0, c1), sigma_intragrupo=sig, fracciones=(f0, f1), separacion_v=sep
                 )
@@ -228,6 +238,23 @@ class SegmentadorClasico:
                 banderas.append("concreto_no_separable")
 
         pav_oscuro = candidato if umbral is None else candidato & (v <= umbral)
+        if umbral is None and n_ajuste >= c.SEG_MIN_PIXELES_AJUSTE:
+            # Sin dos grupos, "candidato" (S baja) admite suelo, banquetas y concreto (DECISIONS #25):
+            # solo es asfalto lo cercano en brillo y tono (r-b) a la referencia del eje.
+            vf, rb = mxf, af[..., 0] - af[..., 2]  # imagen con mediana: robusto al ruido
+            # Eje con suelo/acera mezclado (prior más ancho que la calzada): la referencia es el grupo oscuro
+            # de Otsu, no la mediana de la mezcla (que admitía suelo con dv fijo).
+            ref = ajuste if bimodal_ref is None else ajuste & (v <= bimodal_ref)
+            if bimodal_ref is not None:
+                banderas.append("referencia_grupo_oscuro")
+            v_ref, rb_ref = float(np.median(vf[ref])), float(np.median(rb[ref]))
+            mad = lambda x, r: 1.4826 * float(np.median(np.abs(x[ref] - r)))  # noqa: E731
+            dv = max(c.SEG_DV_ASFALTO_REF, 3 * mad(vf, v_ref))  # tolera el ruido real de la imagen
+            drb = max(c.SEG_DRB_ASFALTO_REF, 3 * mad(rb, rb_ref))
+            cerca = (vf <= v_ref + dv) & (rb <= rb_ref + drb)
+            pav_oscuro = candidato & cerca
+            diag.update(v_ref=v_ref, rb_ref=rb_ref)
+            banderas.append("asfalto_por_referencia")
         pav_claro = candidato & (v > umbral) if umbral is not None else np.zeros((h, w), bool)
 
         clases = np.full((h, w), OTRO, np.uint8)
@@ -235,7 +262,7 @@ class SegmentadorClasico:
         clases[veg] = VEGETACION
         clases[pav_oscuro] = ASFALTO
         clases[pav_claro] = CONCRETO
-        clases = filtro_moda(clases, c.SEG_MODA_PX)
+        clases = filtro_moda(clases, c.px_gsd(c.SEG_MODA_PX, self.gsd_m))
         clases[nodata] = DESCONOCIDO
 
         # Conectividad: asfalto/concreto solo si el componente toca el prior de eje.
@@ -247,6 +274,13 @@ class SegmentadorClasico:
                 bueno[0] = True
                 huerfano = ~bueno[etiq] & (etiq > 0)
                 clases[huerfano] = OTRO
+        if config.TECHOS_MODO:
+            from . import techos as _techos
+
+            gsd = self.gsd_m if self.gsd_m else 0.065
+            tm = self.techos if self.techos is not None and self.techos.shape == clases.shape else None
+            clases, n_osm, n_geo = _techos.aplicar(clases, prior_b, gsd, tm)
+            diag.update(techos_osm_px=n_osm, techos_geom_px=n_geo)
         diag.update(umbral_v=umbral, dos_grupos=dos_grupos, banderas=banderas)
         return clases, diag
 

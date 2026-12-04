@@ -149,3 +149,17 @@ def test_solo_buscar_excluye_conocidas():
     assert claves, "el cliente simulado debe ofrecer al menos una imagen válida"
     resto = v.buscar_candidatos(v.cliente_simulado(), conocidas=claves)
     assert resto["nuevas"] == [] and resto["conocidas"] == len(claves)
+
+
+def test_inegi_solo_se_cataloga_sin_descarga(monkeypatch):
+    cand = {"clave": "inegi:K", "origen_id": "inegi:K", "fuente": "inegi", "licencia": "INEGI-libre-uso",
+            "atribucion": "INEGI", "fecha": "2010-08-01", "gsd_m": 1.0, "huella": [-111, 29, -110.9, 29.1],
+            "url": "https://x/k.zip", "clase": "medicion", "formato": "zip-bil",
+            "hoja": "H12D41d3"}  # fmt: skip
+    monkeypatch.setattr(v, "_fuentes", lambda: (("inegi", lambda http: [cand]),))
+    monkeypatch.setattr(config, "VIGIA_GSD_MAX_M", 1.0)
+    monkeypatch.setitem(config.GSD_MAX_POR_FUENTE, "inegi", 1.0)
+    f = Falso()
+    r = v.vigilar(f, descargar_inegi=False)
+    assert f.descargas == [] and r["nuevas"] == [] and r["catalogadas"] == ["inegi:K"]
+    assert v.cargar_estado()["vistas"]["inegi:K"]["estado"] == "catalogada"

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 
+from . import alias as alias_mod
 from . import config, geo, indice, names, overpass
 
 SENT_AB = "A→B"
@@ -137,8 +138,37 @@ def parsear(data: dict) -> tuple[list[Via], list[Via]]:
     return objetivos, otros
 
 
-def candidatos(vias: list[Via], consulta_nombre: str) -> list[Candidato]:
+def _candidato_alias(vias: list[Via], alias: alias_mod.Alias) -> Candidato | None:
+    """Corredor explícito de un alias: vías con esos nombres o way_ids (sin heurística de proximidad)."""
+    propios = {names.normalize(n) for n in alias.nombres_osm}
+    sel = [
+        v
+        for v in vias
+        if v.linea is not None
+        and v.clase in config.CLASES_INCLUIDAS
+        and (v.id in alias.way_ids or (v.nombre and names.normalize(v.nombre) in propios))
+    ]
+    if not sel:
+        return None
+    sel = [Via(v.id, {**v.tags, "name": v.nombre or alias.nombre_osm}, v.nodos, v.xy) for v in sel]
+    fusionados = sorted({v.nombre for v in sel})
+    return Candidato(alias.nombre_osm, 100.0, sum(v.longitud_m for v in sel), sel, fusionados)
+
+
+def candidatos(
+    vias: list[Via], consulta_nombre: str, alias: alias_mod.Alias | None = None
+) -> list[Candidato]:
     """Agrupa por `name` exacto y ordena por puntaje, coincidencia exacta normalizada y longitud."""
+    normal = _candidatos(vias, consulta_nombre)
+    forzado = _candidato_alias(vias, alias) if alias else None
+    if forzado is None:
+        return normal
+    ids = {v.id for v in forzado.vias}
+    resto = [c for c in normal if not {v.id for v in c.vias} <= ids]
+    return [forzado] + resto
+
+
+def _candidatos(vias: list[Via], consulta_nombre: str) -> list[Candidato]:
     grupos: dict[str, list[Via]] = defaultdict(list)
     for v in vias:
         if v.nombre and v.clase in config.CLASES_INCLUIDAS and v.linea is not None:
@@ -327,7 +357,7 @@ def construir(nombre: str, cands: list[Candidato], otras: list[Via], meta: dict)
         cruce_final=cruce_cercano(crudos, fin),
         cruces=fusionar_cruces(crudos),
         longitud_por_sentido_m=por_sentido,
-        longitud_corredor_m=longitud_corredor(por_sentido),
+        longitud_corredor_m=longitud_corredor(por_sentido) or sum(v.longitud_m for v in vias if v.es_enlace),
         meta=meta,
         advertencias=_advertencias(mejor, por_sentido, vias),
         nombres_fusionados=list(mejor.fusionados) or [mejor.nombre],
@@ -340,12 +370,13 @@ def identificar(
     token = names.token_distintivo(nombre)
     if not token:
         raise ViaNoEncontrada(f"nombre sin token distintivo: {nombre!r}")
-    if fetch is overpass.fetch and ciudad == config.CIUDAD and config.RUTA_INDICE.is_file():
+    desde_indice = fetch is overpass.fetch and ciudad == config.CIUDAD and config.RUTA_INDICE.is_file()
+    if desde_indice:
         data = indice.buscar(nombre)
     else:
         data = fetch(consulta(names.regex_tolerante(token), ciudad))
     objetivos, otras = parsear(data)
-    cands = candidatos(objetivos, nombre)
+    cands = candidatos(objetivos, nombre, alias_mod.resolver(nombre) if desde_indice else None)
     if not cands:
         raise ViaNoEncontrada(f"sin vialidades vehiculares OSM para {nombre!r} en {ciudad}")
     meta = {

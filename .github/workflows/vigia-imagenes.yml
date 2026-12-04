@@ -12,6 +12,8 @@ jobs:
   buscar:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      VIGIA_DESCARGA_INEGI: "0"  # INEGI (~90 MB/hoja) solo se cataloga en CI
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
