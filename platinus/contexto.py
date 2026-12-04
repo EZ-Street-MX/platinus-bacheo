@@ -17,7 +17,7 @@ import shapely
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from . import calzada, config, geo, limite_manzana, limite_mds
+from . import calzada, config, continuidad, geo, limite_manzana, limite_mds
 from .segmentacion import DESCONOCIDO, OTRO, textura_local
 
 # ------------------------------------------------------------------ detector de sombra (raster)
@@ -719,4 +719,15 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
         limite_mds.aplicar(res, vias)
     if limite_manzana.activo():  # v9: asfalto dentro de manzana (> 5 m del borde) → excluido
         limite_manzana.aplicar(res, interior=ev.get("interior_manzanas"))
+    if config.CONTINUIDAD_ACTIVA:  # v10x: franja incierta corta entre tramos medidos consistentes
+        res["continuidad_diag"] = diag = continuidad.Counter()
+        registro: list | None = [] if os.getenv("PLATINUS_CONT_DIAG") else None
+        continuidad.aplicar(
+            res, vias, topologia=topologia, nopav=nopav, otras_vias=ev.get("otras_vias"),
+            diag=diag, registro=registro,
+        )
+        if os.getenv("PLATINUS_CONT_DIAG"):  # diagnóstico: m² por resultado de la regla (JSON por línea)
+            with open(os.environ["PLATINUS_CONT_DIAG"], "a", encoding="utf-8") as f:
+                d = {k: round(v, 1) for k, v in diag.items()}
+                f.write(json.dumps({"diag": d, "runs": registro}) + "\n")
     return res

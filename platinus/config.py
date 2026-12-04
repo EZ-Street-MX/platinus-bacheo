@@ -172,6 +172,16 @@ CTX_MARGEN_EXCLUSION_M = 0.3  # el transecto interpolado se acorta esto antes de
 CTX_IDENTIDAD_CONTACTO_M = 0.3  # el área inferida debe tocar asfalto visible de su calzada a esta distancia
 CTX_OTRA_VIA_MARGEN_M = 1.0  # holgura sobre el semiancho máx. de otra vía OSM; geométrica
 CTX_COREG_FRAC_ANCHO = 0.1  # desplazamiento >= esta fracción del ancho local: lo recuperado queda incierto
+# Continuidad de calzada (continuidad.py; docs/research/continuidad-franjas.md). Heurística.
+CONTINUIDAD_ACTIVA = os.getenv("PLATINUS_CONTINUIDAD", "0").strip().lower() in _ON  # v10x; apagada
+CONT_LARGO_MAX_M = 40.0  # una franja incierta más larga que esto (a lo largo del eje) no se rellena
+CONT_DIF_ANCHO_M = 1.5  # dif. máx. del semiancho vecino antes/después, por lado (1.5 × TOLERANCIA)
+CONT_FUSION_M = 4.0  # dos franjas separadas por un tramo medido más corto que esto se tratan como una sola
+CONT_VENTANA_M = 6.0  # los semianchos vecinos son la mediana de esta longitud medida junto a la franja
+CONT_MANCHA_MAX_M2 = 15.0  # no-pavimento compacto menor que esto dentro de la franja (mancha) no la bloquea
+CONT_CAMELLON_LARGO_M = 30.0  # no-pavimento paralelo al eje y alargado de al menos este largo: camellón
+CONT_CAMELLON_ALARGAMIENTO = 4.0  # largo / ancho mínimo de la pieza para ser camellón
+CONT_CAMELLON_ANGULO_GRADOS = 25.0  # desviación máx. respecto del eje para ser «paralelo»
 
 # Clásico por defecto. El ONNX se habilita solo con pesos locales explícitos.
 SEGMENTADOR = os.getenv("PLATINUS_SEGMENTADOR", "clasico")

@@ -289,12 +289,20 @@ def _medir(
                 max_pixeles, avisos_multi,
             )  # fmt: skip
             ctx = multi["ctx"]
-    inferido = unary_union([ctx["inferido_sombra"], ctx["inferido_vehiculo"], ctx["inferido_follaje"]])
+    inferido = unary_union(
+        [
+            ctx["inferido_sombra"], ctx["inferido_vehiculo"], ctx["inferido_follaje"],
+            ctx.get("inferido_continuidad") or Polygon(),
+        ]  # fmt: skip
+    )
     if por_clase.get(ASFALTO) is not None:
         por_clase[ASFALTO] = unary_union([ctx["directo"], inferido])
     contiguo = ctx["excluido"]
     directo_m2 = float(ctx["directo"].area)
-    inf_m2 = {k: float(ctx[f"inferido_{k}"].area) for k in ("sombra", "vehiculo", "follaje")}
+    inf_m2 = {
+        k: float((ctx.get(f"inferido_{k}") or Polygon()).area)
+        for k in ("sombra", "vehiculo", "follaje", "continuidad")
+    }
     inferido_m2 = sum(inf_m2.values())
     resumen_ancho = ctx["anchos"]
 
@@ -367,7 +375,7 @@ def _medir(
         "asfalto_inferido_m2": inferido_m2,
         "asfalto_inferido_desglose_m2": {
             "por_sombra": inf_m2["sombra"], "por_vehiculo": inf_m2["vehiculo"],
-            "por_follaje": inf_m2["follaje"],
+            "por_follaje": inf_m2["follaje"], "por_continuidad": inf_m2["continuidad"],
             "por_multitemporal": 0.0,
         },
         "asfalto_total_m2": directo_m2 + inferido_m2,
@@ -413,8 +421,8 @@ def _recuperar_multitemporal(
     """
     vacio = Polygon()
     calzada = ctx.get("calzada") or vacio
-    claves = ("inferido_sombra", "inferido_vehiculo", "inferido_follaje", "incierto")
-    restante = {k: ctx[k] for k in claves}
+    claves = ("inferido_sombra", "inferido_vehiculo", "inferido_follaje", "inferido_continuidad", "incierto")
+    restante = {k: ctx.get(k) or vacio for k in claves}
     recuperado, fechas = vacio, []
     huella_ref = _huella_utm(orto)
     sin_dato = zona.difference(huella_ref.buffer(orto.gsd_m * 2)) if huella_ref is not None else vacio

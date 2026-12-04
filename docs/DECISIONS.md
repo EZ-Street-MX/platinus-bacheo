@@ -95,3 +95,6 @@ Las entradas caducan a los siete días y se limita el espacio por tipo de result
 - v9 (límite de manzana MGN, X=5 m sin fuente) queda EXPERIMENTAL como `v9x` (carpeta y rango_m2_v9x.csv): precisión 2/2 (IC95 34–100 %),
   recall 6 % de frontales; −1.3 % del medido. El motor oficial sigue siendo v8. Bandera PLATINUS_LIMITE_MANZANA apagada.
 - SWIR S2 (B11/B12, 20 m) contra incierto saturado: prueba indeterminada (1 px puro de suelo); v10x NO implementado. docs/research/swir-incierto.md.
+- v10x (continuidad, `PLATINUS_CONTINUIDAD`, apagada): las franjas transversales grises son `cota_saturada` (98 %), no `interrupcion_artificial`;
+  franja <= 40 m entre medidos de la misma calzada con semianchos +-1.5 m, sin cruce/otra vía/camellón/concreto -> `inferido` (puente lineal).
+  51 vías: +22,267 m² incierto->inferido (-2.0 % del incierto). Resultados en `v10x`; v8 sigue oficial. `docs/research/continuidad-franjas.md`.
