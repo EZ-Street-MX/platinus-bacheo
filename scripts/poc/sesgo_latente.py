@@ -15,7 +15,8 @@ from scipy.stats import skewnorm
 
 R = Path(__file__).resolve().parents[2] / "docs" / "evaluacion"
 CLASES = [("<12", 0, 12), ("12-15", 12, 15), (">=15", 15, 1e9)]
-NBOOT = 150
+import os
+NBOOT = int(os.environ.get('NBOOT', 30))
 
 
 def cargar():
@@ -62,13 +63,13 @@ def fuentes_de(d, semi):
     return out
 
 
-def intervalo_perfil(fuentes, bhat, fmin, lo=-10, hi=10):
+def intervalo_perfil(fuentes, bhat, fmin, lo=-8, hi=8):
     """IC95 por verosimilitud perfilada de b (chi2_1 = 3.84)."""
     def perf(b):
         x0 = [np.log(2.0), np.log(2.0)] * len(fuentes)
         f = lambda q: nll_conj(np.r_[b, q], fuentes)
         return minimize(f, x0, method="L-BFGS-B", bounds=[(-3, 3.5)] * (2 * len(fuentes))).fun - fmin - 1.92
-    g = np.linspace(lo, hi, 41)
+    g = np.linspace(lo, hi, 25)
     v = np.array([perf(b) for b in g])
     dentro = g[v <= 0]
     return (dentro.min(), dentro.max()) if len(dentro) else (np.nan, np.nan)
@@ -87,14 +88,15 @@ def main():
         for mot in ("semi_v8", "semi_v5"):
             fu = fuentes_de(dc, mot)
             b, f, _ = ajusta(fu)
-            bi = [ajusta(fuentes_de(dc, mot), b0=0.0)[0]]  # semilla unica
             # fuentes por separado (consistencia)
             bsep = [ajusta([x])[0] for x in fu]
             # bootstrap por via
+            grp = {v: g for v, g in dc.groupby('via')}
+            s0 = [v for v in vias if v in grp]
             bb = []
             for _ in range(NBOOT):
-                s = rng.choice(vias, len(vias))
-                dd = pd.concat([dc[dc.via == v] for v in s])
+                s = rng.choice(s0, len(s0))
+                dd = pd.concat([grp[v] for v in s])
                 bb.append(ajusta(fuentes_de(dd, mot))[0])
             pl = intervalo_perfil(fu, b, f)
             # cota dura: media de D con retranqueo>=0 -> b >= E[D] (solo Mapillary, sin censura)
@@ -110,10 +112,11 @@ def main():
     dif0 = (af.A_2010_m - af.B_2023_m)
     dif21 = (af.A_2010_m - af.B_2023_m / 1.21)
     bv = af.groupby("via")
+    ga = {v: g for v, g in af.groupby('via')}
     boot = []
     for _ in range(NBOOT):
         s = rng.choice(af.via.unique(), af.via.nunique())
-        a = pd.concat([af[af.via == v] for v in s])
+        a = pd.concat([ga[v] for v in s])
         boot.append(((a.A_2010_m - a.B_2023_m).mean(), (a.A_2010_m - a.B_2023_m / 1.21).mean()))
     boot = np.array(boot)
     pd.set_option("display.width", 250)
