@@ -1,0 +1,52 @@
+{
+ "fecha": "2026-12-04",
+ "rejilla": {
+  "x0": 492210.0,
+  "y1": 3227930.0,
+  "w": 1948,
+  "h": 2215,
+  "crs": "EPSG:32612"
+ },
+ "bloques_prueba": 48,
+ "bloques_total": 163,
+ "aef_2018_prueba": {
+  "precision": 0.496,
+  "recall": 0.939,
+  "f1": 0.649,
+  "auc": 0.976,
+  "n_pos": 4426,
+  "n_neg": 58019
+ },
+ "aef_2018_entrenamiento": {
+  "precision": 0.528,
+  "recall": 0.919,
+  "f1": 0.67,
+  "auc": 0.973,
+  "n_pos": 12091,
+  "n_neg": 141748
+ },
+ "s2_2017_prueba": {
+  "precision": 0.466,
+  "recall": 0.934,
+  "f1": 0.622,
+  "auc": 0.97,
+  "n_pos": 4426,
+  "n_neg": 58019
+ },
+ "aef_2018_prueba_mismos_px_s2": {
+  "precision": 0.496,
+  "recall": 0.939,
+  "f1": 0.649,
+  "auc": 0.976,
+  "n_pos": 4426,
+  "n_neg": 58019
+ },
+ "ruido_cambio_clase_estable_fuera_corredor_pct": 6.31,
+ "ruido_cambio_clase_estable_en_corredor_pct": 22.9,
+ "vias": {
+  "n": 51,
+  "pct_cambia_clase_mediana": 18.16,
+  "pct_cambia_clase_p90": 40.74,
+  "corr_spearman_vs_s2_z3": -0.546
+ }
+}
