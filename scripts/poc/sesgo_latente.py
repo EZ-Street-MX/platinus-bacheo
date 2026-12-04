@@ -20,11 +20,12 @@ NBOOT = int(os.environ.get('NBOOT', 30))
 
 
 def cargar():
+    """Filas independientes por fuente (mapillary_features y mds_tramos no comparten id de way: no se unen)."""
     f = pd.read_csv(R / "mapillary_features.csv")
-    m = pd.read_csv(R / "mds_tramos_v6_v7.csv")[["via", "d_m", "lado", "libre_m", "libre_censurado"]]
-    d = f.merge(m, on=["via", "d_m", "lado"], how="left")
-    d["clase"] = pd.cut(d.ancho_m, [c[1] for c in CLASES] + [1e9], labels=[c[0] for c in CLASES], right=False)
-    return d
+    m = pd.read_csv(R / "mds_tramos_v6_v7.csv")
+    for d in (f, m):
+        d["clase"] = pd.cut(d.ancho_m, [c[1] for c in CLASES] + [1e9], labels=[c[0] for c in CLASES], right=False)
+    return f, m
 
 
 def nll_fuente(p, D, cen, c):
@@ -50,17 +51,16 @@ def ajusta(fuentes, b0=0.0):
     return r.x[0], r.fun, r
 
 
-def fuentes_de(d, semi):
-    s = d[semi].to_numpy()
-    out = []
-    t = d.tope_m.to_numpy()
+def fuente_map(d, semi):
+    s, t = d[semi].to_numpy(), d.tope_m.to_numpy()
     k = ~np.isnan(t)
-    out.append((s[k] - t[k], np.zeros(k.sum(), bool), np.zeros(k.sum())))
+    return (s[k] - t[k], np.zeros(k.sum(), bool), np.zeros(k.sum()))
+
+
+def fuente_mds(d, semi):
     ok = d.libre_m.notna().to_numpy()
-    cen = d.libre_censurado.to_numpy()[ok] == 1
-    si, li = s[ok], d.libre_m.to_numpy()[ok]
-    out.append((si - li, cen, si - 30.0))  # censurado: D <= semi - 30
-    return out
+    si, li = d[semi].to_numpy()[ok], d.libre_m.to_numpy()[ok]
+    return (si - li, d.libre_censurado.to_numpy()[ok] == 1, si - 30.0)  # censurado: D <= semi - 30
 
 
 def intervalo_perfil(fuentes, bhat, fmin, lo=-8, hi=8):
@@ -76,34 +76,32 @@ def intervalo_perfil(fuentes, bhat, fmin, lo=-8, hi=8):
 
 
 def main():
-    d = cargar()
-    print("tramo-lado", len(d), "con tope Mapillary", d.tope_m.notna().sum(), "con MDS", d.libre_m.notna().sum())
-    vias = d.via.unique()
+    f, m = cargar()
+    print("tramo-lado Mapillary", len(f), "con tope", f.tope_m.notna().sum(), "| MDS", len(m), "violacion v7 (semi>libre-1):",
+          round(float(((m.semi_v7 > m.libre_m - 1) & (m.libre_censurado == 0)).sum() / m.libre_m.notna().sum()) * 100, 1), "%")
     rng = np.random.default_rng(1)
     filas = []
     for nom, lo, hi in CLASES:
-        dc = d[d.clase == nom]
-        row = {"clase": nom, "n": len(dc), "semi_v8_med": dc.semi_v8.mean(),
-               "rango_v5_v8_m": (dc.semi_v5 - dc.semi_v8).mean()}
+        fc, mc = f[f.clase == nom], m[m.clase == nom]
+        row = {"clase": nom, "n_map": int(fc.tope_m.notna().sum()), "ancho_v8_med_m": fc.ancho_m.mean(),
+               "rango_v5_v8_ancho_m": 2 * (fc.semi_v5 - fc.semi_v8).mean()}
+        grp = {v: g for v, g in fc.groupby("via")}
+        s0 = list(grp)
         for mot in ("semi_v8", "semi_v5"):
-            fu = fuentes_de(dc, mot)
-            b, f, _ = ajusta(fu)
-            # fuentes por separado (consistencia)
-            bsep = [ajusta([x])[0] for x in fu]
-            # bootstrap por via
-            grp = {v: g for v, g in dc.groupby('via')}
-            s0 = [v for v in vias if v in grp]
-            bb = []
+            fu = fuente_map(fc, mot)
+            D = fu[0]
+            b = ajusta([fu])[0]
+            med_bb, sfa_bb = [], []
             for _ in range(NBOOT):
-                s = rng.choice(s0, len(s0))
-                dd = pd.concat([grp[v] for v in s])
-                bb.append(ajusta(fuentes_de(dd, mot))[0])
-            pl = intervalo_perfil(fu, b, f)
-            # cota dura: media de D con retranqueo>=0 -> b >= E[D] (solo Mapillary, sin censura)
-            D = fu[0][0]
-            row.update({f"{mot}_b": b, f"{mot}_b_map": bsep[0], f"{mot}_b_mds": bsep[1],
-                        f"{mot}_boot_lo": np.percentile(bb, 2.5), f"{mot}_boot_hi": np.percentile(bb, 97.5),
-                        f"{mot}_perfil_lo": pl[0], f"{mot}_perfil_hi": pl[1], f"{mot}_ED_map": D.mean()})
+                dd = pd.concat([grp[v] for v in rng.choice(s0, len(s0))])
+                u = fuente_map(dd, mot)
+                med_bb.append(np.median(u[0]))
+                sfa_bb.append(ajusta([u])[0])
+            row.update({f"{mot}_LB_mediana_semi_m": np.median(D),
+                        f"{mot}_LB_ic_lo": np.percentile(med_bb, 2.5), f"{mot}_LB_ic_hi": np.percentile(med_bb, 97.5),
+                        f"{mot}_sfa_b_m": b, f"{mot}_sfa_ic_lo": np.percentile(sfa_bb, 2.5), f"{mot}_sfa_ic_hi": np.percentile(sfa_bb, 97.5)})
+        bm, _, _ = ajusta([fuente_mds(mc, "semi_v7")])
+        row["mds_sfa_b_m"] = bm
         filas.append(row)
     out = pd.DataFrame(filas)
     # cruce B (Mapillary 2D, sigma 5.3 m, sesgo supuesto 0..+21 %) vs A (motor v4, otra version): solo verificacion
