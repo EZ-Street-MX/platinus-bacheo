@@ -172,7 +172,7 @@ CTX_MARGEN_EXCLUSION_M = 0.3  # el transecto interpolado se acorta esto antes de
 CTX_IDENTIDAD_CONTACTO_M = 0.3  # el área inferida debe tocar asfalto visible de su calzada a esta distancia
 CTX_OTRA_VIA_MARGEN_M = 1.0  # holgura sobre el semiancho máx. de otra vía OSM; geométrica
 CTX_COREG_FRAC_ANCHO = 0.1  # desplazamiento >= esta fracción del ancho local: lo recuperado queda incierto
-# v11x: borde por discontinuidad de material respecto a la referencia axial local (contexto._aplicar_ref_axial;
+# v11x: borde por cambio de material respecto a la referencia axial local (contexto._aplicar_ref_axial,
 # docs/research/medido-frontales.md). Fijados a priori (no ajustados a referencias): K = 3 como la regla del
 # segmentador (3·MAD); piso de sigma = ruido JPEG/8 bits de la ortofoto; banda y ventana = 2 m / 25 m.
 REF_AXIAL_ACTIVA = os.getenv("PLATINUS_REF_AXIAL", "0").strip().lower() in _ON  # apagada
