@@ -42,7 +42,10 @@ expansión 2010→2017 Landsat 108 km, 2017→2025 23 km (expansion-ciudad.md); 
 Mapa de imágenes (toda la ciudad): INEGI 2010 1 m, S2 2025 10 m, OAM 2020 (parcial), Mapillary (env MLY) — imagenes.py, mapillary.js.
 Ref. real única: licitación Colosio 2018 (+29 % v7; desglose colosio-licitacion.md: 9.2 % del asfalto está en bocacalles).
 Apagados con evidencia negativa: sombra-bordillo (v8s), techos, concreto 1 m, Codex #140. Codex integrados #142,#148–151,#155–157.
-Pendiente: Codex #159–#165; Claude local #158 (CompraNet: única vía a error real), #143, #144.
+2026-12-04 experimentales (no oficiales): v10x4 continuidad de franjas (+68 k m², continuidad-franjas.md); v11x borde por banda
+axial (−5 % vs v10x4, mejora no significativa; medido-frontales.md: a 1 m/px tierra≈asfalto, siguiente = límite de lote geométrico).
+Validación licitaciones 9/11 (PRUEBA n=4, sesgo +24 %). Negativos: GEE/Colab sin VHR (gee-colab.md), AlphaEarth, Mapillary <2019.
+Calibración pendiente del usuario: 30 puntos regla Google Earth Pro (docs/evaluacion/ge_*.csv/kml, partición congelada).
 
 ## Bloqueos
 - Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
