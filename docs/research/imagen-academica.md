@@ -1,6 +1,5 @@
 # Imagen académica/archivo (≥2015, ≤1 m) sobre Hermosillo — 2026-12-04
-Peticiones reales desde la nube. **Resultado: nada viable; 0 muestras descargadas** (no hay candidato; `data/recientes/` sin crear).
-
+Peticiones reales desde la nube. **Resultado: nada viable; 0 muestras descargadas** (no hay candidato; `data/recientes/` sin crear). 
 ## Zenodo (API, `q=` Hermosillo/Sonora × orthomosaic|UAV|drone|aerial imagery)
 - 1 558–30 105 aciertos por texto libre, pero los 8 primeros de cada consulta son ruido (Hermosillo = apellido de autor, nudibranquios;
   ortomosaicos de Hawái, Groenlandia, Filipinas, Argentina). Ninguno cubre Hermosillo.
