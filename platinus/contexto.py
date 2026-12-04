@@ -17,7 +17,7 @@ import shapely
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from . import calzada, config, geo, limite_mds
+from . import calzada, config, geo, limite_manzana, limite_mds
 from .segmentacion import DESCONOCIDO, OTRO, textura_local
 
 # ------------------------------------------------------------------ detector de sombra (raster)
@@ -717,4 +717,6 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     )  # fmt: skip
     if limite_mds.activo():  # v7: el borde no pasa del primer edificio del MDS − 1 m (sin MDS: v6)
         limite_mds.aplicar(res, vias)
+    if limite_manzana.activo():  # v9: asfalto dentro de manzana (> 5 m del borde) → excluido
+        limite_manzana.aplicar(res, interior=ev.get("interior_manzanas"))
     return res
