@@ -141,11 +141,15 @@ def aplicar(
     otras_vias=None,
     diag: Counter | None = None,
     registro: list | None = None,
+    manzanas=None,
 ) -> dict:
     """Rellena franjas inciertas cortas entre tramos medidos consistentes de la misma calzada (in situ).
 
     res: salida de `contexto.reconstruir` (usa `zonas_via`, `incierto_causas`, `bordes`). vias: [(id, ln, c)].
     diag: contador opcional {motivo: m² candidatos por lado} (ok / largo / ancho_distinto / cruce / ...).
+    manzanas: unión de las manzanas MGN contraídas (derecho de vía = espacio entre manzanas), UTM. El puente
+    nunca entra en ella y los semianchos vecinos se miden recortados por ella. None = sin datos: la regla
+    sigue igual pero lo rellenado se cuenta aparte (`ok_sin_manzana`).
     """
     diag = diag if diag is not None else Counter()
     causas = res.get("incierto_causas") or []
@@ -192,6 +196,8 @@ def aplicar(
             gap[max(0, a) : min(n - 1, b) + 1] = True
         _cerrar_huecos(gap, max(1, int(round(config.CONT_FUSION_M / paso))))
         loc = medido.intersection(linea.buffer(cota + 3.0))
+        if manzanas is not None and not manzanas.is_empty and not loc.is_empty:
+            loc = loc.difference(manzanas)  # semiancho base = el recortado por manzana
         if loc.is_empty:
             continue
         nv = max(2, int(round(config.CONT_VENTANA_M / paso)))
@@ -253,6 +259,13 @@ def aplicar(
                 relleno = _poligonos(motivo.intersection(union_via))
                 if relleno.is_empty or relleno.area <= 0:
                     continue
+                if manzanas is not None and not manzanas.is_empty:
+                    relleno = _poligonos(relleno.difference(manzanas))  # nunca dentro de una manzana
+                    if relleno.is_empty or relleno.area <= 0:
+                        diag["recortado_por_manzana"] += 1
+                        continue
+                elif manzanas is None:
+                    diag["ok_sin_manzana"] += relleno.area
                 diag["ok"] += relleno.area
                 diag["ok_n"] += 1
                 if info.get("modo") == "menor":

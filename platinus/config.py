@@ -179,6 +179,7 @@ CONT_DIF_ANCHO_M = 1.5  # dif. máx. del semiancho vecino antes/después, por la
 CONT_DIF_ANCHO_MAX_M = 4.0  # entre 1.5 y esto: puente con el semiancho menor; más: no se rellena
 CONT_FUSION_M = 4.0  # dos franjas separadas por un tramo medido más corto que esto se tratan como una sola
 CONT_VENTANA_M = 6.0  # los semianchos vecinos son la mediana de esta longitud medida junto a la franja
+CONT_MANZANA_MARGEN_M = 0.5  # el puente se recorta con las manzanas MGN contraídas esto hacia la calle
 CONT_MANCHA_MAX_M2 = 15.0  # no-pavimento compacto menor que esto dentro de la franja (mancha) no la bloquea
 CONT_CAMELLON_LARGO_M = 30.0  # no-pavimento paralelo al eje y alargado de al menos este largo: camellón
 CONT_CAMELLON_ALARGAMIENTO = 4.0  # largo / ancho mínimo de la pieza para ser camellón

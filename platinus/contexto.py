@@ -722,9 +722,17 @@ def reconstruir(asfalto, vias, gsd: float, ev: dict) -> dict:
     if config.CONTINUIDAD_ACTIVA:  # v10x: franja incierta corta entre tramos medidos consistentes
         res["continuidad_diag"] = diag = continuidad.Counter()
         registro: list | None = [] if os.getenv("PLATINUS_CONT_DIAG") else None
+        manzanas = None  # derecho de vía = espacio entre manzanas MGN (None: sin datos)
+        try:
+            if not res["calzada"].is_empty:
+                manzanas = limite_manzana.interior_manzanas(
+                    res["calzada"].buffer(5.0).bounds, margen_m=config.CONT_MANZANA_MARGEN_M
+                )
+        except Exception:  # noqa: BLE001 - sin geopandas/archivo: la regla sigue sin recorte
+            manzanas = None
         continuidad.aplicar(
             res, vias, topologia=topologia, nopav=nopav, otras_vias=ev.get("otras_vias"),
-            diag=diag, registro=registro,
+            diag=diag, registro=registro, manzanas=manzanas,
         )
         if os.getenv("PLATINUS_CONT_DIAG"):  # diagnóstico: m² por resultado de la regla (JSON por línea)
             with open(os.environ["PLATINUS_CONT_DIAG"], "a", encoding="utf-8") as f:

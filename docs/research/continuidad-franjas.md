@@ -86,3 +86,17 @@ Verificación visual (INEGI 2010, PNG en el scratchpad): Yáñez (-110.95790, 29
 quedan astillas rojas de borde, otra causa). Avenida Mazatán (-110.96654, 29.13456): rectángulos cian transversales entre tramos
 medidos, **pero algunos sobresalen de la calzada visible hacia los lotes**: el puente hereda el semiancho de los vecinos medidos v8
 (8–10 m), por lo que cualquier exceso de v8 en los vecinos se copia a la franja. Riesgo de sobre-relleno, sin referencia independiente.
+
+## Iteración 3 (v10x3, 2026-12-04): derecho de vía = espacio entre manzanas MGN
+`continuidad.aplicar(..., manzanas=)`: la unión de manzanas MGN 2020 contraída `CONT_MANZANA_MARGEN_M` = 0.5 m hacia la calle
+(`limite_manzana.interior_manzanas`) (a) se resta de la geometría medida antes de medir los semianchos vecinos (base = semiancho
+recortado por manzana) y (b) se resta de cada puente: nunca entra en una manzana. Sin datos MGN la regla sigue igual y lo
+rellenado se cuenta aparte (`ok_sin_manzana`; en las 51 vías fue 0: siempre hubo manzanas). 22 pruebas.
+Resultados 51 vías (suma por vía; v8 → v10x3): incierto 1,090,970 → 1,013,674 (−77,296); inferido +77,583 (v10x2 +97,219,
+v10x +22,111); medido −161. Unión sin doble conteo: medido+inferido 4,220,486 → 4,296,579 (+76,093, +1.8 %); incierto 998,590.
+Top 10 (m²): Quiroga 7,954; Lázaro Cárdenas 5,686; Camino del Seri 4,786; Colosio 3,814; Luis Encinas 3,644; Río Sonora Norte
+3,604; Solidaridad 3,159; Río Sonora Sur 3,004; Progreso 2,936; Mazatán 2,862 (v10x2: 4,682). El recorte quita 19,636 m² a v10x2.
+Verificación visual (INEGI 2010): en Mazatán (-110.96654, 29.13456) **dos rectángulos centrales siguen sobresaliendo de la
+calzada visible**: el borde de manzana MGN 2020 queda más lejos que la calzada de 2010 (frontales/aceras/banqueta de por medio),
+así que la manzana solo corta lo que ya es lote. El sobre-relleno se reduce, no desaparece. Yáñez (-110.95790, 29.08912) sigue rellenándose
+dentro de la calzada (670 m² en la ventana de la vía).

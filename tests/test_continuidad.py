@@ -189,3 +189,28 @@ def test_tramo_largo_se_recorta_en_borde_de_imagen_fiable():
         inf.bounds[1] >= -0.1 and 40 < inf.area < 50 * 6
     )  # solo el lado izq.; el der. (sin borde) sigue incierto
     assert diag["largo"] > 0  # el lado derecho no tiene borde: tramo largo, incierto
+
+
+def test_puente_que_cruzaria_una_manzana_se_recorta():
+    res, vias = _caso()  # vecinos de 6 m por lado
+    manzana = box(-10, 4, 210, 40)  # manzana (ya contraída) al norte: derecho de vía hasta y = 4
+    res, diag = _correr(res, vias, manzanas=manzana)
+    inf = res["inferido_continuidad"]
+    assert inf.bounds[3] <= 4.05 and diag["ok_sin_manzana"] == 0
+    assert abs(inf.area - 30 * (4 + 6)) < 4.0  # lado norte recortado a 4 m, lado sur sin cambio
+
+
+def test_semiancho_vecino_que_invade_manzana_usa_el_recortado():
+    res, vias = _caso(w_izq=8, w_der=6, w2_izq=8, w2_der=6)  # el vecino norte (8 m) ya invade la manzana
+    manzana = box(-10, 5, 210, 40)
+    res, _ = _correr(res, vias, manzanas=manzana)
+    inf = res["inferido_continuidad"]
+    assert inf.bounds[3] <= 5.05  # base = 5 m (recortada), no 8 m
+    assert inf.bounds[1] >= -6.05
+
+
+def test_sin_manzana_mgn_mantiene_la_regla_y_se_cuenta_aparte():
+    res, vias = _caso()
+    res, diag = _correr(res, vias, manzanas=None)
+    assert abs(res["inferido_continuidad"].area - 30 * 12) < 3.0
+    assert diag["ok_sin_manzana"] > 300

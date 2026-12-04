@@ -99,3 +99,4 @@ Las entradas caducan a los siete días y se limita el espacio por tipo de result
   franja <= 40 m entre medidos de la misma calzada con semianchos +-1.5 m, sin cruce/otra vía/camellón/concreto -> `inferido` (puente lineal).
   51 vías: +22,267 m² incierto->inferido (-2.0 % del incierto). Resultados en `v10x`; v8 sigue oficial. `docs/research/continuidad-franjas.md`.
 - v10x2 (continuidad por lado, ancho menor si dif. 1.5-4 m, cadena saturada <= 40 m, borde de imagen fiable): +97,219 m² incierto->inferido en 51 vías (-8.9 % del incierto); riesgo de sobre-relleno heredado de vecinos v8 (Mazatán). v8 sigue oficial.
+- v10x3 (puente recortado por manzana MGN, margen 0.5 m): +77,583 m² incierto->inferido en 51 vías (v10x2 +97,219); sobre-relleno en Mazatán reducido, no eliminado (la manzana queda más allá de la calzada). v8 oficial.
