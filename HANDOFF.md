@@ -49,7 +49,6 @@ Calibración pendiente del usuario: 30 puntos regla Google Earth Pro (docs/evalu
 
 ## Bloqueos
 - Sin referencia independiente no se puede afirmar error < 5 % → #117 (ChatGPT: m² en licitaciones públicas).
-- Hugging Face Space sin cupo; la app corre local con Docker.
 
 ## Siguiente IA debe
 1. PRIORIDAD: imagen/medición reciente (2023+). Buscado y sin fuente libre VHR (docs/research/recientes-*.md, alt-*.md):
@@ -60,4 +59,3 @@ Calibración pendiente del usuario: 30 puntos regla Google Earth Pro (docs/evalu
    3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
    Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
 2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
-
