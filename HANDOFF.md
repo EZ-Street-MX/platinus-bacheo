@@ -58,4 +58,3 @@ Calibración pendiente del usuario: 30 puntos regla Google Earth Pro (docs/evalu
    Mapillary (token del usuario, solo env MLY): 51 vías ≥80 % cobertura en 10; ancho 2D por calzada ≈ +21 % vs 2010 (n=12),
    3D sfm_cluster negativo (suelo sin puntos). Mapa: capa «Ancho actual (fotos 2023+)» en /mapa.html.
    Derecho de vía MGN 2020 (manzanas) = tope superior (scripts/poc/ddv_manzanas.py). Sentinel-2 2017→2025: corredores sin cambio grueso.
-2. Motor (suspendido por el usuario hasta tener imagen reciente): ramas claude/incertidumbre (WIP) y frentes #132–#137.
