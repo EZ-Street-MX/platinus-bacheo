@@ -209,6 +209,33 @@ def test_semiancho_vecino_que_invade_manzana_usa_el_recortado():
     assert inf.bounds[1] >= -6.05
 
 
+def test_vecinos_anchos_atipicos_puente_limitado_por_la_mediana():
+    linea = LineString([(0, 0), (400, 0)])
+    vacio = box(0, 0, 0, 0)
+    franja = box(180, -11, 210, 11)
+    # tramo medido típico de 5 m por lado; solo los 12 m junto a la franja son atípicos (9 m)
+    directo = (
+        box(0, -5, 168, 5).union(box(168, -9, 180, 9)).union(box(210, -9, 222, 9)).union(box(222, -5, 400, 5))
+    )
+    res = {
+        "directo": directo, "inferido_sombra": vacio, "inferido_vehiculo": vacio, "inferido_follaje": vacio,
+        "excluido": vacio, "incierto": franja, "zonas_via": {"v": box(0, -14, 400, 14)},
+        "incierto_causas": [("fallo_algoritmo", "cota_saturada:supera_techo_via", franja)],
+    }  # fmt: skip
+    res, diag = _correr(res, [("v", linea, 14.0)])
+    inf = res["inferido_continuidad"]
+    assert inf.bounds[3] <= 5.1 and inf.bounds[1] >= -5.1  # mediana 5 m, no los 9 m de los vecinos
+    assert diag["ok_limitado_mediana"] > 0
+
+
+def test_ventana_con_poco_medido_no_rellena():
+    res, vias = _caso(g0=8, g1=42)  # solo 8 + 8 = 16 m medidos en la ventana (< 20 m)
+    res["directo"] = box(0, -6, 8, 6).union(box(42, -6, 50, 6))
+    res["zonas_via"] = {"v": box(0, -12, 50, 12)}
+    res, diag = _correr(res, [("v", LineString([(0, 0), (50, 0)]), 12.0)])
+    assert res.get("inferido_continuidad") is None and diag["sin_medido_ventana"] > 0
+
+
 def test_sin_manzana_mgn_mantiene_la_regla_y_se_cuenta_aparte():
     res, vias = _caso()
     res, diag = _correr(res, vias, manzanas=None)

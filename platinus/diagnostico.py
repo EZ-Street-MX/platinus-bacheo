@@ -141,7 +141,11 @@ def particionar(
             parte = resto[i].intersection(g)
             if parte.is_empty or parte.area <= 0:
                 continue
-            resto[i] = resto[i].difference(g)
+            try:
+                resto[i] = resto[i].difference(g)
+            except shapely.errors.GEOSException:  # segmentos casi coincidentes: rejilla de 1 mm
+                a, b = shapely.make_valid(resto[i]), shapely.make_valid(g)
+                resto[i] = shapely.difference(a, b, grid_size=0.001)
             trozos += [
                 {"causa": causa, "detalle": detalle, "senal": "", "geom": q}
                 for q in shapely.get_parts(parte) if q.geom_type == "Polygon" and q.area > 0

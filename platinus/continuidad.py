@@ -202,7 +202,14 @@ def aplicar(
             continue
         nv = max(2, int(round(config.CONT_VENTANA_M / paso)))
         # anchos medidos solo cerca de las franjas (cadena de saturados y vecinos caben en la ventana)
-        d = int(math.ceil((config.CONT_LARGO_MAX_M + config.CONT_VENTANA_M) / paso)) + 2
+        d = (
+            int(
+                math.ceil(
+                    max(config.CONT_LARGO_MAX_M + config.CONT_VENTANA_M, config.CONT_MEDIANA_VENTANA_M) / paso
+                )
+            )
+            + 2
+        )
         cerca = np.convolve(gap.astype(int), np.ones(2 * d + 1, int), mode="full")[d : d + n] > 0
         W = np.full((n, 2), np.nan)
         idx = np.flatnonzero(cerca)
@@ -243,9 +250,16 @@ def aplicar(
                 )
                 if area_run <= 0:
                     continue
+                # mediana del semiancho MEDIDO de este lado (±CONT_MEDIANA_VENTANA_M, sin saturados)
+                dv = int(round(config.CONT_MEDIANA_VENTANA_M / paso))
+                lo, hi = max(0, a0 - dv), min(n, a1 + dv + 1)
+                ms = np.isfinite(W[lo:hi, k]) & ~gap[lo:hi] & ~sat[lo:hi] & (wk[lo:hi] >= 0.5)
+                mediana = (
+                    (float(np.median(wk[lo:hi][ms])), float(ms.sum() * paso)) if ms.any() else (0.0, 0.0)
+                )
                 motivo = _evaluar_lado(
                     linea, cota, pos, t, nor, paso, gapk, valido, wk, k, a0, a1, nv, topologia,
-                    otras_geo, arbol_np, piezas_np, info,
+                    otras_geo, arbol_np, piezas_np, info, mediana,
                 )  # fmt: skip
                 if registro is not None:
                     ok = "ok" if not isinstance(motivo, str) else motivo
@@ -268,6 +282,8 @@ def aplicar(
                     diag["ok_sin_manzana"] += relleno.area
                 diag["ok"] += relleno.area
                 diag["ok_n"] += 1
+                if info.get("limitado_mediana"):
+                    diag["ok_limitado_mediana"] += relleno.area
                 if info.get("modo") == "menor":
                     diag["ok_ancho_menor"] += relleno.area
                 if info.get("cadena_sat"):
@@ -315,7 +331,7 @@ def _quads(pos, t, nor, paso, a0, a1, w, signo):
 
 def _evaluar_lado(
     linea, cota, pos, t, nor, paso, gapk, valido, wk, k, a0, a1, nv, topologia, otras_geo, arbol_np,
-    piezas_np, info,
+    piezas_np, info, mediana=None,
 ):  # fmt: skip
     """Puente (Polygon) de un lado para la franja a0..a1, o el motivo de rechazo (str)."""
     largo = (a1 - a0 + 1) * paso
@@ -341,6 +357,16 @@ def _evaluar_lado(
         info["modo"] = "menor"
     else:
         w = np.array([wa + (j - i0) / max(i1 - i0, 1) * (wb - wa) for j in range(a0, a1 + 1)])
+    if (
+        mediana is not None
+    ):  # el puente no supera la mediana del semiancho medido de ese lado (ventana ±150 m)
+        med, medido_m = mediana
+        info.update(mediana=round(med, 1), medido_ventana_m=round(medido_m, 1))
+        if medido_m < config.CONT_MEDIDO_MIN_M:
+            return "sin_medido_ventana"
+        if (w > med).any():
+            info["limitado_mediana"] = True
+        w = np.minimum(w, med)
     info["cadena_sat"] = bool((wk[a0 : a1 + 1] >= cota - 0.1).any())
     tramo = (
         LineString(pos[a0 : a1 + 1]) if a1 > a0 else linea.interpolate(linea.project(shapely.Point(pos[a0])))

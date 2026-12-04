@@ -100,3 +100,16 @@ Verificación visual (INEGI 2010): en Mazatán (-110.96654, 29.13456) **dos rect
 calzada visible**: el borde de manzana MGN 2020 queda más lejos que la calzada de 2010 (frontales/aceras/banqueta de por medio),
 así que la manzana solo corta lo que ya es lote. El sobre-relleno se reduce, no desaparece. Yáñez (-110.95790, 29.08912) sigue rellenándose
 dentro de la calzada (670 m² en la ventana de la vía).
+
+## Iteración 4 (v10x4, 2026-12-04): tope por mediana del semiancho medido (±150 m)
+Semiancho del puente = min(vecino menor / interpolado, MEDIANA del semiancho medido de ese lado en ±`CONT_MEDIANA_VENTANA_M` = 150 m
+de la misma calzada, sin estaciones saturadas ni inciertas); con < `CONT_MEDIDO_MIN_M` = 20 m medidos en esa ventana no se rellena
+(`sin_medido_ventana`). Se mantiene el recorte por manzana. 24 pruebas. Arreglo colateral: `diagnostico.particionar` usa rejilla de
+1 mm si `difference` lanza TopologyException (apareció en Calle Gustavo Muñoz con las nuevas geometrías).
+51 vías (suma por vía): inferido +69,450 m² (v10x3 +77,583; v10x2 +97,219; v10x +22,111); incierto 1,090,970 → 1,021,487; medido −132.
+Unión sin doble conteo: medido+inferido 4,288,687 (+68,201 vs v8); incierto 1,006,177. El tope por mediana limita 49,499 m² y
+5,733 m² no se rellenan por poca ventana medida. Top 10 (m²): Quiroga 5,712; Lázaro Cárdenas 4,648; Camino del Seri 4,309; Colosio 3,600;
+Luis Encinas 3,534; Río Sonora Norte 3,092; Solidaridad 2,962; Mazatán 2,858; García Morales 2,747; Río Sonora Sur 2,685.
+**Mazatán no cambia (2,862 → 2,858)**: la mediana medida de v8 en esa avenida ya es 9.5 m (izq.) y 7–8 m (der.), ~17 m totales, el doble de la
+calzada visible en la ortofoto; los rectángulos cian del PNG siguen igual. El exceso viene del propio «medido» v8 (asfalto
+frontal/lotes), no del puente: ninguna regla basada en el medido vecino puede corregirlo; requiere atacar el medido (borde, frontales).
