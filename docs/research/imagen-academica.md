@@ -4,8 +4,7 @@ Peticiones reales desde la nube. **Resultado: nada viable; 0 muestras descargada
 ## Zenodo (API, `q=` Hermosillo/Sonora × orthomosaic|UAV|drone|aerial imagery)
 - 1 558–30 105 aciertos por texto libre, pero los 8 primeros de cada consulta son ruido (Hermosillo = apellido de autor, nudibranquios;
   ortomosaicos de Hawái, Groenlandia, Filipinas, Argentina). Ninguno cubre Hermosillo.
-- Únicos registros de Hermosillo: `Walkability Hermosillo` (14291451, 2024, CC-BY, xlsx de conteos peatonales) y encuesta de
-  caminabilidad (23985191, 2026, CSV). Útiles como dato urbano, **no** imagen (0 ráster, 0 m²).
+- Únicos registros de Hermosillo: `Walkability Hermosillo` (14291451, 2024, CC-BY, xlsx de conteos peatonales) y encuesta de caminabilidad (23985191, CSV): datos urbanos, no imagen.
 - `Sonora AND (orthomosaic|ortomosaico|UAV)`: 1 acierto irrelevante (comunidades de práctica universitarias).
 ## figshare (api.figshare.com/v2/articles/search)
 - "Hermosillo", "Hermosillo Sonora", "Hermosillo satellite": solo biomedicina/química/cocciodioidomicosis (Sonora, 2025, sin imagen).
@@ -14,8 +13,7 @@ Peticiones reales desde la nube. **Resultado: nada viable; 0 muestras descargada
 - GitHub (api.github.com): `Hermosillo` + segmentation/orthomosaic/drone dataset/road dataset = **0 repos**. No hay dataset de
   segmentación urbana de Hermosillo (por tanto tampoco se pudo verificar licencia Google/Bing/Esri).
 ## UNISON / Colegio de Sonora / CIAD / ITSON / UNAM
-- `repositorioinstitucional.uson.mx/discover` → 404 (ruta de búsqueda distinta/no accesible anónimamente); `epistemus.unison.mx`
-  no resuelve (host no permitido). Sin poder consultar tesis directas.
+- `repositorioinstitucional.uson.mx/discover` → 404 (ruta de búsqueda distinta/no accesible anónimamente); `epistemus.unison.mx` no resuelve (host no permitido).
 - Búsqueda web: solo hay referencia a *Epistemus* 2018 vol. 12 n.º 24, "Modelo digital del campus Universidad de Sonora por
   fotogrametría con drones" (artículo, ~1 campus, sin dataset enlazado, resolución/licencia no verificadas) y un ortomosaico UAV
   de El Soldado, Guaymas (B2FIND, intermareal; ≠ Hermosillo, 0 de las 51 vías).
