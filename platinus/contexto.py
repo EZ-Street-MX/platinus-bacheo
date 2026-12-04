@@ -268,6 +268,78 @@ def _aplicar_escalon(pos, nor, w_vis, termina, imagen, gsd, paso_real, continuo:
         termina[k][cortar] = True
 
 
+def _perfiles(pos, nor, signo, r, imagen):
+    """Brillo (gris) y r-b a lo largo de cada perfil transversal: (n, len(r)); NaN fuera de imagen."""
+    gris, tf, rgb = imagen[0], imagen[1], imagen[2]
+    xy = pos[:, None, :] + signo * nor[:, None, :] * r[None, :, None]
+    col, fil = (~tf) * (xy[..., 0], xy[..., 1])
+    c, f = np.floor(col).astype(int), np.floor(fil).astype(int)
+    ok = (f >= 0) & (f < gris.shape[0]) & (c >= 0) & (c < gris.shape[1])
+    fc, cc = f.clip(0, gris.shape[0] - 1), c.clip(0, gris.shape[1] - 1)
+    v = np.where(ok, gris[fc, cc], np.nan).astype(np.float64)
+    rb = np.where(ok, rgb[0][fc, cc].astype(np.float64) - rgb[2][fc, cc], np.nan)
+    return v, rb
+
+
+def _bordes_ref_axial(pos, nor, w_vis, imagen, gsd, paso_real):
+    """Radio (m) del primer cambio de material respecto a la referencia axial local, por lado: (2, n) con NaN.
+
+    Referencia = mediana del brillo y de r-b en la banda axial |r| <= REF_AXIAL_BANDA_M (calzada segura) sobre
+    ±REF_AXIAL_VENTANA_M a lo largo del eje; sigma = MAD robusta de la misma banda (piso REF_AXIAL_SIGMA_MIN).
+    Borde = primer r >= BORDE_ESCALON_MIN_M (centro de la ventana) cuya media sobre REF_AXIAL_SOSTEN_M supera
+    la referencia en REF_AXIAL_K sigmas (más claro o más rojizo: suelo, concreto, cochera; sombras/vehículos
+    oscuros no cuentan). Atrapa la transición gradual calzada→frontal que el escalón local no ve.
+    """
+    paso = max(0.5, (gsd or 0.5) / 2)
+    cota = float(np.max(w_vis)) if np.size(w_vis) else 0.0
+    n = len(pos)
+    out = np.full((2, n), np.nan)
+    if n == 0 or cota <= config.BORDE_ESCALON_MIN_M:
+        return out
+    r = np.arange(0.0, cota + config.REF_AXIAL_SOSTEN_M + 1e-6, paso)
+    pf = [_perfiles(pos, nor, s, r, imagen) for s in (1.0, -1.0)]
+    banda = r <= config.REF_AXIAL_BANDA_M
+    h = max(1, int(round(config.REF_AXIAL_VENTANA_M / paso_real)))
+    ns = max(1, int(round(config.REF_AXIAL_SOSTEN_M / paso)))
+    for q in (0, 1):  # 0: brillo, 1: r-b
+        eje = np.concatenate([pf[0][q][:, banda], pf[1][q][:, banda]], axis=1)
+        ref = np.full(n, np.nan)
+        sig = np.full(n, np.nan)
+        for i in range(n):
+            x = eje[max(0, i - h) : i + h + 1].ravel()
+            x = x[np.isfinite(x)]
+            if x.size < 8:
+                continue
+            ref[i] = np.median(x)
+            sig[i] = max(config.REF_AXIAL_SIGMA_MIN, 1.4826 * np.median(np.abs(x - ref[i])))
+        for k in (0, 1):
+            p = pf[k][q]
+            cs = np.concatenate([np.zeros((n, 1)), np.cumsum(np.nan_to_num(p, nan=0.0), axis=1)], axis=1)
+            ok = np.concatenate([np.zeros((n, 1)), np.cumsum(np.isfinite(p), axis=1)], axis=1)
+            m = len(r) - ns + 1
+            media = (cs[:, ns : ns + m] - cs[:, :m]) / ns
+            completo = (ok[:, ns : ns + m] - ok[:, :m]) == ns
+            rr = r[:m] + ns * paso / 2  # un escalón queda en el centro de la ventana que lo detecta
+            desvio = completo & (media > (ref + config.REF_AXIAL_K * sig)[:, None]) & (
+                rr[None, :] >= config.BORDE_ESCALON_MIN_M
+            )
+            hay = desvio.any(axis=1)
+            borde = np.where(hay, rr[np.argmax(desvio, axis=1)], np.nan)
+            out[k] = np.where(np.isnan(out[k]), borde, np.fmin(out[k], borde))
+    return out
+
+
+def _aplicar_ref_axial(pos, nor, w_vis, termina, imagen, gsd, paso_real):
+    """v11x: recorta w_vis (in situ) al primer cambio de material respecto a la referencia axial."""
+    if imagen is None or len(imagen) < 3:
+        return
+    esc = _bordes_ref_axial(pos, nor, w_vis, imagen, gsd, paso_real)
+    for k in (0, 1):
+        cortar = np.isfinite(esc[k]) & (esc[k] < w_vis[k] - config.m_gsd(config.BORDE_ESCALON_MARGEN_M, gsd))
+        w_vis[k][cortar] = esc[k][cortar]
+        termina[k][cortar] = True
+
+
 def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float | None = None, imagen=None):
     """Estaciones + anchos visibles + terminadores de una vía."""
     paso = config.PASO_TRANSECTO_M
@@ -289,6 +361,8 @@ def _modelo_via(linea, cota: float, asfalto_local, oscuro, dominio, gsd: float |
     modo = config.BORDE_MODO.split("+")
     if imagen is not None and ("escalon" in modo or "escalon_cont" in modo):
         _aplicar_escalon(pos, nor, w_vis, termina, imagen, gsd, paso_real, "escalon_cont" in modo)
+    if imagen is not None and config.REF_AXIAL_ACTIVA:
+        _aplicar_ref_axial(pos, nor, w_vis, termina, imagen, gsd, paso_real)
     return pos, t, nor, paso_real, w_vis, termina
 
 

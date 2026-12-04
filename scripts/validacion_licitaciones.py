@@ -32,8 +32,8 @@ DATOS = Path(os.getenv("PLATINUS_DATA_DIR", "/home/user/platinus-bacheo/data"))
 RES = DATOS / "resultados"
 INDICE = DATOS / "indice_hermosillo.sqlite"
 REFS = RAIZ / "docs/evaluacion/referencias_m2.csv"
-SALIDA = RAIZ / "docs/evaluacion/validacion_licitaciones.csv"
-VERSIONES = ("v5", "v8", "v9x")
+SALIDA = Path(os.environ.get("PLATINUS_VAL_SALIDA", RAIZ / "docs/evaluacion/validacion_licitaciones.csv"))
+VERSIONES = tuple(os.environ.get("PLATINUS_VAL_VERSIONES", "v5 v8 v9x").split())
 SEMILLA = 20261204
 RADIO_BANDA_M = 45.0
 # Ancho nominal por clase OSM de la huella de bocacalle (igual que scripts/componentes_vias.py).
@@ -302,10 +302,8 @@ def _fc(g):
 def procesar(version: str, f: dict) -> dict:
     ruta = RES / version / f"{SLUG[f['via']]}.json"
     consulta = CONSULTAS.get((f["via"], f["tramo_de"]))
-    if consulta and version != "v8":
-        return {"banderas": "sin_resultado_motor:ampliacion_solo_v8"}
-    if consulta:
-        ruta = RES / "v8t" / f"{names.normalize(consulta).replace(' ', '-')}.json"
+    if consulta:  # ampliación: <motor>t (v8t, v10x4t, v11xt); sin ese directorio no hay resultado
+        ruta = RES / f"{version}t" / f"{names.normalize(consulta).replace(' ', '-')}.json"
     if not ruta.exists():
         return {"banderas": "sin_resultado_motor"}
     v = json.loads(ruta.read_text())["vialidades"][0]

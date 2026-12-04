@@ -172,6 +172,15 @@ CTX_MARGEN_EXCLUSION_M = 0.3  # el transecto interpolado se acorta esto antes de
 CTX_IDENTIDAD_CONTACTO_M = 0.3  # el área inferida debe tocar asfalto visible de su calzada a esta distancia
 CTX_OTRA_VIA_MARGEN_M = 1.0  # holgura sobre el semiancho máx. de otra vía OSM; geométrica
 CTX_COREG_FRAC_ANCHO = 0.1  # desplazamiento >= esta fracción del ancho local: lo recuperado queda incierto
+# v11x: borde por discontinuidad de material respecto a la referencia axial local (contexto._aplicar_ref_axial;
+# docs/research/medido-frontales.md). Fijados a priori (no ajustados a referencias): K = 3 como la regla del
+# segmentador (3·MAD); piso de sigma = ruido JPEG/8 bits de la ortofoto; banda y ventana = 2 m / 25 m.
+REF_AXIAL_ACTIVA = os.getenv("PLATINUS_REF_AXIAL", "0").strip().lower() in _ON  # apagada
+REF_AXIAL_BANDA_M = 2.0  # |r| <= esto del eje = calzada segura (referencia de brillo y r-b)
+REF_AXIAL_VENTANA_M = 25.0  # semilongitud a lo largo del eje de la referencia y su dispersión (mediana, MAD)
+REF_AXIAL_K = 3.0  # desvío (en sigma robustas) sostenido que marca otro material
+REF_AXIAL_SIGMA_MIN = 0.02  # piso de la sigma robusta (brillo y r-b, 0-1)
+REF_AXIAL_SOSTEN_M = 2.0  # el desvío debe sostenerse (media) esta distancia hacia afuera
 # Continuidad de calzada (continuidad.py; docs/research/continuidad-franjas.md). Heurística.
 CONTINUIDAD_ACTIVA = os.getenv("PLATINUS_CONTINUIDAD", "0").strip().lower() in _ON  # v10x; apagada
 CONT_LARGO_MAX_M = 40.0  # una franja incierta más larga que esto (a lo largo del eje) no se rellena
