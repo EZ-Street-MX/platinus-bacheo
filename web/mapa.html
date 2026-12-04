@@ -132,6 +132,11 @@ label.chk{display:flex;align-items:center;gap:6px}label.chk input{width:auto;mar
     <ul id="ciudadRes" aria-live="polite" hidden></ul>
   </div>
   <div id="ciudadMapaWrap"><div id="mapC" aria-label="Mapa de toda la ciudad"></div><p class="small" id="ciudadEstado" role="status"></p></div>
+  <div class="card" id="ciudadAncho">
+    <label class="chk"><input type="checkbox" id="ciudadAnchoChk"> Ancho actual (fotos 2023+) en vías de la ciudad</label>
+    <p class="small" id="ciudadAnchoInfo">Referencia relativa por tramo de 50 m (método de imagen, sin las 51 prioritarias). Sesgo conocido: +21 % vs 2010 (n=12). No es un m² medido.</p>
+    <div class="small" id="ciudadAnchoLeyenda"></div>
+  </div>
   <div class="card" id="ciudadRango"><h2>Rango oficial de las 51 vías prioritarias</h2><p class="small">Cargando…</p></div>
   <div class="card" id="ciudadTotales"><h2>Totales de la ciudad</h2><p class="small">Cargando…</p></div>
   <div class="card" id="ciudadLeyenda"></div>

@@ -23,6 +23,14 @@ Datos (fuera de git): `data/mapillary/_ciudad/` (`celdas/*.json` por celda, `ima
 Solo vías con cobertura ≥ 50 %, no panorámicas, máx. 1 foto cada 10 m por secuencia: **11 488 fotos, 2.92 GB**
 (0 fallos). Las URL caducan: el script re-consulta la miniatura por id si falla.
 
+## Ancho por tramo (método v2, sin cambios) — 2026-12-04
+`scripts/mapillary_ciudad_medir.py` (reanudable) -> `data/resultados/mapillary_ciudad/<grupo>.geojson`; resumen en
+`docs/evaluacion/anchos_mapillary_ciudad.csv`; capa «Ancho actual (fotos 2023+)» en vista Ciudad (`/api/mapa/mapillary/ciudad`).
+Excluye estaciones a <= 30 m de las 51 (sus `*_cobertura.geojson`): casi toda la cobertura >= 50 % de la ciudad es de las 51.
+Resultado: 627 grupos procesados, 20 con tramos, 331 tramos de 50 m (311 completos). Sentidos por el eje del grupo
+(`corridor.asignar_sentido`); ways `*_link`/sin sentido se omiten. Sesgo conocido +21 % vs 2010 (n=12): referencia relativa,
+NO m² medido. Valores atípicos (> 25 m) en `service`/cruces/estacionamientos no se filtraron (no se cambió el método).
+
 ## Licencia y atribución
 Imágenes bajo CC BY-SA 4.0: atribuir "Imágenes © Mapillary y sus contribuyentes, CC BY-SA 4.0"
 (https://www.mapillary.com/) y compartir derivados con la misma licencia. Uso educativo no comercial.

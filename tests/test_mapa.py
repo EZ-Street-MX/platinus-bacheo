@@ -70,6 +70,24 @@ def test_mapillary_endpoints(tmp_path, monkeypatch):
     assert r["features"][0]["properties"]["ancho_m"] == 9.0 and "dif_m" not in r["features"][0]["properties"]
 
 
+def test_mapillary_ciudad_une_grupos_y_no_toca_las_51(tmp_path, monkeypatch):
+    c = _cliente(tmp_path, monkeypatch)
+    vacio = c.get("/api/mapa/mapillary/ciudad").json()
+    assert vacio["features"] == [] and vacio["ambito"] == "ciudad"
+    base = tmp_path / "resultados"
+    (base / "mapillary").mkdir(parents=True)
+    (base / "mapillary_ciudad").mkdir()
+    (base / "mapillary" / "calle-x.geojson").write_text(json.dumps(_fc_mly()))  # SINTÉTICO
+    (base / "mapillary_ciudad" / "calle-y.geojson").write_text(json.dumps(_fc_mly(7.0)))
+    (base / "mapillary_ciudad" / "sin-nombre-1.geojson").write_text(json.dumps(_fc_mly(5.0)))
+    r = c.get("/api/mapa/mapillary/ciudad").json()
+    assert r["grupos"] == 2 and [f["properties"]["ancho_m"] for f in r["features"]][::2] == [7.0, 5.0]
+    # las 51 siguen listadas aparte y la capa de ciudad no aparece como vía
+    assert [v["via"] for v in c.get("/api/mapa/mapillary/vias").json()["vias"]] == ["calle-x"]
+    p = c.get("/api/mapa/mapillary", params={"via": "Calle X"}).json()["features"][0]["properties"]
+    assert p["ancho_m"] == 8.0
+
+
 def test_mapillary_comparacion_motor(tmp_path, monkeypatch):
     c = _cliente(tmp_path, monkeypatch)
     d = tmp_path / "resultados" / "mapillary"

@@ -261,6 +261,33 @@ def api_mly_cobertura(via: Annotated[str, Query(min_length=1, max_length=120)]) 
     return fc
 
 
+_cache_mly_ciudad: dict = {"firma": None, "fc": None}
+
+
+def cargar_mapillary_ciudad() -> dict:
+    """Capa «Ancho actual (fotos 2023+)» de la ciudad: une `mapillary_ciudad/*.geojson` (una por grupo de vía;
+    método v2, excluye las 51). Referencia relativa, sesgo conocido +21 % vs 2010 (n=12), no un m² medido."""
+    archivos = sorted((_raiz() / "mapillary_ciudad").glob("*.geojson"))
+    firma = tuple((f.name, f.stat().st_mtime_ns) for f in archivos)
+    if _cache_mly_ciudad["firma"] == firma and firma:
+        return _cache_mly_ciudad["fc"]
+    feats: list = []
+    for f in archivos:
+        try:
+            feats += json.loads(f.read_text(encoding="utf-8")).get("features", [])
+        except (OSError, ValueError):
+            continue
+    fc = {"type": "FeatureCollection", "features": feats, "metodo_capa": "imagen", "ambito": "ciudad",
+          "grupos": len(archivos)}
+    _cache_mly_ciudad.update(firma=firma, fc=fc)
+    return fc
+
+
+@router.get("/mapillary/ciudad")
+def api_mly_ciudad() -> dict:
+    return cargar_mapillary_ciudad()
+
+
 # --- Indicio de cambio Sentinel-2 (10 m; heurística, no medición; scripts/cambio_sentinel2.py) ---
 def cargar_sentinel2(via: str) -> dict | None:
     for n in variantes(via):
