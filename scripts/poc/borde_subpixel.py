@@ -174,7 +174,7 @@ def oam_unica(todas, ruta="docs/evaluacion/banco/ref_oam_independiente.geojson")
     from shapely.ops import unary_union
 
     g = gpd.read_file(ruta)
-    seg = unary_union(g[g["clase"] == "calzada_segura"].to_crs(config.CRS_CALCULO).geometry)
+    seg = unary_union(g[g["clase"] == "calzada_segura"].to_crs(config.CRS_CALCULO).geometry.make_valid())
     d = []
     for r in todas:
         ln = LineString([(r["x"], r["y"]), (r["x"] + r["nx"] * R_MAX, r["y"] + r["ny"] * R_MAX)])
