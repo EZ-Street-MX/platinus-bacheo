@@ -395,6 +395,25 @@ function iniciarMapaCiudad() {
   mapC.on('moveend', () => { clearTimeout(tCarga); tCarga = setTimeout(cargarTeselas, 150); });
   cargarTeselas();
 }
+// Capa «Ancho actual (fotos 2023+)» de la ciudad (scripts/mapillary_ciudad_medir.py): misma simbología y popup que la de una vía.
+let anchoCiudad = null, anchoCiudadCarga = null;
+async function alternarAnchoCiudad() {
+  if (anchoCiudad) { mapC.removeLayer(anchoCiudad); anchoCiudad = null; }
+  $('ciudadAnchoLeyenda').innerHTML = '';
+  if (!$('ciudadAnchoChk').checked) return;
+  anchoCiudadCarga ||= opcional('/api/mapa/mapillary/ciudad');
+  const fc = await anchoCiudadCarga;
+  if (!$('ciudadAnchoChk').checked || anchoCiudad) return;
+  if (!fc?.features?.length) { $('ciudadAnchoInfo').textContent = 'Sin tramos calculados todavía (scripts/mapillary_ciudad_medir.py).'; return; }
+  anchoCiudad = L.geoJSON(fc, {
+    filter: (f) => f.properties.ancho_m != null,
+    renderer: rendC,
+    style: (f) => ({color: colorAncho(f.properties.ancho_m), weight: 5, opacity: .25 + .75 * Math.min(1, Math.max(0, f.properties.confianza ?? .5)), lineCap: 'butt'}),
+    onEachFeature: (f, l) => l.bindPopup(popupMly(f.properties) + `<br><small>${esc(f.properties.grupo || '')} · ${esc(f.properties.sesgo_conocido || '')}</small>`),
+  }).addTo(mapC);
+  $('ciudadAnchoLeyenda').innerHTML = '<b>Ancho (m)</b> · opacidad = confianza · +21 % vs 2010 (n=12) · ' + RANGOS.map((r) => `<span class="sw" style="background:${r[2]}"></span>${r[0]}–${r[1] === 99 ? '+' : r[1]} `).join('');
+}
+$('ciudadAnchoChk').onchange = alternarAnchoCiudad;
 const tileXY = (lat, lng, z) => {
   const n = 2 ** z, r = lat * Math.PI / 180;
   return [Math.min(n - 1, Math.max(0, Math.floor((lng + 180) / 360 * n))), Math.min(n - 1, Math.max(0, Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n)))];

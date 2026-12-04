@@ -39,6 +39,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/calle_lote.py" = ["E501"]
+"scripts/mapillary_ciudad_medir.py" = ["E501", "UP031"]
 "scripts/linea_base.py" = ["E501"]
 "scripts/poblar_mapa.py" = ["E501"]
 "scripts/qa_visual.py" = ["E501"]
