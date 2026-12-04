@@ -11,6 +11,7 @@ Leyenda: `[ ]` libre · `[~] (agente, fecha)` en curso · `[x]` hecho · `#n` is
 
 ## Prioridad 2 — validación y calibración
 - [ ] Referencia independiente (campo o trazado humano) para medir error real — bloqueado por condición de cero trabajo manual
+- [~] (claude-local) Anchos GE01–GE30 con computer use + regla de Google Earth Pro (skill `medir-google-earth`; excepción AGENTS.md 5) → `docs/evaluacion/ge_captura.csv`, `scripts/evaluar_ge.py`
 - [ ] Recalibrar intervalo del estimado con cada tramo medido (`unificada.calibrar_estimado`)
 - [~] (chatgpt) Revisión independiente y protocolo de validación — #12
 - [~] (claude-local) Ortofotos/fuentes desde la computadora del usuario — #81, #95; ONNX vs clásico — #64

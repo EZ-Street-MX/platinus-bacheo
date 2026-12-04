@@ -21,6 +21,12 @@ Herramienta: `python3 -m platinus.validacion anchos docs/VALIDACION.md` y `pytho
 Uso: con ≥ 8 mediciones se calibra el ancho de carril efectivo (`config.py`) y se calcula el error del modelo por punto.
 Opcional de alto valor: área medida a mano de 1–2 tramos completos de ~500 m (polígono en Google Earth) para comparar m².
 
+## Protocolo 2 — Muestra GE01–GE30 (Google Earth Pro, regla, computer use)
+Puntos: `docs/evaluacion/ge_puntos.kml` (aleatorio estratificado, partición AJUSTE/PRUEBA congelada). Mide Claude con
+computer use según `.claude/skills/medir-google-earth/SKILL.md` (excepción a AGENTS.md 5): **solo la calzada que contiene
+el marcador**, perpendicular, de guarnición a guarnición, sin camellón, banqueta ni concreto; fecha de imagen; dudosos
+marcados y puntos no medibles vacíos con motivo. Captura ciega en `ge_captura.csv`; comparación: `python scripts/evaluar_ge.py`.
+
 ## Resultados
 (pendiente)
 
