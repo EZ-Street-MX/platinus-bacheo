@@ -56,3 +56,12 @@
     sigue requiriendo autorización (opción recomendada: Tailscale, privado y con HTTPS).
 25. **Varios agentes en paralelo** (petición del usuario) con archivos disjuntos: arquitecto (backtest del asistente), desarrollador
     UI (autoactualización/iPad/QR), desarrollador cuantitativo (pesos aprendidos), revisor (auditoría). Integración y commits: Claude principal.
+26. **Backtest de la regla completa del asistente** (`python -m btcintel.backtest --asistente`): señales recalculadas en
+    cada cierre de 5 m solo con velas cerradas; llenado a la apertura de la vela de 1 m siguiente; stop/objetivos vela a
+    vela de 1 m con camino pesimista (si toca stop y objetivo en la misma vela, gana el stop); costos 2×(fee+slip);
+    base aleatoria = mismas entradas/salidas con dirección al azar (2000 permutaciones). Sin libro/OI/liquidaciones
+    históricos. "Comprobado" en la interfaz solo si n ≥ 100, neto > 0 y p < 0.05 con datos REALES.
+27. **Auditoría (20 hallazgos)**: corregidos los críticos e importantes verificables (secretos en logs, datos viejos con
+    posición, SALIR persistente 5 min, resync del libro, velas planas tras corte, alertas repetidas, trailing stop).
+    Pendientes de verificar con red real: si leer /fapi exige `enableFutures` y si las órdenes stop salen en
+    `openOrders` o en el servicio Algo de Binance.

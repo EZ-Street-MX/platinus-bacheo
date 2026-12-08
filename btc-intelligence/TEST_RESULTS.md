@@ -2,6 +2,13 @@
 
 > Regla: todo resultado indica su fuente. **SINTÉTICO = sin valor predictivo; solo valida la lógica.**
 
+## 2026-12-08 (ronda 3) — Pruebas automáticas: 55/55 pasan
+Nuevas: pesos aprendidos (6: recupera coeficientes, purga/embargo, causalidad, paseo aleatorio ⇒ usar=false),
+backtest del asistente (8: sin lookahead, paseo aleatorio sin ventaja, tendencia plantada gana, stop gana en la misma
+vela, hueco a través del stop, breakeven, entrada a la apertura siguiente, costos), auditoría (3: SALIR persistente y
+aviso de datos viejos con posición, restauración de breakeven/enfriamiento, trailing stop sin stopPrice).
+Todo con datos sintéticos: NO hay resultados con datos reales todavía (sin acceso a Binance desde la nube).
+
 ## 2026-12-08 — Pruebas automáticas (`python -m pytest -q tests`): 27/27 pasan
 | Prueba | Qué garantiza |
 |---|---|

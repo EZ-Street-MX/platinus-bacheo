@@ -7,7 +7,7 @@ Qué se reproduce
   (vela de tf con apertura t0 cerrada si t0 + tf <= T). "1m" recibe una copia de la señal de 5m (el asistente no la pondera).
 - Un `Advisor` real (Store temporal, fuente "backtest") decide entradas y salidas por tiempo / cambio de señales.
 
-Ejecución (decisión metodológica, ver DECISIONS.md #22)
+Ejecución (decisión metodológica; propuesta para DECISIONS.md #22)
 - El asistente decide en T con el cierre de la última vela de 1 m; el LLENADO real es la APERTURA de la vela siguiente.
 - Las entradas solo se evalúan en los pasos de 5 m. Con posición abierta se gestiona CADA vela de 1 m:
   se recorre la vela con el camino pesimista y se le pasa al Advisor el precio que dispara el evento, de modo que su

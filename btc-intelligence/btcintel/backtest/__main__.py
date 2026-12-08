@@ -4,6 +4,8 @@ Ejemplos:
   python -m btcintel.backtest --months 2026-05 2026-06 2026-07 2026-08 2026-09 2026-10 2026-11
   python -m btcintel.backtest --months 2026-10 2026-11 --horizons 5m 15m --write-calibration
   python -m btcintel.backtest --synthetic          # SOLO prueba de la tubería; resultados sin valor
+  python -m btcintel.backtest --months 2026-06 2026-07 2026-08 2026-09 2026-10 2026-11 --asistente   # + regla completa
+  python -m btcintel.backtest --months ... --asistente --horizons     # solo el asistente (conserva los horizontes previos)
 """
 from __future__ import annotations
 
@@ -12,9 +14,11 @@ import json
 import math
 import random
 import time
+from pathlib import Path
 
 from ..bars import Bar
 from ..config import ROOT, Settings
+from . import assistant_bt
 from .data import load_klines
 from .evaluate import calibration, scores_for, walk_forward
 
@@ -41,6 +45,8 @@ def main() -> None:
     ap.add_argument("--folds", type=int, default=6)
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--write-calibration", action="store_true")
+    ap.add_argument("--asistente", action="store_true", help="backtest de la regla completa del asistente (velas de 1 m)")
+    ap.add_argument("--workers", type=int, default=None, help="procesos para calcular señales (por defecto hasta 4)")
     ap.add_argument("--out", default=str(ROOT / "data" / "backtest_report.json"))
     a = ap.parse_args()
     cfg = Settings()
@@ -61,6 +67,20 @@ def main() -> None:
         report["horizontes"][hz] = wf
         cal["direction_hit"][hz] = wf["calibracion_oos"]
         print(json.dumps({hz: {"fuera_de_muestra": wf["fuera_de_muestra"], "comparacion": wf.get("comparacion")}}, ensure_ascii=False, indent=1))
+    if a.asistente:
+        bars = synthetic(60_000) if a.synthetic else load_klines(a.symbol, "1m", a.months)
+        print(f"[asistente] {len(bars)} velas de 1m; simulando la regla completa…", flush=True)
+        rep = assistant_bt.run(bars, cfg, workers=a.workers, n_blocks=a.folds)
+        report["asistente"] = rep
+        print(json.dumps({"asistente": {k: rep[k] for k in ("fuera_de_muestra", "comparacion", "resumen", "segundos_total")}},
+                         ensure_ascii=False, indent=1))
+        if not report["horizontes"]:   # solo asistente: conservar horizontes previos del mismo periodo y fuente
+            try:
+                old = json.loads(Path(a.out).read_text())
+                if old.get("fuente") == report["fuente"] and old.get("periodo") == report["periodo"]:
+                    report["horizontes"] = old.get("horizontes", {})
+            except (OSError, ValueError):
+                pass
     with open(a.out, "w") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=1)
     print("Reporte:", a.out)

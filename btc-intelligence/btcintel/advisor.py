@@ -75,7 +75,7 @@ def load_validation(data_dir: Path = ROOT / "data") -> dict:
     if not h:   # se exige el backtest de la REGLA COMPLETA del asistente, no solo de las señales sueltas
         return {"ok": False, "note": "Falta el backtest de la regla completa del asistente con datos reales."}
     oos, comp = h.get("fuera_de_muestra", {}), h.get("comparacion", {})
-    good = oos.get("n", 0) >= 100 and (oos.get("neto_medio_bps") or 0) > 0 and (comp.get("p_valor_vs_aleatorio") or 1) < 0.05
+    good = oos.get("n", 0) >= 100 and (oos.get("neto_medio_bps") or 0) > 0 and (1.0 if comp.get("p_valor_vs_aleatorio") is None else comp["p_valor_vs_aleatorio"]) < 0.05
     if good:
         return {"ok": True, "note": f"Comprobado en histórico real: {oos['n']} operaciones fuera de muestra, "
                                     f"acierto {oos['acierto_dir'] * 100:.0f}%, {oos['neto_medio_bps']:.1f} bps netos por operación."}
