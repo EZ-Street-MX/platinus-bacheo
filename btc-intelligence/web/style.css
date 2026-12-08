@@ -213,3 +213,42 @@ body.expert .signals-card{max-height:none}
   .grid{display:flex !important;flex-direction:column}
   .hero{order:1}.chart-card{order:2}.hist{order:3}.grid>.card.adv{order:4}
 }
+
+/* calculadora, posición y cuenta */
+.calc{margin:12px 0;background:var(--bg);border-radius:12px;padding:12px}
+.calc-h{font-weight:700;margin-bottom:8px}
+.calc-in{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.calc-in label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.calc-in label b{color:var(--text);font-size:14px}
+.calc-in input[type=number]{padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:16px;width:100%}
+.calc-in input[type=range]{width:100%;accent-color:var(--warn);height:28px}
+.seg{display:flex;gap:4px;margin:10px 0 8px;background:var(--panel2);padding:3px;border-radius:9px}
+.seg button{flex:1;background:none;border:0;color:var(--muted);padding:7px 4px;border-radius:7px;font-size:12px;cursor:pointer}
+.seg button.on{background:var(--panel);color:var(--text);font-weight:700}
+.seg button[data-side=long].on{color:var(--up)}.seg button[data-side=short].on{color:var(--down)}
+.calc-out .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.calc-out .tile b{font-size:16px}
+.tile.liq{border-color:rgba(245,184,11,.5)}
+.verdict{margin-top:8px;padding:8px 10px;border-radius:8px;font-size:13px}
+.verdict.ok{background:var(--up-a);color:var(--up)}.verdict.riesgo{background:var(--warn-a);color:var(--warn)}.verdict.peligro{background:var(--down-a);color:var(--down)}
+.verdict ul{margin:4px 0 0;padding-left:18px;color:var(--text)}
+.uselev{margin-left:6px;font-size:11px;padding:2px 8px}
+.posbox{margin-top:10px;border:2px solid var(--accent);border-radius:12px;padding:10px 12px;background:rgba(76,141,255,.07)}
+.posbox .ph{display:flex;justify-content:space-between;align-items:baseline;font-weight:700}
+.posbox .pnlv{font-size:20px}
+.posbox .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;margin:8px 0;color:var(--muted)}
+.posbox .pg b{display:block;color:var(--text);font-size:13px}
+.msg{font-size:13px;padding:6px 8px;border-radius:7px;margin-top:5px}
+.msg.peligro{background:var(--down-a);color:#ff8f9c}.msg.riesgo{background:var(--warn-a);color:var(--warn)}.msg.ok{background:var(--up-a);color:var(--up)}.msg.info{background:var(--panel2)}
+.acct{grid-area:acct}
+.acct .kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.steps{padding-left:18px;font-size:13px;line-height:1.6}
+.steps code,.modal code{background:var(--bg);padding:1px 5px;border-radius:4px}
+body.hideamt .amt{filter:blur(7px)}
+.grid{grid-template-areas:"hero chart" "acct chart" "hist chart"}
+body.expert .grid{grid-template-areas:"hero chart" "acct chart" "hist chart" "signals heat" "signals book" "flow big" "liqs alerts" "paper paper"}
+@media (max-width:1100px){
+  .grid{grid-template-areas:"hero" "chart" "acct" "hist"}
+  body.expert .grid{grid-template-areas:"hero hero" "chart chart" "acct hist" "heat heat" "signals flow" "signals book" "big liqs" "alerts paper"}
+}
+@media (max-width:720px){ .acct{order:3}.hist{order:4} }

@@ -239,6 +239,7 @@ class Advisor:
         near = [x for x in lv if (x - price) * d > 1.2 * risk]
         if near:
             tp2 = min(tp2, near[0]) if d > 0 else max(tp2, near[0])
+        tp2 = max(tp2, tp1) if d > 0 else min(tp2, tp1)
         rr = (abs(tp2 - price) - cost) / (risk + cost)
         return {"entry": round(price, 1), "stop": round(stop, 1), "tp1": round(tp1, 1), "tp2": round(tp2, 1),
                 "rr": round(rr, 2), "risk_pct": round(risk / price * 100, 3)}

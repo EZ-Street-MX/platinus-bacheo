@@ -132,3 +132,34 @@ class SimFeed:
                 self.e.feed("sim_oi").last_ms = now
                 last_oi = now
             await asyncio.sleep(0.05)
+
+
+class SimAccount:
+    """Cuenta DEMO (sintética) para probar la interfaz sin Binance: una posición larga ficticia sin stop."""
+    configured = True
+
+    def __init__(self, engine: Engine):
+        self.e = engine
+        self.entry = None
+
+    async def run(self) -> None:
+        return
+
+    def public(self) -> dict:
+        px = self.e.price
+        if px != px:
+            return {"status": "verificando", "configured": True, "demo": True}
+        self.entry = self.entry or round(px * 0.998, 1)
+        amt, lev = 0.01, 10
+        liq = round(self.entry * (1 - 1 / lev) / (1 - 0.004), 1)
+        pnl = (px - self.entry) * amt
+        return {"status": "ok", "demo": True, "configured": True, "msg": "CUENTA DEMO (sintética)",
+                "updated_ms": int(time.time() * 1000), "wallet": 500.0, "available": 400.0, "unrealized": round(pnl, 2),
+                "margin_balance": round(500 + pnl, 2), "ip_restricted": True,
+                "positions": [{"symbol": "BTCUSDT", "amt": amt, "entry": self.entry, "mark": px, "pnl": round(pnl, 2),
+                               "liq": liq, "notional": round(amt * px, 2), "leverage": lev, "margin_type": "isolated",
+                               "margin": round(amt * self.entry / lev, 2)}],
+                "open_orders": [], "trades": [{"t": int(time.time() * 1000) - 600_000, "side": "BUY", "price": self.entry,
+                                               "qty": amt, "pnl": 0.0, "fee": 0.04, "fee_asset": "USDT"}],
+                "income": [{"t": int(time.time() * 1000) - 600_000, "type": "COMMISSION", "amount": -0.04, "asset": "USDT",
+                            "symbol": "BTCUSDT"}]}

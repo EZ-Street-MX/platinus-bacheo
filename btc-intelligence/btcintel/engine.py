@@ -12,6 +12,7 @@ import numpy as np
 
 from . import market as mk
 from .advisor import Advisor
+from .risk import evaluate, position_guidance, targets, technical_stop
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import LiquidityTracker, OrderBook
@@ -59,6 +60,7 @@ class Engine:
         self.heat_col: dict = {}
         self.alerts = AlertManager(cfg, self.store)
         self.advisor = Advisor(cfg, self.store)
+        self.account = None   # se asigna en el arranque (BinanceAccount o SimAccount)
         self.advice: dict = {}
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
@@ -161,6 +163,7 @@ class Engine:
                                                      "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3)})
         ok, note = self.data_health(now)
         self.advice = self.advisor.update(now, self.price, sigs, ok, note)
+        self._position_alerts(now)
         self.alerts.track(now, self.price)
         if time.time() - self.store.last_flush >= 2:
             self.store.flush()
@@ -261,8 +264,71 @@ class Engine:
             "liquidations": list(self.liqs)[-30:],
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
+            "account": self.account_view(),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
+
+    def _position_alerts(self, now: int) -> None:
+        """Avisa (página/Telegram) si TU posición real está en peligro. Máximo 1 aviso por tipo cada 10 min."""
+        a = self.account_view() or {}
+        g = a.get("guidance")
+        if not g:
+            return
+        for kind, msg in g["messages"]:
+            if kind not in ("peligro", "riesgo"):
+                continue
+            key = "pos:" + msg[:25]
+            if self.alerts._cool(key, now, 600_000):
+                self.alerts.fire({"type": "asistente", "horizon": "pos", "dir": 0, "intensity": 100 if kind == "peligro" else 60,
+                                  "title": "Tu posición: " + ("⚠ PELIGRO" if kind == "peligro" else "atención"), "text": msg},
+                                 now, self.price, self.signals, {})
+
+    def account_view(self) -> dict | None:
+        if self.account is None or not self.account.configured:
+            return {"configured": False}
+        a = self.account.public()
+        if a.get("status") == "ok" and self.signals and self.price == self.price:
+            for p in a.get("positions", []):
+                if p["symbol"] == self.cfg.symbol:
+                    a["guidance"] = position_guidance(p, self.price, self.signals, a.get("open_orders", []))
+        return a
+
+    def plan(self, margin: float, leverage: float, side: str) -> dict:
+        """Plan para el monto y apalancamiento del usuario. side: auto (asistente) | long | short."""
+        if self.price != self.price or not self.signals:
+            return {"ok": False, "msg": "Aún no hay datos del mercado."}
+        adv = self.advice or {}
+        if side == "auto":
+            if adv.get("action") in ("LONG", "SHORT", "VIGILAR") and adv.get("plan"):
+                d = adv["plan"]["side"]
+            else:
+                return {"ok": False, "msg": "El asistente no recomienda entrar ahora. Elige LONG o SHORT para calcular "
+                                            "el stop de una operación tuya."}
+        else:
+            d = 1 if side == "long" else -1
+        s15, s5 = self.signals.get("15m"), self.signals.get("5m")
+        p = adv.get("plan") if side == "auto" else None
+        if p and adv.get("state") == "activa":
+            entry, stop, tp1, tp2 = p["entry"], p["stop"], p["tp1"], p["tp2"]
+            why = "stop del plan del asistente"
+        else:
+            entry = self.price
+            stop, why = technical_stop(entry, d, s15, s5)
+            if stop is None:
+                return {"ok": False, "msg": why}
+            tp1, tp2 = targets(entry, d, stop, s15)
+        acc = self.account_view() or {}
+        avail = acc.get("available") if acc.get("status") == "ok" else None
+        ev = evaluate(margin, leverage, d, entry, stop, tp1, tp2, self.cfg.fee_bps, self.cfg.slippage_bps, available=avail)
+        against = (d > 0 and adv.get("action") == "SHORT") or (d < 0 and adv.get("action") == "LONG")
+        if against:
+            ev["warnings"].insert(0, "El asistente recomienda la dirección CONTRARIA en este momento.")
+            ev["level"] = "peligro"
+        elif side != "auto" and adv.get("action") in ("ESPERAR", "VIGILAR"):
+            ev["warnings"].insert(0, "El asistente no ve una oportunidad clara ahora: si entras, es bajo tu criterio.")
+            if ev["level"] == "ok":
+                ev["level"] = "riesgo"
+        return {"ok": True, **ev, "stop_reason": why}
 
     def chart(self, tf_name: str, limit: int = 500) -> list[dict]:
         s = self.series[CHART_TFS[tf_name]]

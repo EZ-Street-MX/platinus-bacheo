@@ -36,12 +36,21 @@
 <main class="grid">
   <section class="card hero" data-pane="assist" id="hero">
     <div class="hero-top"><span class="eyebrow">¿Qué hago ahora?</span><span id="valBadge" class="vbadge">—</span></div>
+    <div id="heroPos" class="posbox" hidden></div>
     <div id="heroAction" class="action wait">Conectando…</div>
     <p id="heroHead" class="hero-head"></p>
     <p id="heroReason" class="hero-reason">Estoy reuniendo datos del mercado.</p>
     <div id="heroPnl" class="pnl" hidden></div>
     <div id="heroPlan" class="plan" hidden></div>
-    <div id="heroSize" class="size" hidden></div>
+    <div id="calc" class="calc">
+      <div class="calc-h">Tu operación <small class="muted">pon tu monto y apalancamiento</small></div>
+      <div class="calc-in">
+        <label>Monto (USDT)<input id="cMargin" type="number" min="1" step="10" inputmode="decimal"></label>
+        <label>Apalancamiento <b id="cLevTxt">×5</b><input id="cLev" type="range" min="1" max="50" step="1"></label>
+      </div>
+      <div class="seg" id="cSide"><button data-side="auto" class="on">Lo que diga el asistente</button><button data-side="long">LONG</button><button data-side="short">SHORT</button></div>
+      <div id="cOut" class="calc-out"></div>
+    </div>
     <div id="heroConf" class="conf" hidden></div>
     <details id="heroWhy" class="why" hidden><summary>¿Por qué?</summary><ul id="whyList"></ul></details>
     <div id="hzChips" class="hz-chips"></div>
@@ -53,6 +62,11 @@
       <button id="helpOk" class="btn">Entendido</button>
     </div>
     <p class="disclaimer">Recomendación automática, no asesoría financiera. Nunca ejecuta órdenes por ti.</p>
+  </section>
+
+  <section class="card acct" data-pane="assist" id="acct">
+    <div class="card-h"><h3>Mi cuenta de Binance <small class="muted">solo lectura</small></h3><button id="eyeBtn" class="btn ghost" title="Ocultar/mostrar montos">👁</button></div>
+    <div id="acctBody"><div class="empty">Cargando…</div></div>
   </section>
 
   <section class="card hist" data-pane="assist">
@@ -118,12 +132,24 @@
   </section>
 </main>
 <div id="toasts" class="toasts"></div>
+<div id="connect" class="modal" hidden>
+  <div class="modal-box">
+    <h3>Conectar tu Binance (solo lectura)</h3>
+    <ol class="steps">
+      <li>En Binance: <b>Perfil → Gestión de API → Crear API</b> (generada por el sistema).</li>
+      <li>Deja marcado <b>solo "Habilitar lectura"</b>. NO actives trading, futuros, margen ni retiros. Si los activas, este programa rechazará la clave.</li>
+      <li>Recomendado: <b>restringe el acceso a tu IP</b>.</li>
+      <li>Abre el archivo <code>.env</code> de la carpeta <code>btc-intelligence</code> (copia <code>.env.example</code> si no existe) y escribe:<br>
+        <code>BINANCE_API_KEY=tu_clave</code><br><code>BINANCE_API_SECRET=tu_secreto</code></li>
+      <li>Reinicia el programa.</li>
+    </ol>
+    <p class="muted small">Nunca pegues tu clave en un chat ni en esta página. La clave se queda solo en tu computadora y el programa no puede operar ni mover tu dinero.</p>
+    <div class="row-btns"><button class="btn primary" onclick="document.getElementById('connect').hidden=true">Entendido</button></div>
+  </div>
+</div>
 <div id="settings" class="modal" hidden>
   <div class="modal-box">
     <h3>Ajustes</h3>
-    <label>Capital que destinas a trading (USD)<input id="capital" type="number" min="0" step="50" inputmode="decimal"></label>
-    <label>Riesgo por operación (% del capital)<input id="riskPct" type="number" min="0.1" max="5" step="0.1" inputmode="decimal">
-      <small class="muted">Recomendado 0.5–1 %. Es lo máximo que perderías si se toca el stop.</small></label>
     <div class="row-btns"><button id="notifBtn" class="btn">🔔 Activar notificaciones</button><button id="testBtn" class="btn ghost">Probar alerta</button></div>
     <p class="muted small">Telegram: define <code>TELEGRAM_BOT_TOKEN</code> y <code>TELEGRAM_CHAT_ID</code> en el archivo <code>.env</code> y reinicia.
       En iPhone, para recibir notificaciones agrega la página a la pantalla de inicio (Compartir → Agregar a inicio).</p>

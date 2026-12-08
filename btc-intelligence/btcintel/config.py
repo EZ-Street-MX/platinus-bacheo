@@ -78,6 +78,7 @@ class Settings:
     fee_bps: float = field(default_factory=lambda: _f("FEE_BPS", 4.0))  # comisión por lado (taker futuros ≈ 4–5 bps)
     slippage_bps: float = field(default_factory=lambda: _f("SLIPPAGE_BPS", 1.0))
     alert_min_intensity: int = field(default_factory=lambda: int(_env("ALERT_MIN_INTENSITY", "40")))
+    lan_url: str | None = None   # se rellena al arrancar en modo red local
     calibration_path: Path = field(default_factory=lambda: Path(_env("CALIBRATION", str(ROOT / "data" / "calibration.json"))))
 
     def __post_init__(self) -> None:

@@ -87,12 +87,16 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         if cfg.mode == "sim":
-            from .feeds.sim import SimFeed
+            from .feeds.sim import SimAccount, SimFeed
             feed = SimFeed(engine).run()
+            engine.account = SimAccount(engine)
         else:
+            from .account import BinanceAccount
             from .feeds.binance import BinanceFeeds
             feed = BinanceFeeds(engine).run()
-        tasks = [asyncio.create_task(feed), asyncio.create_task(ticker()), asyncio.create_task(broadcaster())]
+            engine.account = BinanceAccount(cfg.spot_rest, cfg.fut_rest, cfg.symbol)
+        tasks = [asyncio.create_task(feed), asyncio.create_task(ticker()), asyncio.create_task(broadcaster()),
+                 asyncio.create_task(engine.account.run())]
         yield
         for t in tasks:
             t.cancel()
@@ -119,8 +123,14 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/manifest.webmanifest")
-    async def manifest():
-        return FileResponse(WEB / "manifest.webmanifest", media_type="application/manifest+json")
+    async def manifest(request: Request):
+        # En iPhone/iPad la app instalada en inicio NO comparte cookies con Safari: si quien la instala ya tiene
+        # acceso válido, el inicio incluye la contraseña para que la app instalada pueda entrar.
+        m = json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
+        tok = request.cookies.get("btci") or request.query_params.get("token")
+        if cfg.access_token and tok and secrets.compare_digest(tok, cfg.access_token):
+            m["start_url"] = f"/?token={cfg.access_token}"
+        return JSONResponse(m, media_type="application/manifest+json")
 
     @app.get("/sw.js")
     async def sw():
@@ -156,6 +166,21 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def advisor_hist(limit: int = 30):
         return JSONResponse(clean({"current": engine.advice, "history": engine.advisor.history(min(limit, 500)),
                                    "validation": engine.advisor.validation}))
+
+    @app.get("/api/plan")
+    async def plan(margin: float = 100.0, leverage: float = 5.0, side: str = "auto"):
+        if not (0 < margin < 10_000_000) or not (1 <= leverage <= 125) or side not in ("auto", "long", "short"):
+            raise HTTPException(400, "parámetros inválidos")
+        return JSONResponse(clean(engine.plan(margin, leverage, side)))
+
+    @app.get("/api/lan-info")
+    async def lan_info(request: Request):
+        """Enlace para abrir la app en iPhone/iPad. Solo se entrega a la propia computadora (localhost)."""
+        if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
+            raise HTTPException(403, "solo disponible desde la computadora que ejecuta el programa")
+        url = getattr(cfg, "lan_url", None)
+        return {"enabled": bool(url), "url": url,
+                "help": None if url else "Inicia con 'Iniciar para iPhone-iPad' (BTCI_LAN=1) para usarlo en tu red wifi."}
 
     @app.get("/api/calibration")
     async def calibration():
@@ -194,12 +219,50 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     return app
 
 
+def lan_ip() -> str | None:
+    """IP de esta computadora en la red local (no envía tráfico: solo consulta la ruta)."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+def ensure_token(cfg: Settings) -> str:
+    """En modo red local SIEMPRE se exige contraseña de acceso; si no hay, se genera y se guarda en data/."""
+    if cfg.access_token:
+        return cfg.access_token
+    f = cfg.db_path.parent / "access_token.txt"
+    if f.exists() and f.read_text().strip():
+        tok = f.read_text().strip()
+    else:
+        tok = secrets.token_urlsafe(18)
+        f.write_text(tok)
+        with contextlib.suppress(OSError):
+            f.chmod(0o600)
+    cfg.access_token = tok
+    return tok
+
+
 def main() -> None:
+    import os
+
     import uvicorn
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = Settings()
+    lan = os.environ.get("BTCI_LAN", "0").lower() in ("1", "true", "si", "sí", "yes")
+    if lan:
+        cfg.host = "0.0.0.0"
     if cfg.host not in ("127.0.0.1", "localhost"):
-        log.warning("Escuchando en %s: la app es accesible desde tu red. Usa BTCI_ACCESS_TOKEN.", cfg.host)
+        tok = ensure_token(cfg)   # nunca abierto a la red sin contraseña (protege saldo y posiciones)
+        ip = lan_ip() or "IP-DE-TU-PC"
+        url = f"http://{ip}:{cfg.port}/?token={tok}"
+        cfg.lan_url = url
+        print("\n" + "=" * 70 + "\n  Abre esto en tu iPhone/iPad (misma red wifi):\n  " + url +
+              "\n  (también aparece como código QR en la app de la computadora: Ajustes → Abrir en iPhone/iPad)\n" + "=" * 70 + "\n",
+              flush=True)
     uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_level="warning")
 
 

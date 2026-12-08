@@ -309,6 +309,7 @@ function onSnapshot(s) {
   renderHeader(s);
   if (s.price === s.price && s.price != null) setPrice(s.price);
   if (s.advice) renderAdvice(s.advice);
+  renderAccount(s.account);
   if (s.signals && Object.keys(s.signals).length) {
     renderSignals(s.signals);
     if (state.expert) setLevels(s.signals["15m"]);
@@ -318,7 +319,6 @@ function onSnapshot(s) {
 }
 
 /* ---------------- asistente ---------------- */
-const settings = () => ({ capital: +(localStorage.getItem("capital") || 1000), risk: +(localStorage.getItem("riskPct") || 1) });
 const ACT = { LONG: ["long", "COMPRAR", "long · ganas si sube"], SHORT: ["short", "VENDER", "short · ganas si baja"],
   ESPERAR: ["wait", "ESPERAR", "no hagas nada por ahora"], VIGILAR: ["watch", "ATENTO", "aún no entres"], SALIR: ["exit", "CERRAR", "sal de la operación"] };
 const pct = (a, b) => `${((a / b - 1) * 100).toFixed(2)}%`;
@@ -342,21 +342,13 @@ function renderAdvice(a) {
   else pn.hidden = true;
   // plan
   const p = a.plan, show = p && ["LONG", "SHORT", "VIGILAR"].includes(a.action);
-  $("heroPlan").hidden = !show; $("heroSize").hidden = !show || a.action === "VIGILAR";
+  $("heroPlan").hidden = !show;
   if (show) {
     const sideTxt = p.side > 0 ? "baja" : "sube";
     $("heroPlan").innerHTML = `<div class="tile"><label>${a.state === "activa" ? "Entraste en" : "Entrar en"}</label><b>${fmt(p.entry, 0)}</b></div>
       <div class="tile stop"><label>Salir si ${sideTxt} a (stop)</label><b>${fmt(p.stop, 0)}</b><small>${pct(p.stop, p.entry)}</small></div>
       <div class="tile tp"><label>Objetivo 1 (asegura)</label><b>${fmt(p.tp1, 0)}</b><small>${pct(p.tp1, p.entry)}</small></div>
       <div class="tile tp"><label>Objetivo 2 (final)</label><b>${fmt(p.tp2, 0)}</b><small>${pct(p.tp2, p.entry)}</small></div>`;
-    const st = settings(), riskUsd = st.capital * st.risk / 100, dist = Math.abs(p.entry - p.stop);
-    let qty = riskUsd / dist, notional = qty * p.entry, lev = notional / st.capital, capped = false;
-    if (lev > 3) { lev = 3; notional = st.capital * 3; qty = notional / p.entry; capped = true; }
-    const loss = qty * dist + notional * 0.001, win = qty * Math.abs(p.tp2 - p.entry) - notional * 0.001;
-    $("heroSize").innerHTML = `Con tu capital de <b>$${fmt(st.capital, 0)}</b> y riesgo de ${st.risk}%:
-      ${p.side > 0 ? "compra" : "vende en corto"} <b>${qty.toFixed(4)} BTC</b> (≈ $${fmt(notional, 0)}).<br>
-      Si sale mal pierdes ≈ <b style="color:${C.down}">$${fmt(loss, 2)}</b> · si llega al objetivo 2 ganas ≈ <b style="color:${C.up}">$${fmt(win, 2)}</b>.
-      ${lev > 1.05 ? `<br><span class="warn">Requiere apalancamiento ×${lev.toFixed(1)}${capped ? " (limitado a ×3 por seguridad; el riesgo real es menor al elegido)" : ""}. Si eres principiante, no uses más de ×3.</span>` : ""}`;
   }
   // confianza
   const cf = a.confidence;
@@ -373,6 +365,89 @@ function renderAdvice(a) {
     return `<div class="hzc ${c}" title="${x.bias} ${x.intensity}/100"><b>${ar}</b>${NAME[h] || h}</div>`;
   }).join("");
   if (!prev || prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)) setLevels(state.snap?.signals?.["15m"]);
+}
+
+/* ---------------- calculadora: monto + apalancamiento ---------------- */
+const calc = { margin: +(localStorage.getItem("cMargin") || 100), lev: +(localStorage.getItem("cLev") || 5), side: localStorage.getItem("cSide") || "auto", t: null };
+$("cMargin").value = calc.margin; $("cLev").value = calc.lev; $("cLevTxt").textContent = `×${calc.lev}`;
+document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b.dataset.side === calc.side));
+function calcChanged() {
+  calc.margin = Math.max(1, +$("cMargin").value || 0); calc.lev = +$("cLev").value;
+  $("cLevTxt").textContent = `×${calc.lev}`;
+  localStorage.setItem("cMargin", calc.margin); localStorage.setItem("cLev", calc.lev); localStorage.setItem("cSide", calc.side);
+  clearTimeout(calc.t); calc.t = setTimeout(runCalc, 150);
+}
+$("cMargin").addEventListener("input", calcChanged); $("cLev").addEventListener("input", calcChanged);
+$("cSide").addEventListener("click", (e) => {
+  if (!e.target.dataset.side) return; calc.side = e.target.dataset.side;
+  document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b === e.target)); calcChanged();
+});
+async function runCalc() {
+  let r;
+  try { r = await (await fetch(`/api/plan?margin=${calc.margin}&leverage=${calc.lev}&side=${calc.side}`)).json(); } catch (e) { return; }
+  const out = $("cOut");
+  if (!r.ok) { out.innerHTML = `<div class="empty">${esc(r.msg || "Sin datos")}</div>`; return; }
+  const dir = r.side > 0 ? "LONG" : "SHORT", col = r.side > 0 ? C.up : C.down;
+  const verdict = { ok: "✓ Operación con riesgo controlado", riesgo: "⚠ Riesgosa: revisa los avisos", peligro: "⛔ Peligrosa: no la hagas así" }[r.level];
+  out.innerHTML = `<div class="grid2">
+      <div class="tile stop"><label>STOP LOSS (${dir})</label><b>${fmt(r.stop, 0)}</b><small>${r.side > 0 ? "−" : "+"}${r.stop_pct}%</small></div>
+      <div class="tile liq"><label>Te liquidan en</label><b>${r.liq ? fmt(r.liq, 0) : "—"}</b><small>${r.liq_pct}%</small></div>
+      <div class="tile"><label>Si toca el stop pierdes</label><b class="amt" style="color:${C.down}">−$${fmt(r.loss_usdt, 2)}</b><small>${r.loss_pct_margin}% del monto</small></div>
+      <div class="tile tp"><label>Objetivo 1 ${fmt(r.tp1, 0)}</label><b class="amt" style="color:${C.up}">+$${fmt(r.gain1_usdt, 2)}</b></div>
+      <div class="tile"><label>Tamaño de la posición</label><b class="amt">${r.qty_btc} BTC</b><small class="amt">$${fmt(r.notional, 0)}</small></div>
+      <div class="tile tp"><label>Objetivo 2 ${fmt(r.tp2, 0)}</label><b class="amt" style="color:${C.up}">+$${fmt(r.gain2_usdt, 2)}</b></div>
+    </div>
+    <div class="muted small" style="margin-top:6px">Entrada ≈ ${fmt(r.entry, 0)} · stop ${esc(r.stop_reason)} · comisiones ≈ $${fmt(r.fees_usdt, 2)} · liquidación ${esc(r.liq_note)}.
+      Apalancamiento recomendado: <b style="color:var(--text)">×${r.rec_leverage}</b> (si toca el stop pierdes ≤ 10% del monto; te liquidarían a partir de ×${r.max_safe_leverage})
+      ${calc.lev !== r.rec_leverage ? `<button class="btn uselev" onclick="document.getElementById('cLev').value=${r.rec_leverage};document.getElementById('cLev').dispatchEvent(new Event('input'))">Usar ×${r.rec_leverage}</button>` : ""}</div>
+    <div class="verdict ${r.level}"><b>${verdict}</b>${r.warnings.length ? `<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>
+    <div class="muted small" style="margin-top:6px">En Binance: coloca la orden <b style="color:${col}">${dir}</b> con ×${calc.lev} y añade un <b>Stop Market</b> en <b>${fmt(r.stop, 0)}</b> (marca "Reducir solo / Cerrar posición").</div>`;
+}
+setInterval(runCalc, 3000);
+
+/* ---------------- tu cuenta de Binance ---------------- */
+$("eyeBtn").onclick = () => { document.body.classList.toggle("hideamt"); localStorage.setItem("hideamt", document.body.classList.contains("hideamt") ? "1" : "0"); };
+if (localStorage.getItem("hideamt") === "1") document.body.classList.add("hideamt");
+const INCOME = { REALIZED_PNL: "Ganancia/pérdida realizada", FUNDING_FEE: "Funding", COMMISSION: "Comisión", TRANSFER: "Transferencia", INSURANCE_CLEAR: "Liquidación (seguro)" };
+function renderAccount(a) {
+  const body = $("acctBody");
+  const pb = $("heroPos");
+  if (!a || !a.configured) {
+    body.innerHTML = `<div class="empty">No conectada. Conéctala para ver tu saldo, tus posiciones y tus movimientos en tiempo real, y para que el asistente vigile tu stop.</div>
+      <button class="btn primary" onclick="document.getElementById('connect').hidden=false">Cómo conectar (solo lectura)</button>`;
+    pb.hidden = true; return;
+  }
+  if (a.status !== "ok") {
+    body.innerHTML = `<div class="msg ${a.status === "rechazada" ? "peligro" : "info"}">${a.status === "rechazada" ? "⛔ Clave rechazada: " : a.status === "error" ? "Error: " : "Verificando permisos de la clave…"}${esc(a.msg || "")}</div>`;
+    pb.hidden = true; return;
+  }
+  const pos = (a.positions || []);
+  const mv = [...(a.trades || []).map((t) => ({ t: t.t, txt: `${t.side === "BUY" ? "Compra" : "Venta"} ${t.qty} BTC a ${fmt(t.price, 1)}`, v: t.pnl - (t.fee_asset === "USDT" ? t.fee : 0) })),
+    ...(a.income || []).filter((x) => x.type !== "COMMISSION" && x.type !== "REALIZED_PNL").map((x) => ({ t: x.t, txt: INCOME[x.type] || x.type, v: x.amount }))]
+    .sort((x, y) => y.t - x.t).slice(0, 15);
+  const ord = (a.open_orders || []).map((o) => `<div class="li"><span class="t">${esc(o.type)}</span><span>${o.side === "BUY" ? "Compra" : "Venta"} ${o.qty || ""} ${o.stopPrice ? "· activa en " + fmt(o.stopPrice, 0) : o.price ? "· a " + fmt(o.price, 0) : ""}</span><span></span></div>`).join("");
+  body.innerHTML = `${a.demo ? '<div class="msg riesgo">CUENTA DEMO sintética (modo simulador)</div>' : ""}
+    ${a.ip_restricted === false ? '<div class="msg riesgo">Tu clave no está restringida a tu IP. Es recomendable restringirla en Binance.</div>' : ""}
+    <div class="kp"><div class="vbox"><h4>Saldo futuros</h4><div class="v amt">$${fmt(a.wallet, 2)}</div></div>
+      <div class="vbox"><h4>Disponible</h4><div class="v amt">$${fmt(a.available, 2)}</div></div>
+      <div class="vbox"><h4>PnL abierto</h4><div class="v amt" style="color:${a.unrealized >= 0 ? C.up : C.down}">${a.unrealized >= 0 ? "+" : ""}$${fmt(a.unrealized, 2)}</div></div></div>
+    ${pos.length ? pos.map((p) => `<div class="li"><span class="t">${esc(p.symbol)}</span><span><span class="tag ${p.amt > 0 ? "up" : "down"}">${p.amt > 0 ? "LONG" : "SHORT"}</span>
+      <span class="amt">${Math.abs(p.amt)}</span> · ×${p.leverage || "?"} · entrada ${fmt(p.entry, 1)} · liq. ${p.liq ? fmt(p.liq, 0) : "—"}</span>
+      <b class="amt" style="color:${p.pnl >= 0 ? C.up : C.down}">${p.pnl >= 0 ? "+" : ""}${fmt(p.pnl, 2)}</b></div>`).join("") : '<div class="empty">Sin posiciones abiertas.</div>'}
+    <div class="card-h sub"><h3>Órdenes abiertas</h3></div>${ord || '<div class="empty">Ninguna.</div>'}
+    <div class="card-h sub"><h3>Movimientos recientes</h3></div>
+    <div class="list">${mv.map((m) => `<div class="li"><span class="t">${hhmmss(m.t)}</span><span>${esc(m.txt)}</span><b class="amt" style="color:${m.v >= 0 ? C.up : C.down}">${m.v >= 0 ? "+" : ""}${fmt(m.v, 2)}</b></div>`).join("") || '<div class="empty">Sin movimientos.</div>'}</div>
+    <div class="muted small">Actualizado ${hhmmss(a.updated_ms)} · se actualiza cada 3 s</div>`;
+  // bloque "Tu posición" en el asistente
+  const me = pos.find((p) => p.symbol === (state.snap?.symbol || "BTCUSDT"));
+  if (me && a.guidance) {
+    const g = a.guidance;
+    pb.hidden = false;
+    pb.innerHTML = `<div class="ph"><span>TU POSICIÓN: <span style="color:${me.amt > 0 ? C.up : C.down}">${me.amt > 0 ? "LONG" : "SHORT"}</span> ×${me.leverage || "?"}</span>
+      <span class="pnlv amt" style="color:${me.pnl >= 0 ? C.up : C.down}">${me.pnl >= 0 ? "+" : ""}$${fmt(me.pnl, 2)}</span></div>
+      <div class="pg"><span>Entrada<b>${fmt(me.entry, 0)}</b></span><span>Stop sugerido<b style="color:${C.down}">${fmt(g.suggested_stop, 0)}</b></span><span>Liquidación<b style="color:${C.warn}">${me.liq ? fmt(me.liq, 0) : "—"}</b></span></div>
+      ${g.messages.map(([k, m]) => `<div class="msg ${k}">${esc(m)}</div>`).join("")}`;
+  } else pb.hidden = true;
 }
 
 async function loadAdvisor() {
@@ -469,13 +544,10 @@ function setExpert(on) {
 $("expertToggle").addEventListener("change", (e) => setExpert(e.target.checked));
 
 /* ---------------- ajustes y ayuda ---------------- */
-$("settingsBtn").onclick = () => { const st = settings(); $("capital").value = st.capital; $("riskPct").value = st.risk; $("settings").hidden = false; };
+$("settingsBtn").onclick = () => { $("settings").hidden = false; };
 $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
-$("settingsSave").onclick = () => {
-  localStorage.setItem("capital", Math.max(0, +$("capital").value || 1000));
-  localStorage.setItem("riskPct", Math.min(5, Math.max(0.1, +$("riskPct").value || 1)));
-  $("settings").hidden = true; if (state.advice) renderAdvice(state.advice);
-};
+$("settingsSave").onclick = () => { $("settings").hidden = true; };
+$("connect").addEventListener("click", (e) => { if (e.target.id === "connect") $("connect").hidden = true; });
 $("help").hidden = localStorage.getItem("helpOk") === "1";
 $("helpOk").onclick = () => { localStorage.setItem("helpOk", "1"); $("help").hidden = true; };
 $("helpShow").onclick = () => { localStorage.removeItem("helpOk"); $("help").hidden = false; $("settings").hidden = true; };
@@ -484,6 +556,6 @@ async function load24h() {
   try { const r = await (await fetch("/api/candles?tf=1h&limit=25")).json(); if (r.length > 24) state.open24 = r[r.length - 25].c; else if (r.length) state.open24 = r[0].o; } catch (e) { /* opcional */ }
 }
 (async function init() {
-  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); connect();
+  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); connect(); setTimeout(runCalc, 1500);
   setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
