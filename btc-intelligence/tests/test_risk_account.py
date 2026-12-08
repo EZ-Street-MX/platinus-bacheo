@@ -134,3 +134,13 @@ def test_tp2_never_before_tp1():
     sig = {"levels": {"resistances": [100_650.0]}}
     tp1, tp2 = targets(100_000, 1, 99_600, sig)    # R=400: tp1=100600, resistencia a 1.6R
     assert tp2 >= tp1
+
+
+def test_guidance_ignores_trailing_stop_without_price():
+    from btcintel.risk import position_guidance
+    pos = {"symbol": "BTCUSDT", "amt": 0.01, "entry": 100_000.0, "liq": 91_000.0, "leverage": 10}
+    oo = [{"type": "TRAILING_STOP_MARKET", "side": "SELL", "stopPrice": "0"},
+          {"type": "STOP_MARKET", "side": "SELL", "stopPrice": "98000"}]
+    g = position_guidance(pos, 100_000.0, {}, oo)
+    assert not any("liquidarían" in m for _, m in g["messages"])
+    assert any("98,000" in m for _, m in g["messages"])

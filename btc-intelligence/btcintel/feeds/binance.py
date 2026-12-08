@@ -63,6 +63,9 @@ async def _recv_loop(ws, st, on_msg) -> None:
         await on_msg(json.loads(raw))
 
 
+DEPTH_BUF_MAX = 5000
+
+
 class BinanceFeeds:
     def __init__(self, engine: Engine):
         self.e = engine
@@ -80,10 +83,11 @@ class BinanceFeeds:
         await asyncio.gather(*tasks)
 
     # ---------- histórico inicial (REST) ----------
-    async def backfill(self) -> None:
+    async def backfill(self, klines_only: bool = False, lim_cap: int = 1500) -> None:
         st = self.e.feed("rest")
         base = self.cfg.fut_rest
         for iv, tf, lim in (("1m", 60_000, 1500), ("5m", 300_000, 1500), ("15m", 900_000, 1500), ("1h", 3_600_000, 1000)):
+            lim = min(lim, lim_cap)
             try:
                 r = await self.http.get(f"{base}/fapi/v1/klines", params={"symbol": self.cfg.symbol, "interval": iv, "limit": lim})
                 r.raise_for_status()
@@ -93,6 +97,8 @@ class BinanceFeeds:
             except (httpx.HTTPError, ValueError) as ex:
                 st.error = f"klines {iv}: {type(ex).__name__}"
                 log.warning("backfill %s falló: %s", iv, ex)
+        if klines_only:
+            return
         # Velas de 5 s y 15 s: se derivan de klines de 1 s de SPOT solo como arranque visual (precio spot ≈ futuros);
         # el motor marca estas temporalidades como 'calentando' hasta acumular 40 velas propias.
         try:
@@ -122,7 +128,15 @@ class BinanceFeeds:
             elif ev == "markPriceUpdate":
                 self.e.on_mark(int(d["E"]), float(d["p"]), float(d.get("i") or 0), float(d.get("r") or 0), int(d.get("T") or 0))
 
-        await _ws_loop(self.e, "binance_mercado", url, on_msg)
+        opened = {"n": 0}
+
+        async def on_open() -> None:
+            # Tras una reconexión, las velas del corte quedaron planas: se reemplazan con klines oficiales
+            opened["n"] += 1
+            if opened["n"] > 1:
+                asyncio.get_running_loop().create_task(self.backfill(klines_only=True, lim_cap=200))
+
+        await _ws_loop(self.e, "binance_mercado", url, on_msg, on_open=on_open)
 
     # ---------- libro de órdenes ----------
     async def _snapshot(self) -> None:
@@ -140,11 +154,21 @@ class BinanceFeeds:
         book = self.e.book
 
         async def resync() -> None:
+            if self.resync_lock.locked():       # ya hay un resync en curso: no lanzar otro
+                return
             async with self.resync_lock:
                 book.last_u, book.synced = None, False
                 self.depth_buf.clear()
-                await asyncio.sleep(1.0)        # acumular eventos antes del snapshot (protocolo oficial)
-                await self._snapshot()
+                delay = 1.0
+                while True:                     # reintentar con backoff si el snapshot falla (429/418/5xx/timeout)
+                    await asyncio.sleep(delay)  # acumular eventos antes del snapshot (protocolo oficial)
+                    try:
+                        await self._snapshot()
+                        break
+                    except Exception as ex:     # noqa: BLE001
+                        log.warning("snapshot del libro falló (%s); reintento en %.0f s", ex, min(delay * 2, 60))
+                        delay = min(delay * 2, 60)
+                        self.depth_buf.clear()
                 buf, self.depth_buf = self.depth_buf, []
                 for ev in buf:
                     if not book.apply(ev):
@@ -159,7 +183,11 @@ class BinanceFeeds:
             if d.get("e") != "depthUpdate":
                 return
             if self.resync_lock.locked() or book.last_u is None:
-                self.depth_buf.append(d)
+                if len(self.depth_buf) < DEPTH_BUF_MAX:   # límite de memoria mientras no hay snapshot
+                    self.depth_buf.append(d)
+                elif not self.resync_lock.locked():
+                    self.depth_buf.clear()
+                    asyncio.get_running_loop().create_task(resync())
                 return
             if not book.apply(d):
                 log.info("libro desincronizado: nuevo snapshot")

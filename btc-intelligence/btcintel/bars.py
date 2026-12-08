@@ -71,6 +71,17 @@ class BarSeries:
         else:
             self.bars.append(b)
 
+    def repair(self, bars: list[Bar]) -> int:
+        """Sustituye velas pasadas por klines oficiales (p. ej. las velas planas que rellenan un corte). Devuelve cuántas."""
+        by_t = {b.t: b for b in bars}
+        n = 0
+        for i, old in enumerate(self.bars):
+            nb = by_t.get(old.t)
+            if nb is not None and (old.v != nb.v or old.h != nb.h or old.l != nb.l):
+                self.bars[i] = nb
+                n += 1
+        return n
+
     def arrays(self, last: int | None = None) -> dict[str, np.ndarray]:
         bars = list(self.bars)[-last:] if last else list(self.bars)
         return bars_to_arrays(bars)

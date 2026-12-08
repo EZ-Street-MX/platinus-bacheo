@@ -117,7 +117,9 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
     stop_sug, why = technical_stop(price, side, s15, s5)
     # ¿existe una orden de stop que cierre esta posición?
     stop_types = {"STOP_MARKET", "STOP", "TRAILING_STOP_MARKET"}
-    stops = [o for o in open_orders if o.get("type") in stop_types and o.get("side") == ("SELL" if side > 0 else "BUY")]
+    stops = [o for o in open_orders if o.get("type") in stop_types and o.get("side") == ("SELL" if side > 0 else "BUY")
+             and float(o.get("stopPrice") or 0) > 0]      # TRAILING_STOP_MARKET trae stopPrice 0
+    stops.sort(key=lambda o: abs(float(o["stopPrice"]) - price))   # el stop más cercano es el que salta primero
     has_stop = bool(stops)
     msgs = []
     lev_note = ""
@@ -125,7 +127,7 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
         msgs.append(("peligro", f"No tienes stop loss. Colócalo en {stop_sug:,.0f} ({why})." if stop_sug else
                      "No tienes stop loss. Coloca uno cuanto antes."))
     else:
-        sp = float(stops[0].get("stopPrice") or 0)
+        sp = float(stops[0]["stopPrice"])
         if pos.get("liq") and ((side > 0 and pos["liq"] >= sp) or (side < 0 and pos["liq"] <= sp)):
             msgs.append(("peligro", f"Tu liquidación ({pos['liq']:,.0f}) está antes que tu stop ({sp:,.0f}): te liquidarían primero."))
         else:
