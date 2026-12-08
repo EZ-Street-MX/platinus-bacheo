@@ -93,3 +93,26 @@ def test_validation_requires_full_assistant_backtest(tmp_path):
     (tmp_path / "backtest_report.json").write_text(json.dumps({"fuente": "Binance", "asistente": {
         "fuera_de_muestra": good, "comparacion": {"p_valor_vs_aleatorio": 0.01}}}))
     assert load_validation(tmp_path)["ok"] is True
+
+
+def test_exit_stays_visible_and_stale_data_warns_with_position(tmp_path):
+    a = mk(tmp_path)
+    a.update(0, 100_000, sigs(0.6, 0.6, 0.4), True, "")
+    r = a.update(10_000, 100_000, sigs(0.6, 0.6, 0.4), False, "operaciones sin actualizar")
+    assert r["state"] == "sin_datos" and "stop" in r["headline"]
+    a.update(20_000, 99_500, sigs(0.6, 0.6, 0.4), True, "")              # toca el stop
+    r = a.update(80_000, 99_600, sigs(0.0, 0.0, 0.0), True, "")
+    assert r["action"] == "SALIR"                                         # sigue visible 1 min después
+    r = a.update(20_000 + 6 * 60_000, 99_600, sigs(0.0, 0.0, 0.0), True, "")
+    assert r["action"] != "SALIR"
+
+
+def test_restore_keeps_breakeven_and_cooldown(tmp_path):
+    a = mk(tmp_path)
+    a.update(0, 100_000, sigs(0.6, 0.6, 0.4), True, "")
+    a.update(60_000, 100_000 + 1.5 * 400 + 1, sigs(0.6, 0.6, 0.4), True, "")
+    b = Advisor(a.cfg, a.store)                                          # reinicio
+    assert b.pos["be"] is True
+    b.update(90_000, 99_990, sigs(0.6, 0.6, 0.4), True, "")
+    c = Advisor(a.cfg, a.store)
+    assert c.last_exit_ms == 90_000

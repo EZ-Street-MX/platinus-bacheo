@@ -13,7 +13,6 @@ import json
 import logging
 import math
 import secrets
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -109,7 +108,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def auth(request: Request, call_next):
         if cfg.access_token and not request.url.path.startswith(("/static", "/manifest", "/sw.js")):
             tok = request.query_params.get("token") or request.cookies.get("btci")
-            if not (tok and secrets.compare_digest(tok, cfg.access_token)):
+            if not (tok and secrets.compare_digest(tok.encode(), cfg.access_token.encode())):
                 return JSONResponse({"detail": "token requerido"}, status_code=401)
         resp = await call_next(request)
         if cfg.access_token and request.query_params.get("token"):
@@ -128,7 +127,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         # acceso válido, el inicio incluye la contraseña para que la app instalada pueda entrar.
         m = json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
         tok = request.cookies.get("btci") or request.query_params.get("token")
-        if cfg.access_token and tok and secrets.compare_digest(tok, cfg.access_token):
+        if cfg.access_token and tok and secrets.compare_digest(tok.encode(), cfg.access_token.encode()):
             m["start_url"] = f"/?token={cfg.access_token}"
         return JSONResponse(m, media_type="application/manifest+json")
 
@@ -147,7 +146,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def candles(tf: str = "1m", limit: int = 500):
         if tf not in CHART_TFS:
             raise HTTPException(400, f"tf debe ser uno de {list(CHART_TFS)}")
-        return engine.chart(tf, min(limit, 1500))
+        return engine.chart(tf, max(1, min(limit, 1500)))
 
     @app.get("/api/snapshot")
     async def snapshot():
@@ -155,7 +154,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.get("/api/alerts")
     async def alerts(limit: int = 100):
-        return engine.store.recent_alerts(min(limit, 1000))
+        return JSONResponse(clean(engine.store.recent_alerts(max(1, min(limit, 1000)))))
 
     @app.get("/api/paper")
     async def paper():
@@ -164,7 +163,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.get("/api/advisor")
     async def advisor_hist(limit: int = 30):
-        return JSONResponse(clean({"current": engine.advice, "history": engine.advisor.history(min(limit, 500)),
+        return JSONResponse(clean({"current": engine.advice, "history": engine.advisor.history(max(1, min(limit, 500))),
                                    "validation": engine.advisor.validation}))
 
     @app.get("/api/plan")
@@ -202,7 +201,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def ws_endpoint(ws: WebSocket):
         if cfg.access_token:
             tok = ws.query_params.get("token") or ws.cookies.get("btci")
-            if not (tok and secrets.compare_digest(tok, cfg.access_token)):
+            if not (tok and secrets.compare_digest(tok.encode(), cfg.access_token.encode())):
                 await ws.close(code=4401)
                 return
         await ws.accept()
@@ -251,6 +250,9 @@ def main() -> None:
 
     import uvicorn
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # httpx registra URLs completas: contienen el token de Telegram y las firmas de Binance
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = Settings()
     lan = os.environ.get("BTCI_LAN", "0").lower() in ("1", "true", "si", "sí", "yes")
     if lan:

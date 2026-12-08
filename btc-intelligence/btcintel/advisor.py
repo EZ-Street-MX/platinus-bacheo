@@ -20,6 +20,7 @@ from .storage import Store
 WEIGHTS = (("5m", 0.35), ("15m", 0.40), ("1h", 0.25))
 ENTER, WATCH, EXIT_FLIP = 0.35, 0.20, 0.20
 MAX_HOLD_MS = 90 * 60_000
+EXIT_SHOW_MS = 5 * 60_000   # la orden de salir se muestra 5 min
 COOLDOWN_MS = 120_000
 MIN_HOLD_MS = 180_000   # evita cambiar de opinión cada pocos segundos
 
@@ -74,7 +75,7 @@ def load_validation(data_dir: Path = ROOT / "data") -> dict:
     if not h:   # se exige el backtest de la REGLA COMPLETA del asistente, no solo de las señales sueltas
         return {"ok": False, "note": "Falta el backtest de la regla completa del asistente con datos reales."}
     oos, comp = h.get("fuera_de_muestra", {}), h.get("comparacion", {})
-    good = oos.get("n", 0) >= 100 and (oos.get("neto_medio_bps") or 0) > 0 and (comp.get("p_valor_vs_aleatorio") or 1) < 0.05
+    good = oos.get("n", 0) >= 100 and (oos.get("neto_medio_bps") or 0) > 0 and (1.0 if comp.get("p_valor_vs_aleatorio") is None else comp["p_valor_vs_aleatorio"]) < 0.05
     if good:
         return {"ok": True, "note": f"Comprobado en histórico real: {oos['n']} operaciones fuera de muestra, "
                                     f"acierto {oos['acierto_dir'] * 100:.0f}%, {oos['neto_medio_bps']:.1f} bps netos por operación."}
@@ -90,7 +91,11 @@ class Advisor:
         self.validation = load_validation(cfg.calibration_path.parent)
         self.listeners: list = []
         self.last_action = "ESPERAR"
+        self.last_exit: dict | None = None     # la orden SALIR se mantiene visible un rato
         self.pos = self._restore()
+        row = self.store.db.execute("SELECT MAX(close_t) FROM advice").fetchone()
+        if row and row[0]:
+            self.last_exit_ms = int(row[0])
 
     # ---------- persistencia ----------
     def _restore(self) -> dict | None:
@@ -100,7 +105,7 @@ class Advisor:
             return None
         k = ("id", "side", "open_t", "entry", "stop", "tp1", "tp2")
         p = dict(zip(k, row))
-        p["be"] = False
+        p["be"] = p["stop"] == p["entry"]
         p["risk"] = abs(p["entry"] - p["stop"])
         return p
 
@@ -129,6 +134,17 @@ class Advisor:
         avail = [(h, w) for h, w in WEIGHTS if sigs.get(h, {}).get("phase") not in (None, "calentando")]
         hz = {h: {"bias": sigs[h]["bias"], "intensity": sigs[h]["intensity"]} for h in ("1m", "5m", "15m", "1h") if h in sigs}
         base = {"t": now, "price": price, "horizons": hz, "validated": self.validation}
+        if self.pos and (not data_ok or len(avail) < 2):
+            p = self.pos
+            return {**base, "action": "LONG" if p["side"] > 0 else "SHORT", "state": "sin_datos",
+                    "headline": "Datos sin actualizar: vigila tu stop tú mismo",
+                    "reason": (f"No llegan datos frescos ({data_note or 'reconectando'}). No puedo comprobar tu stop ni tus "
+                               f"objetivos. Mantén tu stop en {p['stop']:,.1f} en Binance."),
+                    "why": [], "blocks": [], "confidence": None,
+                    "plan": {"entry": p["entry"], "stop": p["stop"], "tp1": p["tp1"], "tp2": p["tp2"], "rr": None,
+                             "side": p["side"]}}
+        if self.last_exit and now - self.last_exit["t"] < EXIT_SHOW_MS:
+            return {**self.last_exit, "t": now, "price": price, "horizons": hz}
         if len(avail) < 2:
             return {**base, "action": "ESPERAR", "headline": "Preparándome…",
                     "reason": "Estoy reuniendo datos del mercado. En unos minutos tendré una recomendación.",
@@ -161,8 +177,9 @@ class Advisor:
                 res = self._close(now, price, "señales cambiaron")
                 msg = ("SALIR", f"Las señales cambiaron en contra. Cierra ahora. Resultado: {res['result_pct']:+.2f}%.")
             if msg:
-                return self._emit({**base, "action": msg[0], "state": "salir", "headline": "Cierra la operación",
-                                   "reason": msg[1], "why": why, "blocks": [], "plan": None, "confidence": conf})
+                self.last_exit = {**base, "action": msg[0], "state": "salir", "headline": "Cierra la operación",
+                                  "reason": msg[1], "why": why, "blocks": [], "plan": None, "confidence": conf}
+                return self._emit(self.last_exit)
             if not p["be"] and (price - p["tp1"]) * side >= 0:
                 p["be"] = True
                 p["stop"] = p["entry"]
@@ -172,8 +189,8 @@ class Advisor:
             act = "LONG" if side > 0 else "SHORT"
             return {**base, "action": act, "state": "activa",
                     "headline": f"Mantén tu {'compra (long)' if side > 0 else 'venta (short)'}",
-                    "reason": (f"Vas {pnl:+.2f}%. " + ("Ya alcanzaste el objetivo 1: el stop se movió a tu precio de entrada, "
-                                                         "ya no puedes perder (salvo comisiones)." if p["be"] else
+                    "reason": (f"Vas {pnl:+.2f}%. " + ("Ya alcanzaste el objetivo 1: mueve TÚ tu stop a tu precio de entrada en Binance "
+                                                         "(yo no muevo órdenes). Así el riesgo queda casi en cero." if p["be"] else
                                                          "Respeta el stop; no lo muevas en contra.")),
                     "why": why, "blocks": [], "confidence": conf, "pnl_pct": round(pnl, 3),
                     "plan": {"entry": p["entry"], "stop": p["stop"], "tp1": p["tp1"], "tp2": p["tp2"],

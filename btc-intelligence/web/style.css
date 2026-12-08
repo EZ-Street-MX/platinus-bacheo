@@ -252,3 +252,58 @@ body.expert .grid{grid-template-areas:"hero chart" "acct chart" "hist chart" "si
   body.expert .grid{grid-template-areas:"hero hero" "chart chart" "acct hist" "heat heat" "signals flow" "signals book" "big liqs" "alerts paper"}
 }
 @media (max-width:720px){ .acct{order:3}.hist{order:4} }
+
+/* ===== Indicador de actualización ===== */
+.age{display:inline-flex;align-items:center;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--panel);white-space:nowrap;font-variant-numeric:tabular-nums}
+.age.ok{color:var(--up);border-color:rgba(22,199,132,.45)}.age.slow{color:var(--warn);border-color:rgba(245,184,11,.5)}.age.bad{color:var(--down);border-color:rgba(240,70,90,.55)}
+.lan-out{margin:6px 0 10px}.qr{background:#fff;padding:10px;border-radius:10px;width:min(240px,100%);margin:6px auto}.qr svg{display:block;width:100%;height:auto}
+.lan-out a{color:var(--accent);word-break:break-all}
+
+/* ===== iPhone / iPad: zonas seguras, entradas sin zoom, toques ===== */
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.top{padding-left:16px}
+.sim-banner,.tabs{top:env(safe-area-inset-top)}
+.toasts{right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}
+.modal{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.modal-box{max-height:100%;overflow:auto}
+input,select,textarea{font-size:16px}
+.calc-in input[type=number],.modal-box input[type=number]{font-size:16px}
+input[type=range]{touch-action:pan-y;-webkit-appearance:none;appearance:none;background:transparent;height:44px;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--line)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:32px;height:32px;margin-top:-12px;border-radius:50%;background:var(--warn);border:3px solid #111}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--warn);border:3px solid #111}
+.chart{touch-action:pan-y}
+@media (pointer:coarse){
+  .btn,.seg button,.tabs button,.tfs button,.switch{min-height:44px}
+  .btn{padding:8px 14px;font-size:14px}
+  .tfs button{min-width:44px;padding:8px 10px;font-size:13px}
+  .seg button{font-size:13px}
+  .switch input{width:24px;height:24px}
+  .switch{padding:0 6px;font-size:13px}
+  .uselev{min-height:44px;font-size:13px;padding:6px 12px}
+  .actions .btn{padding:8px 12px;font-size:13px}
+  .hzc{padding:10px 4px}
+  .why summary{padding:12px 0}
+}
+/* iPad vertical: asistente arriba, gráfica grande */
+@media (min-width:768px) and (max-width:1100px) and (orientation:portrait){
+  .chart{height:max(520px,58vh)}
+  .heat-wrap{height:320px}
+  .hero{padding:18px 22px}
+}
+/* iPad horizontal: asistente y gráfica lado a lado */
+@media (min-width:768px) and (max-width:1100px) and (orientation:landscape) and (min-height:560px){
+  .grid{grid-template-columns:minmax(320px,380px) minmax(0,1fr);grid-template-areas:"hero chart" "acct chart" "hist chart"}
+  body.expert .grid{grid-template-columns:minmax(320px,380px) minmax(0,1fr);grid-template-areas:"hero chart" "acct chart" "hist chart" "signals heat" "signals book" "flow big" "liqs alerts" "paper paper"}
+  .chart{height:max(460px,calc(100vh - 150px))}
+}
+@media (min-width:1101px) and (max-width:1400px) and (pointer:coarse){
+  .grid{grid-template-columns:minmax(340px,400px) minmax(0,1fr)}
+  body.expert .grid{grid-template-columns:minmax(340px,400px) minmax(0,1fr)}
+  .chart{height:max(480px,calc(100vh - 150px))}
+}
+@media (max-width:720px){
+  .age{font-size:11px;padding:3px 8px}
+  .top{padding-left:12px}
+}

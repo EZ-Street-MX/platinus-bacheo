@@ -43,6 +43,7 @@ class BinanceAccount:
         self.spot, self.fut, self.symbol = spot_rest, fut_rest, symbol
         self.http = httpx.AsyncClient(timeout=10, transport=transport)
         self.offset = 0
+        self.rejected = False
         self.state: dict = {"status": "sin_clave" if not (self.key and self._secret) else "verificando", "msg": "",
                             "updated_ms": 0}
         self.trades: list[dict] = []
@@ -79,6 +80,7 @@ class BinanceAccount:
                           "msg": "Tu clave tiene permisos de " + ", ".join(PERM_TXT[b] for b in bad) +
                                  ". Por seguridad NO se usa. Crea una clave nueva solo con 'Habilitar lectura'."}
             self._secret = ""          # se descarta de memoria
+            self.rejected = True
             return False
         if not rest.get("enableReading"):
             self.state = {"status": "rechazada", "msg": "La clave no tiene permiso de lectura.", "updated_ms": int(time.time() * 1000)}

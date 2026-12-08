@@ -129,6 +129,7 @@ class Engine:
 
     def backfill(self, tf_ms: int, bars: list[Bar]) -> None:
         s = self.series[tf_ms]
+        s.repair(bars)                 # tras una reconexión: reemplaza las velas planas del corte
         for b in bars:
             s.merge_bar(b)
         if bars and self.price != self.price:
@@ -143,7 +144,7 @@ class Engine:
         if self.cfg.mode != "sim" and 0 <= now - self.last_trade_ms <= OUTCOME_MAX_GAP_MS:
             self.outcome_prices.append((now, self.price))
         walls = self.liq_tracker.update(self.book, now, self.price) if self.book.synced else []
-        price_1h_ago = self._price_at(now - 3_600_000) or self.price
+        price_1h_ago = self._price_at(now - 3_600_000)
         sigs = {}
         for h, tf in HORIZON_TF.items():
             arr = self.series[tf].arrays(last=600)
@@ -166,7 +167,7 @@ class Engine:
         self._record(now)
         self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
                                                      "oi": self.oi[-1][1] if self.oi else None,
-                                                     "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3)})
+                                                     "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3) if price_1h_ago else None})
         ok, note = self.data_health(now)
         self.advice = self.advisor.update(now, self.price, sigs, ok, note)
         self._position_alerts(now)
@@ -301,14 +302,18 @@ class Engine:
         for kind, msg in g["messages"]:
             if kind not in ("peligro", "riesgo"):
                 continue
-            key = "pos:" + msg[:25]
+            key = "pos:" + kind + ":" + "".join(ch for ch in msg[:30] if not (ch.isdigit() or ch in ".,%"))
             if self.alerts._cool(key, now, 600_000):
                 self.alerts.fire({"type": "asistente", "horizon": "pos", "dir": 0, "intensity": 100 if kind == "peligro" else 60,
                                   "title": "Tu posición: " + ("⚠ PELIGRO" if kind == "peligro" else "atención"), "text": msg},
                                  now, self.price, self.signals, {})
 
     def account_view(self) -> dict | None:
-        if self.account is None or not self.account.configured:
+        if self.account is None:
+            return {"configured": False}
+        if getattr(self.account, "rejected", False):
+            return {**self.account.public(), "configured": True}
+        if not self.account.configured:
             return {"configured": False}
         a = self.account.public()
         if a.get("status") == "ok" and self.signals and self.price == self.price:

@@ -6,9 +6,13 @@
 <meta name="theme-color" content="#0b0e11">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BTC Intel">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -16,6 +20,7 @@
   <div class="brand"><span class="logo">₿</span><span class="bname">BTC Intelligence</span></div>
   <div class="px-block"><span id="price" class="price">—</span><span id="chg" class="chg muted">—</span></div>
   <span id="live" class="live" title="Estado de los datos"><i class="dot"></i><span>Conectando…</span></span>
+  <span id="age" class="age" title="Tiempo desde el último dato recibido">Conectando…</span>
   <div class="kpis adv-inline">
     <div class="kpi"><label>Funding</label><span id="funding">—</span></div>
     <div class="kpi"><label>Open Interest</label><span id="oi">—</span></div>
@@ -151,12 +156,15 @@
   <div class="modal-box">
     <h3>Ajustes</h3>
     <div class="row-btns"><button id="notifBtn" class="btn">🔔 Activar notificaciones</button><button id="testBtn" class="btn ghost">Probar alerta</button></div>
+    <div class="row-btns"><button id="lanBtn" class="btn">📲 Abrir en iPhone/iPad</button></div>
+    <div id="lanOut" class="lan-out" hidden></div>
     <p class="muted small">Telegram: define <code>TELEGRAM_BOT_TOKEN</code> y <code>TELEGRAM_CHAT_ID</code> en el archivo <code>.env</code> y reinicia.
       En iPhone, para recibir notificaciones agrega la página a la pantalla de inicio (Compartir → Agregar a inicio).</p>
     <div class="row-btns"><button id="settingsSave" class="btn primary">Guardar</button><button id="helpShow" class="btn ghost">Ver ayuda otra vez</button></div>
   </div>
 </div>
+<script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=3"></script>
 </body>
 </html>

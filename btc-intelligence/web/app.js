@@ -44,10 +44,23 @@ function candle(b) { return { time: ct(b.t), open: b.o, high: b.h, low: b.l, clo
 
 function emaStep(prev, x, n) { const a = 2 / (n + 1); return prev == null ? x : a * x + (1 - a) * prev; }
 
-async function loadChart(tf) {
+let loadSeq = 0;
+// opts.keep: resincroniza sin mover la vista si el usuario se desplazó hacia atrás (si está en tiempo real, sigue el auto-scroll).
+async function loadChart(tf, opts = {}) {
+  const seq = ++loadSeq, tfChanged = tf !== state.tf;
   state.tf = tf;
-  const rows = await (await fetch(`/api/candles?tf=${tf}&limit=1000`)).json();
+  if (tfChanged) { state.lastBar = null; state.loading = true; }   // ignora velas "live" de otra temporalidad hasta cargar
+  let rows;
+  try { rows = await (await fetch(`/api/candles?tf=${tf}&limit=1000`)).json(); }
+  catch (e) { if (seq === loadSeq) state.loading = false; return; }
+  if (seq !== loadSeq) return;   // llegó una carga más nueva
+  state.loading = false;
   if (!rows.length) return;
+  const ts = chart.timeScale();
+  let atRT = true, vis = null;
+  if (opts.keep) {
+    try { const sp = ts.scrollPosition(); atRT = sp == null || sp > -1; vis = ts.getVisibleRange(); } catch (e) { /* */ }
+  }
   const cd = [], vd = [], cvd = [], e9 = [], e21 = [], vw = [];
   let cum = 0, a9 = null, a21 = null, day = null, pv = 0, vv = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -69,7 +82,8 @@ async function loadChart(tf) {
   candles.setData(cd); volume.setData(vd); if (cvdS) cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
   updateLiveIndicators(state.lastBar);
   refreshMarkers();
-  chart.timeScale().scrollToRealTime();
+  if (opts.keep && !atRT && vis) { try { ts.setVisibleRange(vis); } catch (e) { /* */ } }
+  else ts.scrollToRealTime();
 }
 
 function updateLiveIndicators(b) {
@@ -84,7 +98,7 @@ function updateLiveIndicators(b) {
 }
 
 function onLiveBar(b) {
-  if (!b) return;
+  if (!b || state.loading) return;
   const lb = state.lastBar;
   if (lb && b.t < lb.t) return;
   if (lb && b.t > lb.t) {   // cerró la vela anterior: consolidar acumuladores
@@ -95,8 +109,7 @@ function onLiveBar(b) {
     else { state.vw.pv += (lb.h + lb.l + lb.c) / 3 * lb.v; state.vw.vv += lb.v; }
   }
   state.lastBar = b;
-  candles.update(candle(b)); volume.update(volBar(b));
-  updateLiveIndicators(b);
+  try { candles.update(candle(b)); volume.update(volBar(b)); updateLiveIndicators(b); } catch (e) { loadChart(state.tf, { keep: true }); }
 }
 
 function setLevels(sig) {
@@ -151,7 +164,7 @@ function drawHeat() {
   const cols = state.heat; if (!cols.length) return;
   const last = cols[cols.length - 1], nb = last.bids.length, step = last.step;
   const dpr = window.devicePixelRatio || 1, W = heatCanvas.clientWidth, H = heatCanvas.clientHeight;
-  if (heatCanvas.width !== W * dpr) { heatCanvas.width = W * dpr; heatCanvas.height = H * dpr; }
+  if (heatCanvas.width !== Math.round(W * dpr) || heatCanvas.height !== Math.round(H * dpr)) { heatCanvas.width = Math.round(W * dpr); heatCanvas.height = Math.round(H * dpr); }
   const axisW = 64, plotW = W - axisW;
   const curLo = last.lo;
   // escala de color: percentil 97 de valores no nulos recientes (robusto a muros enormes)
@@ -507,20 +520,60 @@ $("notifBtn").onclick = async () => {
 $("testBtn").onclick = () => fetch("/api/test-alert", { method: "POST" });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
-/* ---------------- conexión ---------------- */
-let ws, backoff = 1000;
+/* ---------------- conexión (a prueba de fallos) ---------------- */
+let ws = null, backoff = 1000, retryT = null, lastMsgAt = Date.now(), connectedAt = 0, everOpen = false, lastSync = 0;
+const WATCHDOG_MS = 5000;
+
 function connect() {
+  clearTimeout(retryT); retryT = null;
+  if (ws) { const o = ws; ws = null; o.onopen = o.onmessage = o.onclose = o.onerror = null; try { o.close(); } catch (e) { /* */ } }
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws${location.search}`);
-  ws.onopen = () => { backoff = 1000; };
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.type === "live") { onLiveBar(m.bars[state.tf]); setPrice(m.price); }
+  let w;
+  try { w = new WebSocket(`${proto}://${location.host}/ws${location.search}`); } catch (e) { scheduleRetry(); return; }
+  ws = w; connectedAt = Date.now();
+  w.onopen = () => { backoff = 1000; lastMsgAt = Date.now(); if (everOpen) resync(); everOpen = true; };
+  w.onmessage = (ev) => {
+    lastMsgAt = Date.now();
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === "live") { onLiveBar(m.bars && m.bars[state.tf]); if (m.price != null) setPrice(m.price); }
     else if (m.type === "snapshot") onSnapshot(m.data);
     else if (m.type === "alert") { toast(m.alert); loadAlerts(); if (m.alert.type === "asistente") { beep(m.alert.dir); loadAdvisor(); } }
   };
-  ws.onclose = () => { setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 15000); };
+  w.onclose = () => { if (ws === w) scheduleRetry(); };
+  w.onerror = () => { try { w.close(); } catch (e) { /* */ } };
 }
+function scheduleRetry() {
+  if (retryT) return;
+  retryT = setTimeout(() => { retryT = null; connect(); }, backoff); backoff = Math.min(backoff * 2, 5000);
+}
+// Rellena huecos tras una reconexión o al volver a la app: velas, alertas, asistente y calculadora.
+function resync(force) {
+  const now = Date.now(); if (!force && now - lastSync < 1500) return; lastSync = now;
+  loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); load24h(); runCalc();
+}
+function wake() { backoff = 1000; connect(); resync(true); }   // Safari mata el WebSocket en segundo plano
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+window.addEventListener("pageshow", wake);
+window.addEventListener("online", wake);
+// Vigilante: sin mensajes en 5 s => cerrar y reconectar. Ping cada 15 s para mantener vivo el canal.
+setInterval(() => {
+  const now = Date.now();
+  if (document.visibilityState === "hidden") return;
+  if (!ws || ws.readyState > 1) { if (!retryT) scheduleRetry(); }
+  else if (now - Math.max(lastMsgAt, connectedAt) > WATCHDOG_MS) { backoff = 1000; connect(); }
+}, 1000);
+setInterval(() => { try { if (ws && ws.readyState === 1) ws.send("ping"); } catch (e) { /* */ } }, 15000);
+// Resincronización completa de la gráfica cada 5 min (sin mover la vista si el usuario se desplazó).
+setInterval(() => loadChart(state.tf, { keep: true }), 300000);
+// Indicador "Actualizado hace X s"
+function updateAge() {
+  const el = $("age"); if (!el) return;
+  const s = (Date.now() - lastMsgAt) / 1000;
+  if (s < 3) { el.className = "age ok"; el.textContent = `Actualizado hace ${Math.floor(s)} s`; }
+  else if (s < 10) { el.className = "age slow"; el.textContent = `Actualizado hace ${Math.floor(s)} s`; }
+  else { el.className = "age bad"; el.textContent = "Reconectando…"; }
+}
+setInterval(updateAge, 500); updateAge();
 
 /* ---------------- pestañas (teléfono, modo experto) ---------------- */
 function showTab(tab) {
@@ -530,6 +583,8 @@ function showTab(tab) {
 }
 $("tabs").addEventListener("click", (e) => e.target.dataset.tab && showTab(e.target.dataset.tab));
 window.addEventListener("resize", () => drawHeat());
+window.addEventListener("orientationchange", () => { drawHeat(); setTimeout(drawHeat, 300); setTimeout(drawHeat, 900); });
+if (window.matchMedia) { const mq = matchMedia("(orientation: portrait)"); (mq.addEventListener ? mq.addEventListener("change", () => setTimeout(drawHeat, 300)) : null); }
 
 /* ---------------- modo experto ---------------- */
 function setExpert(on) {
@@ -546,6 +601,25 @@ $("expertToggle").addEventListener("change", (e) => setExpert(e.target.checked))
 /* ---------------- ajustes y ayuda ---------------- */
 $("settingsBtn").onclick = () => { $("settings").hidden = false; };
 $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
+$("lanBtn").onclick = async () => {
+  const box = $("lanOut"); box.hidden = false; box.textContent = "Consultando…";
+  const steps = `<ol class="steps"><li>Cierra el programa y vuelve a iniciarlo con <b>"Iniciar para iPhone-iPad.bat"</b> (en Linux/Mac: <code>BTCI_LAN=1 ./iniciar.sh</code>).</li>
+    <li>El iPhone/iPad debe estar en la <b>misma red wifi</b> que la computadora.</li>
+    <li>Si Windows pregunta por el firewall, pulsa <b>Permitir acceso</b>.</li>
+    <li>Vuelve a abrir esta ventana y pulsa este botón para ver el código QR.</li>
+    <li>En Safari: <b>Compartir → Agregar a inicio</b>.</li></ol>`;
+  try {
+    const r = await fetch("/api/lan-info");
+    if (r.status === 403) { box.innerHTML = `<div class="msg riesgo">Este botón solo funciona abriendo la app en la propia computadora (http://127.0.0.1).</div>`; return; }
+    const d = await r.json();
+    if (d.enabled && d.url) {
+      let svg = "";
+      try { const q = window.qrcode(0, "M"); q.addData(d.url); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch (e) { svg = ""; }
+      box.innerHTML = `<div class="qr">${svg}</div><p class="small">Apunta la cámara del iPhone/iPad al código, o escribe:<br><a href="${esc(d.url)}" target="_blank" rel="noopener"><b>${esc(d.url)}</b></a></p>
+        <p class="muted small">Luego en Safari: <b>Compartir → Agregar a inicio</b>. Misma red wifi.</p>`;
+    } else box.innerHTML = `<div class="msg info">${esc(d.help || "El acceso desde iPhone/iPad no está activado.")}</div>${steps}`;
+  } catch (e) { box.innerHTML = `<div class="msg riesgo">No se pudo consultar la información de red.</div>${steps}`; }
+};
 $("settingsSave").onclick = () => { $("settings").hidden = true; };
 $("connect").addEventListener("click", (e) => { if (e.target.id === "connect") $("connect").hidden = true; });
 $("help").hidden = localStorage.getItem("helpOk") === "1";
@@ -556,6 +630,7 @@ async function load24h() {
   try { const r = await (await fetch("/api/candles?tf=1h&limit=25")).json(); if (r.length > 24) state.open24 = r[r.length - 25].c; else if (r.length) state.open24 = r[0].o; } catch (e) { /* opcional */ }
 }
 (async function init() {
-  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); connect(); setTimeout(runCalc, 1500);
+  connect();
+  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); setTimeout(runCalc, 1500);
   setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
