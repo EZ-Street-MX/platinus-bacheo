@@ -2,7 +2,7 @@
 
 > Regla: todo resultado indica su fuente. **SINTÉTICO = sin valor predictivo; solo valida la lógica.**
 
-## 2026-12-08 — Pruebas automáticas (`python -m pytest -q tests`): 18/18 pasan
+## 2026-12-08 — Pruebas automáticas (`python -m pytest -q tests`): 27/27 pasan
 | Prueba | Qué garantiza |
 |---|---|
 | `test_no_lookahead` | el puntaje en i es idéntico con la serie completa o truncada en i (sin información futura) |
@@ -17,6 +17,7 @@
 | `test_planted_edge_is_detected` | el backtest SÍ detecta una ventaja plantada (acierto > 55 %, p < 0,05) |
 | `test_costs_and_non_overlap` | comisiones aplicadas; operaciones no solapadas |
 | `test_alert_dedup_and_rearm` | sin alertas repetidas; enfriamiento; rearme por histéresis o cambio de dirección |
+| `test_advisor.py` (9) | espera si hay contradicción; plan coherente con R/R ≥ 1,5; no entra con datos atrasados; no persigue; stop a entrada tras objetivo 1; sin cambios de opinión antes de 3 min; enfriamiento; objetivo ajustado a resistencia; rechaza operar si las comisiones se comen la ganancia; "comprobado" exige backtest del asistente completo |
 | `test_store_refuses_mixing_sources` | la base real no acepta datos sintéticos |
 | `test_server_sim_smoke` | servidor completo: REST, WebSocket (live + snapshot), página |
 | `test_server_without_network_does_not_crash` | sin red: API responde (precio null), conexiones marcadas caídas, reintentos |

@@ -60,6 +60,8 @@ class Settings:
     access_token: str = field(default_factory=lambda: _env("ACCESS_TOKEN", ""))
     telegram_token: str = field(default_factory=lambda: os.environ.get("TELEGRAM_BOT_TOKEN", ""))
     telegram_chat: str = field(default_factory=lambda: os.environ.get("TELEGRAM_CHAT_ID", ""))
+    # Telegram: por defecto solo avisos del asistente (entrar/salir); 0 = también alertas técnicas
+    telegram_only_assistant: bool = field(default_factory=lambda: _b("TELEGRAM_ONLY_ASSISTANT", True))
     # Umbral mínimo de nocional (USD) para considerar una operación "grande"; el umbral real es dinámico (máx. con p99.5)
     big_trade_min_usd: float = field(default_factory=lambda: _f("BIG_TRADE_MIN_USD", 250_000))
     # Muro: nivel con tamaño >= k × mediana de niveles cercanos y nocional mínimo

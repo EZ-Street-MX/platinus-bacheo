@@ -31,3 +31,15 @@
     publica solo en 127.0.0.1. Exponer a internet requiere autorización del usuario.
 16. **Referencias evaluadas en GitHub** (ver PROGRESS): se reutilizan *ideas* y verificaciones de URLs, no código
     copiado (licencias GPL/AGPL de aggr, flowsurface, tradoor son incompatibles con copiar a un proyecto sin licencia definida).
+17. **Asistente para principiantes (`advisor.py`)** — el usuario pidió que la app le diga LONG/SHORT en tiempo real y que sea
+    muy amigable. Reglas: por defecto ESPERAR; entra solo si el compuesto 0,35·5m + 0,40·15m + 0,25·1h ≥ 0,35, 15m no va en
+    contra, 1h no va en contra con fuerza, no se persigue un movimiento > 2,5 ATR, datos frescos (< 10 s) y libro sincronizado,
+    relación beneficio/riesgo **neta de comisiones** ≥ 1,5. Plan: stop de la señal de 15m, objetivo 1 = 1,5R (stop a entrada al
+    alcanzarlo), objetivo 2 = 2,5R o el nivel S/R previo. Sale por stop, objetivo 2, 90 min o cambio de señales (tras ≥ 3 min).
+    — Alternativa descartada: mostrar el sesgo de cada horizonte por separado (confunde al principiante).
+18. **Nunca ejecuta órdenes** — no hay claves de trading; ejecutar sería una acción financiera que requiere autorización expresa.
+19. **"Comprobado" solo con backtest de la regla completa del asistente** (`asistente` en `backtest_report.json`), no de señales sueltas.
+20. **Tamaño de posición** calculado en el navegador con capital y % de riesgo del usuario (localStorage, no sale del dispositivo);
+    apalancamiento limitado a ×3 en la sugerencia.
+21. **Modo sencillo por defecto**: solo asistente, gráfica con entrada/stop/objetivos e historial; avisos (página/Telegram) solo
+    del asistente. Todo lo técnico pasa a "Modo experto".

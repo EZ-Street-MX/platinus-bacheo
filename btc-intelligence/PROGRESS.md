@@ -27,3 +27,10 @@
 | nkaz001/hftbacktest | 5 k | MIT | candidato para backtest con libro de órdenes cuando haya grabaciones (TODO) |
 | Tucsky/aggr, flowsurface, tradoor | 0.5–1.9 k | GPL/AGPL | solo referencia conceptual (no copiar código) |
 | nautilus_trader, vectorbt, backtesting.py | 9–32 k | LGPL/NC/AGPL | descartados: pesados o licencia restrictiva para este uso |
+
+## 2026-12-08 (2) — Asistente y modo sencillo (petición del usuario)
+- `advisor.py`: COMPRAR / VENDER / ESPERAR / ATENTO / CERRAR con plan (entrada, stop, objetivos), confianza (acuerdo entre
+  señales, no probabilidad), explicación en lenguaje sencillo, bloqueos ("no persigas", "datos atrasados", "comisiones").
+- Gestión automática de la recomendación: stop a entrada tras objetivo 1, cierre por stop/objetivo/tiempo/cambio de señales.
+- Historial verificable del asistente (tabla `advice`, resultado neto de comisiones) y alertas solo de entrar/salir.
+- Interfaz: modo sencillo por defecto, modo experto opcional, ajustes de capital/riesgo, ayuda inicial, sonido en avisos.

@@ -11,6 +11,7 @@ from collections import deque
 import numpy as np
 
 from . import market as mk
+from .advisor import Advisor
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import LiquidityTracker, OrderBook
@@ -57,6 +58,9 @@ class Engine:
         self.signals: dict[str, dict] = {}
         self.heat_col: dict = {}
         self.alerts = AlertManager(cfg, self.store)
+        self.advisor = Advisor(cfg, self.store)
+        self.advice: dict = {}
+        self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
         self.last_book_rec = 0
         self.last_sig_rec: dict[str, int] = {}
@@ -155,10 +159,30 @@ class Engine:
         self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
                                                      "oi": self.oi[-1][1] if self.oi else None,
                                                      "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3)})
+        ok, note = self.data_health(now)
+        self.advice = self.advisor.update(now, self.price, sigs, ok, note)
         self.alerts.track(now, self.price)
         if time.time() - self.store.last_flush >= 2:
             self.store.flush()
         return self.snapshot(now)
+
+    def data_health(self, now: int) -> tuple[bool, str]:
+        """Datos aptos para operar: operaciones frescas (< 10 s) y libro sincronizado."""
+        mkt = [f for n, f in self.feeds.items() if n.endswith("mercado")]
+        if not mkt or not any(f.connected and f.last_ms and now - f.last_ms < 10_000 for f in mkt):
+            return False, "operaciones sin actualizar"
+        if not self.book.synced:
+            return False, "libro de órdenes sincronizando"
+        return True, ""
+
+    def _advice_alert(self, adv: dict) -> None:
+        d = 0 if adv["action"] == "SALIR" else (1 if adv["action"] == "LONG" else -1)
+        plan = adv.get("plan") or {}
+        txt = adv["reason"]
+        if plan:
+            txt += f" Entrada {plan['entry']:,.0f} · Stop {plan['stop']:,.0f} · Objetivos {plan['tp1']:,.0f} / {plan['tp2']:,.0f}."
+        self.alerts.fire({"type": "asistente", "horizon": "15m", "dir": d, "intensity": (adv.get("confidence") or {}).get("score", 0),
+                          "title": f"Asistente: {adv['headline']}", "text": txt}, adv["t"], adv["price"], self.signals, {})
 
     def _price_at(self, t: int) -> float | None:
         if not self.price_hist or self.price_hist[0][0] > t:
@@ -236,7 +260,7 @@ class Engine:
             "big_trades": list(self.big_trades)[-30:], "big_threshold_usd": round(self.big_threshold()),
             "liquidations": list(self.liqs)[-30:],
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
-            "signals": self.signals, "volatility": self.volatility(),
+            "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 

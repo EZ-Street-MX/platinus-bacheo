@@ -71,20 +71,24 @@ class AlertManager:
                     fired.append({"type": "ruptura", "horizon": h, "dir": e["dir"], "intensity": int(e["strength"] * 100),
                                   "title": f"Ruptura {'alcista' if e['dir'] > 0 else 'bajista'} ({h})", "text": e["text"]})
         for a in fired:
-            a["t"], a["price"] = now, price
-            a["snapshot"] = {"signals": {h: {k: s.get(k) for k in ("bias", "score", "intensity", "phase", "atr", "stop",
-                                                                       "invalidation")} for h, s in signals.items()},
-                             **extras}
-            a["id"] = self.store.insert_alert(a)
-            self.pending.append({"id": a["id"], "t": now, "price": price, "dir": a["dir"], "res": {}, "mx": price,
-                                 "mn": price})
-            if self._tg:
-                asyncio.get_event_loop().create_task(self._telegram(a))
-            if a["type"] == "senal" and self.cfg.paper_enabled:
-                self._paper_open(a, signals[a["horizon"]])
-            for cb in self.listeners:
-                cb(a)
+            self.fire(a, now, price, signals, extras)
         return fired
+
+    def fire(self, a: dict, now: int, price: float, signals: dict, extras: dict) -> None:
+        """Registra, notifica (página/Telegram) y empieza a medir el resultado posterior de una alerta."""
+        a["t"], a["price"] = now, price
+        a["snapshot"] = {"signals": {h: {k: s.get(k) for k in ("bias", "score", "intensity", "phase", "atr", "stop",
+                                                                   "invalidation")} for h, s in signals.items()},
+                         **extras}
+        a["id"] = self.store.insert_alert(a)
+        self.pending.append({"id": a["id"], "t": now, "price": price, "dir": a["dir"], "res": {}, "mx": price,
+                             "mn": price})
+        if self._tg and (a["type"] == "asistente" or not self.cfg.telegram_only_assistant):
+            asyncio.get_event_loop().create_task(self._telegram(a))
+        if a["type"] == "senal" and self.cfg.paper_enabled:
+            self._paper_open(a, signals[a["horizon"]])
+        for cb in self.listeners:
+            cb(a)
 
     def track(self, now: int, price: float) -> None:
         """Registra el comportamiento posterior de cada alerta y cierra operaciones simuladas."""
@@ -129,7 +133,7 @@ class AlertManager:
                 del self.paper_open[h]
 
     async def _telegram(self, a: dict) -> None:
-        arrow = "🟢" if a["dir"] > 0 else "🔴" if a["dir"] < 0 else "🟡"
+        arrow = "🟢" if (a.get("dir") or 0) > 0 else "🔴" if (a.get("dir") or 0) < 0 else "🟡"
         txt = f"{arrow} {a['title']}\nPrecio: {a['price']:,.1f}\n{a['text']}"
         try:
             await self._tg.post(f"https://api.telegram.org/bot{self.cfg.telegram_token}/sendMessage",

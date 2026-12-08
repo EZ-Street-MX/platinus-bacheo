@@ -5,7 +5,7 @@ const LC = window.LightweightCharts;
 const TF_MS = { "5s": 5e3, "15s": 15e3, "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 36e5 };
 const TZ = -new Date().getTimezoneOffset() * 60; // las gráficas muestran hora local
 const C = { up: "#16c784", down: "#f0465a", warn: "#f5b80b", muted: "#8a93a3", line: "#262c36" };
-const state = { tf: "1m", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
+const state = { tf: "5m", advice: null, expert: localStorage.getItem("expert") === "1", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
   priceLines: [], markers: [], heat: [], lastPrice: null, snap: null, open24: null, alertsSeen: new Set() };
 
 const fmt = (x, d = 1) => (x == null || isNaN(x)) ? "—" : Number(x).toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -29,8 +29,14 @@ const lineOpts = (color) => ({ color, lineWidth: 1, lastValueVisible: false, pri
 const vwapS = chart.addSeries(LC.LineSeries, lineOpts("#c792ea"));
 const ema9S = chart.addSeries(LC.LineSeries, lineOpts("#4c8dff"));
 const ema21S = chart.addSeries(LC.LineSeries, lineOpts("#f5b80b"));
-const cvdS = chart.addSeries(LC.LineSeries, { color: "#5ad8e6", lineWidth: 2, priceLineVisible: false, title: "CVD" }, 1);
-try { chart.panes()[1].setHeight(120); } catch (e) { /* versiones sin panes */ }
+let cvdS = null;   // panel CVD: solo en modo experto (se crea/elimina para no dejar un panel vacío)
+function ensureCvd(on) {
+  if (on && !cvdS) {
+    cvdS = chart.addSeries(LC.LineSeries, { color: "#5ad8e6", lineWidth: 2, priceLineVisible: false, title: "CVD" }, 1);
+    cvdS.setData(state.cvdData || []);
+    try { chart.panes()[1].setHeight(120); } catch (e) { /* */ }
+  } else if (!on && cvdS) { chart.removeSeries(cvdS); cvdS = null; }
+}
 const markersApi = LC.createSeriesMarkers ? LC.createSeriesMarkers(candles, []) : null;
 
 function volBar(b) { return { time: ct(b.t), value: b.v, color: (2 * b.bv - b.v) >= 0 ? "rgba(22,199,132,.45)" : "rgba(240,70,90,.45)" }; }
@@ -59,7 +65,8 @@ async function loadChart(tf) {
   }
   state.cvdBase = cum; state.ema9 = a9; state.ema21 = a21; state.vw = { day, pv, vv };
   state.lastBar = rows[rows.length - 1];
-  candles.setData(cd); volume.setData(vd); cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
+  state.cvdData = cvd;
+  candles.setData(cd); volume.setData(vd); if (cvdS) cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
   updateLiveIndicators(state.lastBar);
   refreshMarkers();
   chart.timeScale().scrollToRealTime();
@@ -67,7 +74,9 @@ async function loadChart(tf) {
 
 function updateLiveIndicators(b) {
   const t = ct(b.t), tp = (b.h + b.l + b.c) / 3;
-  cvdS.update({ time: t, value: state.cvdBase + (2 * b.bv - b.v) });
+  const cv = { time: t, value: state.cvdBase + (2 * b.bv - b.v) };
+  const cd = state.cvdData; if (cd) { if (cd.length && cd[cd.length - 1].time === t) cd[cd.length - 1] = cv; else cd.push(cv); }
+  if (cvdS) cvdS.update(cv);
   ema9S.update({ time: t, value: emaStep(state.ema9, b.c, 9) });
   ema21S.update({ time: t, value: emaStep(state.ema21, b.c, 21) });
   const vv = state.vw.vv + b.v;
@@ -93,20 +102,26 @@ function onLiveBar(b) {
 function setLevels(sig) {
   state.priceLines.forEach((l) => candles.removePriceLine(l));
   state.priceLines = [];
-  if (!sig || !sig.levels) return;
-  const add = (price, color, title, style = 2) => state.priceLines.push(candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }));
-  sig.levels.supports.slice(0, 2).forEach((p) => add(p, "rgba(22,199,132,.6)", "S"));
-  sig.levels.resistances.slice(0, 2).forEach((p) => add(p, "rgba(240,70,90,.6)", "R"));
-  if (sig.stop) add(sig.stop, C.warn, `stop ${sig.horizon}`, 1);
-  if (sig.invalidation) add(sig.invalidation, "#8a93a3", "invalida", 3);
+  const add = (price, color, title, style = 2, w = 1) => price && state.priceLines.push(candles.createPriceLine({ price, color, lineWidth: w, lineStyle: style, axisLabelVisible: true, title }));
+  const p = state.advice && state.advice.plan;
+  if (p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
+    const tent = state.advice.action === "VIGILAR" ? " (posible)" : "";
+    add(p.entry, "#e8ebf0", "entrada" + tent, 0, 1);
+    add(p.stop, C.down, "stop" + tent, 0, 2);
+    add(p.tp1, C.up, "objetivo 1", 2, 1);
+    add(p.tp2, C.up, "objetivo 2", 0, 2);
+  }
+  if (!state.expert || !sig || !sig.levels) return;
+  sig.levels.supports.slice(0, 2).forEach((x) => add(x, "rgba(22,199,132,.45)", "S"));
+  sig.levels.resistances.slice(0, 2).forEach((x) => add(x, "rgba(240,70,90,.45)", "R"));
 }
 
 function refreshMarkers() {
   if (!markersApi || !state.lastBar) return;
   const tf = TF_MS[state.tf];
-  const ms = state.markers.filter((a) => a.dir !== 0).map((a) => ({
+  const ms = state.markers.filter((a) => a.dir !== 0 && (state.expert || a.type === "asistente")).map((a) => ({
     time: ct(a.t - (a.t % tf)), position: a.dir > 0 ? "belowBar" : "aboveBar", color: a.dir > 0 ? C.up : C.down,
-    shape: a.dir > 0 ? "arrowUp" : "arrowDown", text: a.horizon || "",
+    shape: a.dir > 0 ? "arrowUp" : "arrowDown", text: a.type === "asistente" ? (a.dir > 0 ? "LONG" : "SHORT") : a.horizon || "",
   })).sort((x, y) => x.time - y.time);
   markersApi.setMarkers(ms);
 }
@@ -268,11 +283,13 @@ function renderHeader(s) {
   const pe = $("price");
   if (state.lastPrice != null && s.price !== state.lastPrice) { pe.classList.toggle("up", s.price > state.lastPrice); pe.classList.toggle("down", s.price < state.lastPrice); }
   $("simBanner").hidden = s.mode !== "sim";
-  $("sym").textContent = `${s.symbol} · Perp USD-M`;
   const f = s.funding || {};
   $("funding").innerHTML = f.rate != null ? `<span style="color:${f.rate > 0.0003 ? C.down : f.rate < -0.0003 ? C.up : "inherit"}">${(f.rate * 100).toFixed(4)}%</span>` : "—";
   $("oi").textContent = s.oi ? `${fmt(s.oi, 0)} BTC` : "—";
   $("bookState").innerHTML = s.book.synced ? `<span style="color:${C.up}">sincronizado</span>` : `<span style="color:${C.warn}">sincronizando</span>`;
+  const fresh = s.feeds.filter((x) => /mercado/.test(x.name));
+  const okLive = fresh.some((x) => x.connected && x.age_ms != null && x.age_ms < 10000) && s.book.synced;
+  $("live").innerHTML = `<i class="dot ${okLive ? "ok" : "bad"}"></i><span>${okLive ? (s.mode === "sim" ? "Simulador" : "En vivo") : "Datos con retraso"}</span>`;
   $("feeds").innerHTML = s.feeds.map((x) => {
     const cls = !x.connected ? "bad" : x.age_ms == null || x.age_ms > 15000 ? "bad" : x.age_ms > 3000 ? "slow" : "ok";
     const age = x.age_ms == null ? "sin datos" : x.age_ms < 1000 ? `${x.age_ms} ms` : `${(x.age_ms / 1000).toFixed(0)} s`;
@@ -291,13 +308,86 @@ function onSnapshot(s) {
   state.snap = s;
   renderHeader(s);
   if (s.price === s.price && s.price != null) setPrice(s.price);
+  if (s.advice) renderAdvice(s.advice);
   if (s.signals && Object.keys(s.signals).length) {
     renderSignals(s.signals);
-    const pick = { "5s": "30s", "15s": "1m", "1m": "5m", "5m": "15m", "15m": "1h", "1h": "1h" }[state.tf];
-    setLevels(s.signals[pick]);
+    if (state.expert) setLevels(s.signals["15m"]);
   }
   renderPressure(s.pressure); renderVol(s.volatility || {}); renderBook(s.book, s.walls || []); renderLists(s);
   if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); drawHeat(); }
+}
+
+/* ---------------- asistente ---------------- */
+const settings = () => ({ capital: +(localStorage.getItem("capital") || 1000), risk: +(localStorage.getItem("riskPct") || 1) });
+const ACT = { LONG: ["long", "COMPRAR", "long · ganas si sube"], SHORT: ["short", "VENDER", "short · ganas si baja"],
+  ESPERAR: ["wait", "ESPERAR", "no hagas nada por ahora"], VIGILAR: ["watch", "ATENTO", "aún no entres"], SALIR: ["exit", "CERRAR", "sal de la operación"] };
+const pct = (a, b) => `${((a / b - 1) * 100).toFixed(2)}%`;
+
+function renderAdvice(a) {
+  if (!a || !a.action) return;
+  const prev = state.advice; state.advice = a;
+  const [cls, word, sub] = ACT[a.action] || ACT.ESPERAR;
+  const el = $("heroAction");
+  el.className = `action ${cls}`;
+  el.innerHTML = `${word}<small>${sub}</small>`;
+  $("heroHead").textContent = a.headline || "";
+  $("heroReason").textContent = a.reason || "";
+  const v = a.validated || {};
+  $("valBadge").className = `vbadge ${v.ok ? "ok" : ""}`;
+  $("valBadge").textContent = v.ok ? "✓ Comprobado en histórico" : "En prueba · practica sin dinero";
+  $("valBadge").title = v.note || "";
+  // P/L en vivo
+  const pn = $("heroPnl");
+  if (a.state === "activa" && a.pnl_pct != null) { pn.hidden = false; pn.textContent = `${a.pnl_pct >= 0 ? "+" : ""}${a.pnl_pct.toFixed(2)}%`; pn.style.color = a.pnl_pct >= 0 ? C.up : C.down; }
+  else pn.hidden = true;
+  // plan
+  const p = a.plan, show = p && ["LONG", "SHORT", "VIGILAR"].includes(a.action);
+  $("heroPlan").hidden = !show; $("heroSize").hidden = !show || a.action === "VIGILAR";
+  if (show) {
+    const sideTxt = p.side > 0 ? "baja" : "sube";
+    $("heroPlan").innerHTML = `<div class="tile"><label>${a.state === "activa" ? "Entraste en" : "Entrar en"}</label><b>${fmt(p.entry, 0)}</b></div>
+      <div class="tile stop"><label>Salir si ${sideTxt} a (stop)</label><b>${fmt(p.stop, 0)}</b><small>${pct(p.stop, p.entry)}</small></div>
+      <div class="tile tp"><label>Objetivo 1 (asegura)</label><b>${fmt(p.tp1, 0)}</b><small>${pct(p.tp1, p.entry)}</small></div>
+      <div class="tile tp"><label>Objetivo 2 (final)</label><b>${fmt(p.tp2, 0)}</b><small>${pct(p.tp2, p.entry)}</small></div>`;
+    const st = settings(), riskUsd = st.capital * st.risk / 100, dist = Math.abs(p.entry - p.stop);
+    let qty = riskUsd / dist, notional = qty * p.entry, lev = notional / st.capital, capped = false;
+    if (lev > 3) { lev = 3; notional = st.capital * 3; qty = notional / p.entry; capped = true; }
+    const loss = qty * dist + notional * 0.001, win = qty * Math.abs(p.tp2 - p.entry) - notional * 0.001;
+    $("heroSize").innerHTML = `Con tu capital de <b>$${fmt(st.capital, 0)}</b> y riesgo de ${st.risk}%:
+      ${p.side > 0 ? "compra" : "vende en corto"} <b>${qty.toFixed(4)} BTC</b> (≈ $${fmt(notional, 0)}).<br>
+      Si sale mal pierdes ≈ <b style="color:${C.down}">$${fmt(loss, 2)}</b> · si llega al objetivo 2 ganas ≈ <b style="color:${C.up}">$${fmt(win, 2)}</b>.
+      ${lev > 1.05 ? `<br><span class="warn">Requiere apalancamiento ×${lev.toFixed(1)}${capped ? " (limitado a ×3 por seguridad; el riesgo real es menor al elegido)" : ""}. Si eres principiante, no uses más de ×3.</span>` : ""}`;
+  }
+  // confianza
+  const cf = a.confidence;
+  $("heroConf").hidden = !cf || a.action === "ESPERAR";
+  if (cf) $("heroConf").innerHTML = `<div class="lab"><span>Fuerza de la señal: <b>${cf.label}</b></span><span>${cf.score}/100</span></div>
+    <div class="bar"><i style="width:${cf.score}%"></i></div><div class="lab" style="margin-top:4px"><span>${esc(cf.note)}</span></div>`;
+  // por qué
+  const items = (a.why || []).map((w) => `<li>${esc(w)}</li>`).concat((a.blocks || []).map((b) => `<li class="block">⏸ ${esc(b)}</li>`));
+  $("heroWhy").hidden = !items.length; $("whyList").innerHTML = items.join("");
+  // temporalidades
+  const NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora" };
+  $("hzChips").innerHTML = Object.entries(a.horizons || {}).map(([h, x]) => {
+    const c = x.bias === "alcista" ? "up" : x.bias === "bajista" ? "down" : "flat", ar = c === "up" ? "▲" : c === "down" ? "▼" : "■";
+    return `<div class="hzc ${c}" title="${x.bias} ${x.intensity}/100"><b>${ar}</b>${NAME[h] || h}</div>`;
+  }).join("");
+  if (!prev || prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)) setLevels(state.snap?.signals?.["15m"]);
+}
+
+async function loadAdvisor() {
+  try {
+    const r = await (await fetch("/api/advisor?limit=30")).json(), h = r.history;
+    const wr = h.n ? Math.round(h.wins / h.n * 100) : 0;
+    $("advStats").innerHTML = `<div class="vbox"><h4>Recomendaciones</h4><div class="v">${h.n}</div></div>
+      <div class="vbox"><h4>Ganadoras</h4><div class="v">${h.n ? wr + "%" : "—"}</div></div>
+      <div class="vbox"><h4>Resultado total</h4><div class="v" style="color:${h.net_pct >= 0 ? C.up : C.down}">${h.n ? (h.net_pct >= 0 ? "+" : "") + h.net_pct.toFixed(2) + "%" : "—"}</div></div>`;
+    $("advList").innerHTML = h.items.map((x) => {
+      const res = x.result_pct == null ? '<span class="muted">abierta</span>' : `<b style="color:${x.result_pct >= 0 ? C.up : C.down}">${x.result_pct >= 0 ? "+" : ""}${x.result_pct.toFixed(2)}%</b>`;
+      return `<div class="li adv-li"><span class="t">${new Date(x.open_t).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}<br>${hhmmss(x.open_t)}</span>
+        <span><span class="tag ${x.side > 0 ? "up" : "down"}">${x.side > 0 ? "LONG" : "SHORT"}</span> ${fmt(x.entry, 0)} → ${x.exit ? fmt(x.exit, 0) : "…"} <small class="muted">${esc(x.why || "")}</small></span>${res}</div>`;
+    }).join("") || `<div class="empty">Aún no hay recomendaciones cerradas. Cada vez que el asistente diga COMPRAR o VENDER, aquí verás cómo le fue realmente.</div>`;
+  } catch (e) { /* reintenta */ }
 }
 
 /* ---------------- alertas ---------------- */
@@ -315,7 +405,17 @@ function renderAlerts(list) {
 async function loadAlerts() {
   try { const l = await (await fetch("/api/alerts?limit=150")).json(); state.markers = l; renderAlerts(l); refreshMarkers(); } catch (e) { /* reintenta en el siguiente ciclo */ }
 }
+let audio;
+function beep(dir) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = dir > 0 ? 880 : dir < 0 ? 440 : 660; g.gain.value = 0.08;
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.25);
+  } catch (e) { /* sin audio */ }
+}
 function toast(a) {
+  if (!state.expert && !["asistente", "prueba"].includes(a.type)) return;   // modo sencillo: solo avisos del asistente
   const el = document.createElement("div");
   el.className = `toast ${a.dir > 0 ? "up" : a.dir < 0 ? "down" : ""}`;
   el.innerHTML = `<b>${esc(a.title)}</b><div class="al-text">${esc(a.text)}</div>`;
@@ -342,25 +442,48 @@ function connect() {
     const m = JSON.parse(ev.data);
     if (m.type === "live") { onLiveBar(m.bars[state.tf]); setPrice(m.price); }
     else if (m.type === "snapshot") onSnapshot(m.data);
-    else if (m.type === "alert") { toast(m.alert); loadAlerts(); }
+    else if (m.type === "alert") { toast(m.alert); loadAlerts(); if (m.alert.type === "asistente") { beep(m.alert.dir); loadAdvisor(); } }
   };
   ws.onclose = () => { setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 15000); };
 }
 
-/* ---------------- pestañas (teléfono) ---------------- */
+/* ---------------- pestañas (teléfono, modo experto) ---------------- */
 function showTab(tab) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".grid > .card").forEach((c) => c.classList.toggle("show", c.dataset.pane === tab));
   if (tab === "chart") setTimeout(drawHeat, 50);
 }
 $("tabs").addEventListener("click", (e) => e.target.dataset.tab && showTab(e.target.dataset.tab));
-showTab("chart");
 window.addEventListener("resize", () => drawHeat());
+
+/* ---------------- modo experto ---------------- */
+function setExpert(on) {
+  state.expert = on; localStorage.setItem("expert", on ? "1" : "0");
+  document.body.classList.toggle("expert", on); $("expertToggle").checked = on;
+  [ema9S, ema21S, vwapS].forEach((x) => x.applyOptions({ visible: on }));
+  ensureCvd(on); refreshMarkers();
+  showTab("assist");
+  setLevels(state.snap?.signals?.["15m"]);
+  if (on) setTimeout(drawHeat, 50);
+}
+$("expertToggle").addEventListener("change", (e) => setExpert(e.target.checked));
+
+/* ---------------- ajustes y ayuda ---------------- */
+$("settingsBtn").onclick = () => { const st = settings(); $("capital").value = st.capital; $("riskPct").value = st.risk; $("settings").hidden = false; };
+$("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
+$("settingsSave").onclick = () => {
+  localStorage.setItem("capital", Math.max(0, +$("capital").value || 1000));
+  localStorage.setItem("riskPct", Math.min(5, Math.max(0.1, +$("riskPct").value || 1)));
+  $("settings").hidden = true; if (state.advice) renderAdvice(state.advice);
+};
+$("help").hidden = localStorage.getItem("helpOk") === "1";
+$("helpOk").onclick = () => { localStorage.setItem("helpOk", "1"); $("help").hidden = true; };
+$("helpShow").onclick = () => { localStorage.removeItem("helpOk"); $("help").hidden = false; $("settings").hidden = true; };
 
 async function load24h() {
   try { const r = await (await fetch("/api/candles?tf=1h&limit=25")).json(); if (r.length > 24) state.open24 = r[r.length - 25].c; else if (r.length) state.open24 = r[0].o; } catch (e) { /* opcional */ }
 }
 (async function init() {
-  await loadChart("1m"); load24h(); loadAlerts(); connect();
-  setInterval(loadAlerts, 30000); setInterval(load24h, 300000);
+  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); connect();
+  setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();

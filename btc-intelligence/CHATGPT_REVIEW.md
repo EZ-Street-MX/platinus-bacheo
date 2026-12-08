@@ -55,5 +55,12 @@ estrategia corta necesitará acierto alto o filtrar solo eventos de alta intensi
 `btcintel/features.py`, `btcintel/market.py`, `btcintel/signals.py`, `btcintel/backtest/evaluate.py`,
 `btcintel/book.py`, `btcintel/feeds/binance.py`, `btcintel/alerts.py`, `tests/`.
 
+## 7b. Ronda 1b — Asistente para principiantes (nuevo)
+Archivo: `btcintel/advisor.py` (reglas en DECISIONS #17–21) y `tests/test_advisor.py`.
+Por favor revisa: (a) si la regla de entrada multi-horizonte es sensata o demasiado restrictiva/permisiva; (b) la gestión
+de la posición (stop a entrada tras 1,5R, salida a 90 min); (c) cómo diseñar el backtest de la regla completa sin sesgo
+(alineación de velas 5m/15m/1h sin mirar al futuro, ejecución de stop/objetivo dentro de una vela); (d) si la
+explicación en lenguaje sencillo puede inducir a error a un principiante.
+
 ## 8. Registro de revisiones recibidas
 (ninguna todavía)

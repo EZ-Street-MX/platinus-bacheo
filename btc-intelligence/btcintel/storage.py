@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS signals(t INTEGER, horizon TEXT, bias TEXT, score REA
 CREATE INDEX IF NOT EXISTS ix_sig ON signals(horizon, t);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, type TEXT, horizon TEXT, dir INTEGER,
     intensity INTEGER, price REAL, title TEXT, text TEXT, snapshot TEXT, outcome TEXT);
+CREATE TABLE IF NOT EXISTS advice(id INTEGER PRIMARY KEY AUTOINCREMENT, side INTEGER, open_t INTEGER, entry REAL,
+    stop REAL, tp1 REAL, tp2 REAL, comp REAL, close_t INTEGER, exit REAL, result_pct REAL, why_exit TEXT);
 CREATE TABLE IF NOT EXISTS paper(id INTEGER PRIMARY KEY AUTOINCREMENT, horizon TEXT, side INTEGER, open_t INTEGER,
     entry REAL, stop REAL, close_t INTEGER, exit REAL, net_bps REAL, reason TEXT, intensity INTEGER);
 """

@@ -6,6 +6,11 @@
 - [ ] Dejar grabando ≥ 2 semanas para validar los detectores de microestructura (libro, muros, liquidaciones) con `signals.fwd_ret`.
 - [ ] Script de evaluación de señales en vivo (`signals` con fwd_ret/mfe/mae) por detector y horizonte.
 
+## P1 — Asistente
+- [ ] **Backtest de la regla completa del asistente** (velas 5m/15m/1h alineadas, stop/objetivos simulados con velas de 1m,
+      comisiones) → sección `asistente` en `backtest_report.json`. Hasta entonces el asistente se muestra "En prueba".
+- [ ] Revisar con datos reales si los umbrales (0,35 de entrada, 2,5 ATR de persecución) son razonables.
+
 ## P2 — Mejoras del motor
 - [ ] Ponderaciones de evidencias aprendidas por walk-forward (regresión logística regularizada) en lugar de pesos fijos.
 - [ ] CVD spot vs futuros (divergencia entre mercados); stream aggTrade spot.

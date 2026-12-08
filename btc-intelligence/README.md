@@ -18,6 +18,12 @@ python -m btcintel.backtest --months 2026-06 2026-07 2026-08 2026-09 2026-10 202
 ```
 Docker: `cp .env.example .env && docker compose up -d` (publicado solo en 127.0.0.1).
 
+## Asistente (modo sencillo)
+La pantalla principal dice en grande **COMPRAR (long)**, **VENDER (short)** o **ESPERAR**, con: dónde entrar, dónde salir si
+sale mal (stop), dos objetivos, cuánto comprar según tu capital y riesgo (⚙ Ajustes) y por qué, en lenguaje sencillo.
+Te avisa (página, notificación, Telegram) solo cuando debes entrar o salir, y guarda su historial real para que veas si
+funciona. **Nunca ejecuta órdenes** y se marca "En prueba" hasta comprobarlo con datos reales. Lo técnico está en "Modo experto".
+
 ## Qué incluye
 - Conexión en vivo a Binance USD-M (aggTrade, depth@100ms, forceOrder, markPrice, OI) + liquidaciones de Bybit,
   reconexión automática, sincronización oficial del libro, estado/antigüedad de cada conexión.

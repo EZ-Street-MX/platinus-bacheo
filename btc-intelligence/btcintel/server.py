@@ -152,6 +152,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         rows = engine.store.paper_rows(500)
         return {"stats": paper_stats(rows), "trades": rows[:100]}
 
+    @app.get("/api/advisor")
+    async def advisor_hist(limit: int = 30):
+        return JSONResponse(clean({"current": engine.advice, "history": engine.advisor.history(min(limit, 500)),
+                                   "validation": engine.advisor.validation}))
+
     @app.get("/api/calibration")
     async def calibration():
         return engine.cal or {"estado": "sin calibración: ejecuta el backtest walk-forward (python -m btcintel.backtest)"}
