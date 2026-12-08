@@ -1,0 +1,245 @@
+"""Motor central: recibe eventos de los alimentadores, mantiene el estado y calcula señales 1 vez por segundo.
+
+Todo el procesamiento continuo es matemático (numpy); no se usa IA generativa en el camino de datos.
+"""
+from __future__ import annotations
+
+import bisect
+import time
+from collections import deque
+
+import numpy as np
+
+from . import market as mk
+from .alerts import AlertManager, paper_stats
+from .bars import Bar, BarSeries
+from .book import LiquidityTracker, OrderBook
+from .config import HORIZONS, Settings
+from .features import compute
+from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
+from .storage import Store
+
+CHART_TFS = {"5s": 5_000, "15s": 15_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
+TF_NAME = {v: k for k, v in CHART_TFS.items()}
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+class FeedStatus:
+    def __init__(self, name: str):
+        self.name, self.connected, self.last_ms, self.msgs, self.reconnects, self.error = name, False, 0, 0, 0, ""
+
+    def as_dict(self, now: int) -> dict:
+        return {"name": self.name, "connected": self.connected, "age_ms": (now - self.last_ms) if self.last_ms else None,
+                "msgs": self.msgs, "reconnects": self.reconnects, "error": self.error}
+
+
+class Engine:
+    def __init__(self, cfg: Settings):
+        self.cfg = cfg
+        self.store = Store(cfg.db_path, "sim" if cfg.mode == "sim" else "binance")
+        self.series = {tf: BarSeries(tf, 1500) for tf in CHART_TFS.values()}
+        self.book = OrderBook(cfg.book_market)
+        self.liq_tracker = LiquidityTracker(cfg.wall_k, cfg.wall_min_usd)
+        self.sizes: deque[float] = deque(maxlen=5000)
+        self.big_trades: deque[dict] = deque(maxlen=300)
+        self.liqs: deque[dict] = deque(maxlen=500)
+        self.oi: deque[tuple[int, float]] = deque(maxlen=2000)
+        self.funding: dict = {}
+        self.price = float("nan")
+        self.price_hist: deque[tuple[int, float]] = deque(maxlen=8000)  # (t, precio) cada segundo, ~2.2 h
+        self.sweep: dict | None = None
+        self.heat_step = 0.0
+        self.recent_trades: deque[tuple[int, float, bool]] = deque(maxlen=20000)  # (t, usd, sell)
+        self.feeds: dict[str, FeedStatus] = {}
+        self.signals: dict[str, dict] = {}
+        self.heat_col: dict = {}
+        self.alerts = AlertManager(cfg, self.store)
+        self.cal = load_calibration(cfg.calibration_path)
+        self.last_book_rec = 0
+        self.last_sig_rec: dict[str, int] = {}
+        self.started_ms = now_ms()
+
+    def feed(self, name: str) -> FeedStatus:
+        if name not in self.feeds:
+            self.feeds[name] = FeedStatus(name)
+        return self.feeds[name]
+
+    # ---------- entrada de eventos ----------
+    def on_trade(self, ts: int, price: float, qty: float, buyer_is_maker: bool, mkt: str = "fut") -> None:
+        self.price = price
+        for s in self.series.values():
+            s.add_trade(ts, price, qty, buyer_is_maker)
+        usd = price * qty
+        self.recent_trades.append((ts, usd, buyer_is_maker))
+        # Barridos: una orden grande se ejecuta como varias operaciones consecutivas del mismo lado (idea de OpenBook).
+        sw = self.sweep
+        if sw and sw["sell"] == buyer_is_maker and ts - sw["t_last"] <= 100:
+            sw["qty"] += qty
+            sw["usd"] += usd
+            sw["t_last"] = ts
+            sw["p_last"] = price
+            sw["fills"] += 1
+        else:
+            if sw:
+                self._close_sweep(sw)
+            self.sweep = {"t": ts, "t_last": ts, "price": price, "p_last": price, "qty": qty, "usd": usd,
+                          "sell": buyer_is_maker, "fills": 1}
+        if self.cfg.record_trades:
+            self.store.add("trades", (ts, price, qty, int(buyer_is_maker), mkt))
+
+    def _close_sweep(self, sw: dict) -> None:
+        self.sizes.append(sw["usd"])
+        if sw["usd"] >= self.big_threshold():
+            self.big_trades.append({"t": sw["t"], "price": sw["price"], "p_last": sw["p_last"], "qty": round(sw["qty"], 4),
+                                    "usd": round(sw["usd"]), "sell": sw["sell"], "fills": sw["fills"]})
+
+    def big_threshold(self) -> float:
+        if len(self.sizes) < 500:
+            return max(self.cfg.big_trade_min_usd, 1e6)
+        return max(self.cfg.big_trade_min_usd, float(np.percentile(self.sizes, 99.5)))
+
+    def on_liquidation(self, ts: int, side: str, price: float, qty: float, venue: str = "binance") -> None:
+        """side = lado de la orden forzada: SELL = largo liquidado (presión bajista)."""
+        x = {"t": ts, "side": side, "price": price, "qty": qty, "usd": price * qty, "venue": venue}
+        self.liqs.append(x)
+        self.store.add("liquidations", (ts, side, price, qty, x["usd"], venue))
+
+    def on_oi(self, ts: int, oi: float) -> None:
+        self.oi.append((ts, oi))
+        self.store.add("oi", (ts, oi))
+
+    def on_mark(self, ts: int, mark: float, idx: float, rate: float, next_t: int) -> None:
+        prev = self.funding.get("t", 0)
+        self.funding = {"t": ts, "mark": mark, "index": idx, "rate": rate, "next_t": next_t}
+        if ts - prev >= 60_000:
+            self.store.add("funding", (ts, mark, idx, rate, next_t))
+
+    def backfill(self, tf_ms: int, bars: list[Bar]) -> None:
+        s = self.series[tf_ms]
+        for b in bars:
+            s.merge_bar(b)
+        if bars and self.price != self.price:
+            self.price = bars[-1].c
+
+    # ---------- ciclo de 1 s ----------
+    def tick(self) -> dict:
+        now = now_ms()
+        if self.price != self.price:
+            return self.snapshot(now)
+        self.price_hist.append((now, self.price))
+        walls = self.liq_tracker.update(self.book, now, self.price) if self.book.synced else []
+        price_1h_ago = self._price_at(now - 3_600_000) or self.price
+        sigs = {}
+        for h, tf in HORIZON_TF.items():
+            arr = self.series[tf].arrays(last=600)
+            f = compute(arr) if len(arr["c"]) >= 40 else None
+            w = MICRO_W[h]
+            atr_px = float(f.atr[-1]) if f is not None and f.atr[-1] == f.atr[-1] else 0.0
+            win = HORIZONS[h] * 2
+            ref = self._price_at(now - win) or self.price
+            micro = (mk.book_evidence(self.book, w["book"])
+                     + mk.wall_evidence(self.liq_tracker, self.book.mid(), atr_px, now, w["walls"])
+                     + mk.trades_evidence(list(self.big_trades), now, max(win, 30_000), w["big"])
+                     + mk.liquidation_evidence(list(self.liqs), now, max(win, 60_000),
+                                               self.cfg.liq_cascade_usd * (1 if h in ("30s", "1m") else 2), w["liq"])
+                     + mk.oi_evidence(list(self.oi), self.price / ref - 1, now, max(win, 300_000), w["oi"])
+                     + mk.funding_evidence(self.funding.get("rate"), w["fund"]))
+            extra = {"supports": [x.price for x in walls if x.side == "bid"],
+                     "resistances": [x.price for x in walls if x.side == "ask"]}
+            sigs[h] = build_signal(h, f, micro, extra, self.cal)
+        self.signals = sigs
+        self._record(now)
+        self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
+                                                     "oi": self.oi[-1][1] if self.oi else None,
+                                                     "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3)})
+        self.alerts.track(now, self.price)
+        if time.time() - self.store.last_flush >= 2:
+            self.store.flush()
+        return self.snapshot(now)
+
+    def _price_at(self, t: int) -> float | None:
+        if not self.price_hist or self.price_hist[0][0] > t:
+            return None
+        ts = [x[0] for x in self.price_hist]
+        k = bisect.bisect_right(ts, t) - 1
+        return self.price_hist[k][1] if k >= 0 else None
+
+    def _record(self, now: int) -> None:
+        if self.book.synced and (now - self.last_book_rec) >= self.cfg.record_book_every_s * 1000:
+            b, a = self.book.top(self.cfg.record_book_levels)
+            self.store.add_book(now, self.cfg.book_market, self.book.mid(), b, a)
+            self.last_book_rec = now
+        for h, s in self.signals.items():
+            every = max(5_000, HORIZONS[h] // 6)
+            if s["phase"] != "calentando" and now - self.last_sig_rec.get(h, 0) >= every:
+                ev = [e["key"] + ("+" if e["dir"] > 0 else "-" if e["dir"] < 0 else "0") for e in s["pro"] + s["contra"] + s["context"]]
+                self.store.add("signals", (now, h, s["bias"], s["score"], s["intensity"], s["phase"], s["price"],
+                                           s["stop"], s["invalidation"], ",".join(ev)))
+                self.last_sig_rec[h] = now
+
+    # ---------- vistas para la interfaz ----------
+    def pressure(self, now: int, window_ms: int) -> dict:
+        buy = sell = 0.0
+        for t, usd, s in reversed(self.recent_trades):
+            if now - t > window_ms:
+                break
+            if s:
+                sell += usd
+            else:
+                buy += usd
+        tot = buy + sell
+        return {"buy_usd": round(buy), "sell_usd": round(sell), "ratio": round(buy / tot, 3) if tot else 0.5}
+
+    def heat_column(self, nbins: int = 120) -> dict | None:
+        """Columna del mapa de liquidez: volumen en reposo por intervalo de precio alrededor del mid."""
+        if not self.book.synced:
+            return None
+        mid = self.book.mid()
+        if not self.heat_step:  # rejilla FIJA de precios (se fija al arrancar): las columnas se alinean en el tiempo
+            self.heat_step = max(1.0, float(round(mid * 0.0001)))   # ~0.01 % (≈ $10 a $100k)
+        step = self.heat_step
+        center = round(mid / step) * step
+        b, a = self.book.binned(center, step, nbins)
+        return {"lo": center - step * nbins / 2, "step": step, "bids": [round(x, 3) for x in b], "asks": [round(x, 3) for x in a]}
+
+    def volatility(self) -> dict:
+        out = {}
+        for name, tf in (("1m", 60_000), ("15m", 900_000)):
+            arr = self.series[tf].arrays(last=400)
+            if len(arr["c"]) < 40:
+                continue
+            f = compute(arr)
+            from .indicators import pct_rank
+            lr = np.diff(np.log(arr["c"][-61:]))
+            per_year = 365 * 24 * 3600 * 1000 / tf
+            out[name] = {"atr": round(float(f.atr[-1]), 2), "atr_pct": round(float(f.atr[-1] / arr["c"][-1] * 100), 4),
+                         "rv_annual_pct": round(float(np.std(lr) * np.sqrt(per_year) * 100), 1),
+                         "bbw_pctile": round(pct_rank(f.bbw, len(f) - 1, 300), 3)}
+        return out
+
+    def snapshot(self, now: int) -> dict:
+        b, a = self.book.top(25) if self.book.synced else ([], [])
+        return {
+            "t": now, "mode": self.cfg.mode, "symbol": self.cfg.symbol, "price": self.price,
+            "feeds": [f.as_dict(now) for f in self.feeds.values()],
+            "book": {"synced": self.book.synced, "bids": b, "asks": a, "market": self.cfg.book_market,
+                     "imb_01": round(self.book.imbalance(0.001), 3) if self.book.synced else None,
+                     "imb_05": round(self.book.imbalance(0.005), 3) if self.book.synced else None},
+            "walls": [{"side": w.side, "price": w.price, "usd": round(w.price * w.qty), "age_s": round((now - w.first_ms) / 1000)}
+                      for w in self.liq_tracker.walls.values()],
+            "liq_events": self.liq_tracker.events[-15:],
+            "heat": self.heat_column(),
+            "pressure": {"30s": self.pressure(now, 30_000), "5m": self.pressure(now, 300_000)},
+            "big_trades": list(self.big_trades)[-30:], "big_threshold_usd": round(self.big_threshold()),
+            "liquidations": list(self.liqs)[-30:],
+            "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
+            "signals": self.signals, "volatility": self.volatility(),
+            "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
+        }
+
+    def chart(self, tf_name: str, limit: int = 500) -> list[dict]:
+        s = self.series[CHART_TFS[tf_name]]
+        return [b.as_dict() for b in list(s.bars)[-limit:]]

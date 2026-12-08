@@ -1,0 +1,131 @@
+"""Combinación de evidencias en una señal por horizonte.
+
+score = tanh( Σ w·d·s / 2.5 )   (d∈{−1,0,+1}, s∈[0,1], w peso del detector)
+intensidad = round(100·|score|)  -> PUNTAJE HEURÍSTICO, NO ES PROBABILIDAD.
+Una probabilidad solo se muestra si existe calibración fuera de muestra (backtest walk-forward) con n suficiente.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from .features import Evidence, Features, bar_evidence, swing_levels
+
+# horizonte -> temporalidad de velas (ms) y nº de velas que cubre el horizonte
+HORIZON_TF: dict[str, int] = {"30s": 5_000, "1m": 15_000, "5m": 60_000, "15m": 300_000, "1h": 900_000}
+# Peso de los datos de microestructura por horizonte (el libro importa en segundos, el OI en horas)
+MICRO_W: dict[str, dict[str, float]] = {
+    "30s": {"book": 1.2, "walls": 1.0, "big": 1.2, "liq": 1.2, "oi": 0.0, "fund": 0.0},
+    "1m": {"book": 1.0, "walls": 1.0, "big": 1.0, "liq": 1.2, "oi": 0.3, "fund": 0.0},
+    "5m": {"book": 0.5, "walls": 0.8, "big": 0.7, "liq": 1.0, "oi": 0.8, "fund": 0.3},
+    "15m": {"book": 0.0, "walls": 0.5, "big": 0.4, "liq": 0.8, "oi": 1.0, "fund": 0.5},
+    "1h": {"book": 0.0, "walls": 0.3, "big": 0.0, "liq": 0.5, "oi": 1.0, "fund": 0.8},
+}
+BIAS_T = 0.15
+
+
+def combine(evs: list[Evidence]) -> float:
+    return math.tanh(sum(e.weight * e.direction * e.strength for e in evs) / 2.5)
+
+
+def load_calibration(path: Path) -> dict:
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def calibrated_rate(cal: dict, horizon: str, intensity: int) -> dict | None:
+    """Tasa de acierto histórica FUERA DE MUESTRA del bucket de intensidad (si n >= 100)."""
+    buckets = cal.get("direction_hit", {}).get(horizon, [])
+    for b in buckets:
+        if b["lo"] <= intensity < b["hi"] and b["n"] >= 100:
+            return b
+    return None
+
+
+def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_levels: dict | None = None,
+                 cal: dict | None = None) -> dict:
+    base = {"horizon": horizon, "tf_ms": HORIZON_TF[horizon]}
+    if f is None or len(f) < 40 or np.isnan(f.atr[-1]):
+        n = 0 if f is None else len(f)
+        return {**base, "phase": "calentando", "bias": "neutral", "score": 0.0, "intensity": 0,
+                "pro": [], "contra": [], "context": [], "explanation": f"Reuniendo datos ({n}/40 velas).",
+                "levels": {"supports": [], "resistances": []}, "stop": None, "invalidation": None}
+    i = len(f) - 1
+    c = f.a["c"]
+    price, A = float(c[i]), float(f.atr[i])
+    evs = bar_evidence(f, i) + micro
+    score = combine(evs)
+    d = 1 if score > BIAS_T else -1 if score < -BIAS_T else 0
+    bias = {1: "alcista", -1: "bajista", 0: "neutral"}[d]
+    pro = [e for e in evs if d and e.direction == d]
+    contra = [e for e in evs if d and e.direction == -d]
+    ctx = [e for e in evs if e.direction == 0 or not d]
+    # ¿Movimiento ya iniciado o anticipación?
+    n_h = 6
+    moved = (price - float(c[i - n_h])) / A
+    started = any(e.kind == "confirma" and e.key in ("ruptura", "cascada_liquidaciones") for e in pro) or moved * d >= 1.5
+    if d == 0:
+        phase = "neutral"
+    elif started:
+        phase = "en_curso"
+    else:
+        ant = sum(e.weight * e.strength for e in pro if e.kind == "anticipa")
+        conf = sum(e.weight * e.strength for e in pro if e.kind == "confirma")
+        phase = "anticipacion" if ant >= conf else "formandose"
+    sup, res = swing_levels(f, i)
+    vw = float(f.vwap[i])
+    (sup if vw < price else res).append(vw)
+    if extra_levels:
+        sup += extra_levels.get("supports", [])
+        res += extra_levels.get("resistances", [])
+    sup = sorted({round(s, 1) for s in sup if s < price and price - s <= 6 * A}, reverse=True)[:4]
+    res = sorted({round(r, 1) for r in res if r > price and r - price <= 6 * A})[:4]
+    stop = inval = None
+    if d == 1:
+        inval = sup[0] if sup and price - sup[0] <= 3 * A else price - A
+        dist = min(max(price - inval + 0.25 * A, 0.75 * A), 3 * A)
+        stop = price - dist
+    elif d == -1:
+        inval = res[0] if res and res[0] - price <= 3 * A else price + A
+        dist = min(max(inval - price + 0.25 * A, 0.75 * A), 3 * A)
+        stop = price + dist
+    intensity = int(round(abs(score) * 100))
+    sig = {**base, "phase": phase, "bias": bias, "score": round(score, 3), "intensity": intensity,
+           "price": price, "atr": round(A, 2), "atr_pct": round(A / price * 100, 4),
+           "moved_atr": round(moved, 2),
+           "pro": [e.as_dict() for e in sorted(pro, key=lambda e: -e.weight * e.strength)],
+           "contra": [e.as_dict() for e in sorted(contra, key=lambda e: -e.weight * e.strength)],
+           "context": [e.as_dict() for e in ctx],
+           "levels": {"supports": sup, "resistances": res},
+           "stop": round(stop, 1) if stop else None, "invalidation": round(inval, 1) if inval else None,
+           "calibrated": calibrated_rate(cal or {}, horizon, intensity)}
+    sig["explanation"] = explain(sig)
+    return sig
+
+
+PHASE_TXT = {
+    "en_curso": "El movimiento YA COMENZÓ (detección, no anticipación).",
+    "anticipacion": "Señales tempranas: el precio todavía no se ha movido en esa dirección.",
+    "formandose": "La presión se está formando, con confirmación parcial del precio.",
+    "neutral": "Sin ventaja clara: las evidencias se compensan o son débiles.",
+}
+
+
+def explain(s: dict) -> str:
+    if s["bias"] == "neutral":
+        txt = PHASE_TXT["neutral"]
+        if any(e["key"] == "compresion_volatilidad" for e in s["context"]):
+            txt += " La volatilidad está comprimida: vigila una ruptura fuerte en cualquier sentido."
+        return txt
+    lead = s["pro"][0]["text"] if s["pro"] else ""
+    txt = f"Sesgo {s['bias']} ({s['intensity']}/100, puntaje no probabilístico). {PHASE_TXT[s['phase']]} {lead}"
+    if s["contra"]:
+        txt += f" En contra: {s['contra'][0]['text']}"
+    if s["invalidation"]:
+        txt += f" La idea se invalida si el precio {'cierra bajo' if s['bias'] == 'alcista' else 'cierra sobre'} {s['invalidation']:,.0f}."
+    return txt

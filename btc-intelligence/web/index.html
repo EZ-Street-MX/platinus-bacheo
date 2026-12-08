@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>BTC Intelligence</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
+<header class="top">
+  <div class="brand"><span class="logo">₿</span><span>BTC Intelligence</span><span id="sym" class="muted">BTCUSDT · Perp</span></div>
+  <div class="px-block"><span id="price" class="price">—</span><span id="chg" class="chg muted">—</span></div>
+  <div class="kpis">
+    <div class="kpi"><label>Funding</label><span id="funding">—</span></div>
+    <div class="kpi"><label>Open Interest</label><span id="oi">—</span></div>
+    <div class="kpi"><label>Libro</label><span id="bookState">—</span></div>
+  </div>
+  <div id="feeds" class="feeds"></div>
+  <div class="actions">
+    <button id="notifBtn" class="btn" title="Activar notificaciones del navegador">🔔 Notificaciones</button>
+    <button id="testBtn" class="btn ghost" title="Enviar alerta de prueba">Probar alerta</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="chart" class="on">Gráfica</button><button data-tab="signals">Señales</button>
+  <button data-tab="book">Libro</button><button data-tab="flow">Flujo</button><button data-tab="alerts">Alertas</button>
+</nav>
+
+<main class="grid">
+  <section class="card chart-card" data-pane="chart">
+    <div class="card-h">
+      <div class="tfs" id="tfs">
+        <button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="1m" class="on">1m</button>
+        <button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button>
+      </div>
+      <div class="legend"><span class="lg vwap">VWAP</span><span class="lg ema9">EMA 9</span><span class="lg ema21">EMA 21</span><span class="lg cvd">CVD</span><span class="lg lvl">S/R · stop</span></div>
+    </div>
+    <div id="chart" class="chart"></div>
+  </section>
+
+  <section class="card heat-card" data-pane="chart">
+    <div class="card-h"><h3>Mapa de liquidez <small class="muted">órdenes en reposo (últimos 10 min) · círculos = operaciones grandes</small></h3></div>
+    <div class="heat-wrap"><canvas id="heat"></canvas></div>
+  </section>
+
+  <section class="card signals-card" data-pane="signals">
+    <div class="card-h"><h3>Señales por horizonte</h3><small class="muted">Intensidad = puntaje, no probabilidad</small></div>
+    <div id="signals" class="signals"></div>
+  </section>
+
+  <section class="card flow-card" data-pane="flow">
+    <div class="card-h"><h3>Presión compradora / vendedora</h3></div>
+    <div id="pressure"></div>
+    <div class="card-h sub"><h3>Volatilidad</h3><small class="muted">descriptiva (no es pronóstico)</small></div>
+    <div id="vol" class="vol"></div>
+  </section>
+
+  <section class="card book-card" data-pane="book">
+    <div class="card-h"><h3>Libro de órdenes</h3><small id="imb" class="muted"></small></div>
+    <div id="book" class="book"></div>
+    <div id="walls" class="walls"></div>
+  </section>
+
+  <section class="card big-card" data-pane="flow">
+    <div class="card-h"><h3>Órdenes grandes</h3><small id="bigThr" class="muted"></small></div>
+    <div id="big" class="list"></div>
+  </section>
+
+  <section class="card liqs-card" data-pane="flow">
+    <div class="card-h"><h3>Liquidaciones</h3><small class="muted">Binance + Bybit</small></div>
+    <div id="liqs" class="list"></div>
+  </section>
+
+  <section class="card alerts-card" data-pane="alerts">
+    <div class="card-h"><h3>Historial de alertas</h3></div>
+    <div id="alerts" class="list alerts"></div>
+  </section>
+
+  <section class="card paper-card" data-pane="alerts">
+    <div class="card-h"><h3>Paper trading <small class="muted">sin dinero real · con comisiones y deslizamiento</small></h3></div>
+    <div id="paper"></div>
+    <div class="card-h sub"><h3>Liquidez que aparece / se retira</h3></div>
+    <div id="liqEvents" class="list"></div>
+  </section>
+</main>
+<div id="toasts" class="toasts"></div>
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

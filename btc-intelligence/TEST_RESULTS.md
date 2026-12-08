@@ -1,0 +1,38 @@
+# TEST_RESULTS
+
+> Regla: todo resultado indica su fuente. **SINTÉTICO = sin valor predictivo; solo valida la lógica.**
+
+## 2026-12-08 — Pruebas automáticas (`python -m pytest -q tests`): 18/18 pasan
+| Prueba | Qué garantiza |
+|---|---|
+| `test_no_lookahead` | el puntaje en i es idéntico con la serie completa o truncada en i (sin información futura) |
+| `test_book_sync_futures/spot` | reglas oficiales de continuidad (pu / U=u+1) y detección de huecos |
+| `test_imbalance_and_walls` | desequilibrio; muro detectado; retiro sin ser tocado ⇒ "compatible con spoofing" |
+| `test_aggressor_convention_and_gaps` | m=True ⇒ venta agresiva; velas vacías rellenadas |
+| `test_resample_and_kline_us` | remuestreo; klines con microsegundos (data.binance.vision 2025+) |
+| `test_indicators` | RSI, ATR, EMA, VWAP con reinicio diario UTC |
+| `test_signal_structure_and_no_fake_probability` | sin calibración ⇒ no se muestra probabilidad; stop del lado correcto |
+| `test_absorption_detected` | ventas agresivas masivas sin caída ⇒ absorción alcista |
+| `test_random_walk_has_no_edge` | el backtest NO inventa ventaja en un paseo aleatorio |
+| `test_planted_edge_is_detected` | el backtest SÍ detecta una ventaja plantada (acierto > 55 %, p < 0,05) |
+| `test_costs_and_non_overlap` | comisiones aplicadas; operaciones no solapadas |
+| `test_alert_dedup_and_rearm` | sin alertas repetidas; enfriamiento; rearme por histéresis o cambio de dirección |
+| `test_store_refuses_mixing_sources` | la base real no acepta datos sintéticos |
+| `test_server_sim_smoke` | servidor completo: REST, WebSocket (live + snapshot), página |
+| `test_server_without_network_does_not_crash` | sin red: API responde (precio null), conexiones marcadas caídas, reintentos |
+
+## Backtest con datos SINTÉTICOS (paseo aleatorio; control negativo)
+Costo ida y vuelta 10 bps. Walk-forward 6 bloques.
+| Horizonte | n OOS | Acierto dir. | Neto medio | Aleatorio | p vs aleatorio |
+|---|---|---|---|---|---|
+| 5m | 191 | 48,7 % | −10,1 bps | −10,2 bps | 0,49 |
+| 15m | 711 | 50,1 % | −9,7 bps | −10,0 bps | 0,29 |
+Interpretación: correcto, no hay ventaja que encontrar; además muestra que **las comisiones dominan** en horizontes cortos.
+
+## Interfaz (Playwright, modo simulador)
+Escritorio 1440 px e iPhone 14: sin errores de consola; velas, CVD, mapa de liquidez, libro, señales y alertas se actualizan.
+
+## Pendiente — resultados con datos REALES
+Aún **no hay** resultados reales: el contenedor de desarrollo no alcanza Binance. Ejecutar en la máquina del usuario:
+`python -m btcintel.backtest --months 2026-06 2026-07 2026-08 2026-09 2026-10 2026-11` y pegar aquí el resumen de
+`data/backtest_report.json`.

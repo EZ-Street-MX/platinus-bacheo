@@ -1,0 +1,37 @@
+# BTC Intelligence
+
+Análisis de Bitcoin en tiempo real basado en **flujo de órdenes** (libro, operaciones agresivas, CVD, liquidaciones,
+Open Interest, funding) para detectar señales tempranas de movimientos bruscos, **y comprobar estadísticamente si
+funcionan**. Aplicación web privada, oscura, para computadora, iPad y iPhone.
+
+> No es asesoría financiera. La "intensidad" es un puntaje heurístico, **no una probabilidad**. Solo se muestran
+> probabilidades cuando existe calibración fuera de muestra con datos reales (ver `TEST_RESULTS.md`).
+
+## Arranque rápido
+```bash
+cd btc-intelligence
+./iniciar.sh                    # Linux/macOS (Windows: doble clic en "Iniciar BTC Intelligence.bat")
+# abre http://127.0.0.1:8000
+BTCI_MODE=sim ./iniciar.sh      # simulador SINTÉTICO sin red (para probar la interfaz)
+python -m pytest -q tests       # pruebas
+python -m btcintel.backtest --months 2026-06 2026-07 2026-08 2026-09 2026-10 2026-11 --write-calibration
+```
+Docker: `cp .env.example .env && docker compose up -d` (publicado solo en 127.0.0.1).
+
+## Qué incluye
+- Conexión en vivo a Binance USD-M (aggTrade, depth@100ms, forceOrder, markPrice, OI) + liquidaciones de Bybit,
+  reconexión automática, sincronización oficial del libro, estado/antigüedad de cada conexión.
+- Grabación en SQLite: operaciones, snapshots del libro (cada 5 s, 200 niveles), liquidaciones, OI, funding,
+  señales (con su resultado posterior), alertas y paper trading.
+- Motor de señales por horizonte (30 s, 1 m, 5 m, 15 m, 1 h) con evidencias a favor/en contra, fase
+  ("movimiento en curso" vs "anticipación"), soportes/resistencias, stop orientativo e invalidación.
+- Interfaz: velas en tiempo real (actualización 4×/s) con VWAP/EMA/CVD, mapa de liquidez tipo Bookmap,
+  libro visual con muros, presión compradora/vendedora, órdenes grandes (barridos), liquidaciones, volatilidad,
+  historial de alertas con resultado, paper trading.
+- Alertas: en la página, notificaciones web y Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`), con enfriamiento.
+- Backtest walk-forward con comisiones/deslizamiento, comparación contra aleatorio/momentum/siempre-largo/buy&hold.
+
+Documentos para revisión: `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `PROGRESS.md`,
+`TEST_RESULTS.md`, `TODO.md`, `CHATGPT_REVIEW.md`.
+
+Créditos: gráficas con TradingView Lightweight Charts™ (Apache-2.0, `web/vendor/`), https://www.tradingview.com.
