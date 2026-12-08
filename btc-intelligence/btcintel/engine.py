@@ -23,6 +23,7 @@ from .storage import Store
 
 CHART_TFS = {"5s": 5_000, "15s": 15_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
 TF_NAME = {v: k for k, v in CHART_TFS.items()}
+OUTCOME_MAX_GAP_MS = 5_000
 
 
 def now_ms() -> int:
@@ -52,6 +53,8 @@ class Engine:
         self.funding: dict = {}
         self.price = float("nan")
         self.price_hist: deque[tuple[int, float]] = deque(maxlen=8000)  # (t, precio) cada segundo, ~2.2 h
+        self.outcome_prices: deque[tuple[int, float]] = deque(maxlen=8000)
+        self.last_trade_ms = 0
         self.sweep: dict | None = None
         self.heat_step = 0.0
         self.recent_trades: deque[tuple[int, float, bool]] = deque(maxlen=20000)  # (t, usd, sell)
@@ -76,6 +79,7 @@ class Engine:
     # ---------- entrada de eventos ----------
     def on_trade(self, ts: int, price: float, qty: float, buyer_is_maker: bool, mkt: str = "fut") -> None:
         self.price = price
+        self.last_trade_ms = ts
         for s in self.series.values():
             s.add_trade(ts, price, qty, buyer_is_maker)
         usd = price * qty
@@ -136,6 +140,8 @@ class Engine:
         if self.price != self.price:
             return self.snapshot(now)
         self.price_hist.append((now, self.price))
+        if self.cfg.mode != "sim" and 0 <= now - self.last_trade_ms <= OUTCOME_MAX_GAP_MS:
+            self.outcome_prices.append((now, self.price))
         walls = self.liq_tracker.update(self.book, now, self.price) if self.book.synced else []
         price_1h_ago = self._price_at(now - 3_600_000) or self.price
         sigs = {}
@@ -167,6 +173,8 @@ class Engine:
         self.alerts.track(now, self.price)
         if time.time() - self.store.last_flush >= 2:
             self.store.flush()
+            if self.outcome_prices:
+                self._label_outcomes(now)
         return self.snapshot(now)
 
     def data_health(self, now: int) -> tuple[bool, str]:
@@ -194,6 +202,22 @@ class Engine:
         k = bisect.bisect_right(ts, t) - 1
         return self.price_hist[k][1] if k >= 0 else None
 
+    def _label_outcomes(self, now: int) -> None:
+        times, prices = zip(*self.outcome_prices)
+
+        def price_window(t0: int, t1: int) -> tuple[float, float, float] | None:
+            start = bisect.bisect_left(times, t0)
+            end = bisect.bisect_right(times, t1)
+            if start == end or times[start] != t0 or t1 - times[end - 1] > OUTCOME_MAX_GAP_MS:
+                return None
+            if any(times[i] - times[i - 1] > OUTCOME_MAX_GAP_MS for i in range(start + 1, end)):
+                return None
+            window = prices[start:end]
+            return window[-1], max(window), min(window)
+
+        for horizon, duration in HORIZONS.items():
+            self.store.update_signal_outcomes(horizon, duration, now, price_window, since_ms=self.started_ms)
+
     def _record(self, now: int) -> None:
         if self.book.synced and (now - self.last_book_rec) >= self.cfg.record_book_every_s * 1000:
             b, a = self.book.top(self.cfg.record_book_levels)
@@ -203,7 +227,7 @@ class Engine:
             every = max(5_000, HORIZONS[h] // 6)
             if s["phase"] != "calentando" and now - self.last_sig_rec.get(h, 0) >= every:
                 ev = [e["key"] + ("+" if e["dir"] > 0 else "-" if e["dir"] < 0 else "0") for e in s["pro"] + s["contra"] + s["context"]]
-                self.store.add("signals", (now, h, s["bias"], s["score"], s["intensity"], s["phase"], s["price"],
+                self.store.add("signals", (now, h, s["bias"], s["score"], s["intensity"], s["phase"], self.price,
                                            s["stop"], s["invalidation"], ",".join(ev)))
                 self.last_sig_rec[h] = now
 

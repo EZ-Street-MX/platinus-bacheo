@@ -102,10 +102,10 @@ class Store:
         rows = self.db.execute(f"SELECT {','.join(keys)} FROM paper ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(zip(keys, r)) for r in rows]
 
-    def update_signal_outcomes(self, horizon: str, h_ms: int, now_ms: int, price_at) -> int:
+    def update_signal_outcomes(self, horizon: str, h_ms: int, now_ms: int, price_at, *, since_ms: int = 0) -> int:
         """Rellena retorno futuro de señales cuyo horizonte ya venció. price_at(t0, t1) -> (close, max, min) o None."""
-        rows = self.db.execute("SELECT rowid, t, price FROM signals WHERE horizon=? AND fwd_ret IS NULL AND t<=? LIMIT 2000",
-                               (horizon, now_ms - h_ms)).fetchall()
+        rows = self.db.execute("SELECT rowid, t, price FROM signals WHERE horizon=? AND fwd_ret IS NULL AND t BETWEEN ? AND ? ORDER BY t LIMIT 2000",
+                               (horizon, since_ms, now_ms - h_ms)).fetchall()
         n = 0
         for rid, t, p in rows:
             r = price_at(t, t + h_ms)
@@ -116,5 +116,6 @@ class Store:
             self.db.execute("UPDATE signals SET fwd_ret=?, mfe=?, mae=? WHERE rowid=?",
                             (cl / p - 1, mx / p - 1, mn / p - 1, rid))
             n += 1
-        self.db.commit()
+        if rows:
+            self.db.commit()
         return n
