@@ -24,6 +24,16 @@ sale mal (stop), dos objetivos, cuánto comprar según tu capital y riesgo (⚙ 
 Te avisa (página, notificación, Telegram) solo cuando debes entrar o salir, y guarda su historial real para que veas si
 funciona. **Nunca ejecuta órdenes** y se marca "En prueba" hasta comprobarlo con datos reales. Lo técnico está en "Modo experto".
 
+## Tu dinero: monto, apalancamiento y cuenta
+- En "Tu operación" escribe tu monto (USDT) y apalancamiento: te muestra el **stop loss**, el **precio de liquidación**,
+  cuánto pierdes si toca el stop, cuánto ganas en cada objetivo y el **apalancamiento recomendado**.
+- Para ver tu saldo, posiciones y movimientos: crea en Binance una API **solo con "Habilitar lectura"** y pon
+  `BINANCE_API_KEY` / `BINANCE_API_SECRET` en `.env`. Claves con permisos de operar o retirar se rechazan.
+
+## iPhone / iPad
+Inicia con **"Iniciar para iPhone-iPad.bat"** (o `BTCI_LAN=1 ./iniciar.sh`). En la computadora: ⚙ Ajustes → "Abrir en
+iPhone/iPad" muestra un código QR. Escanéalo con la cámara (misma red wifi) y en Safari: Compartir → Agregar a inicio.
+
 ## Qué incluye
 - Conexión en vivo a Binance USD-M (aggTrade, depth@100ms, forceOrder, markPrice, OI) + liquidaciones de Bybit,
   reconexión automática, sincronización oficial del libro, estado/antigüedad de cada conexión.

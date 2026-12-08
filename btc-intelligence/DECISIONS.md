@@ -43,3 +43,16 @@
     apalancamiento limitado a ×3 en la sugerencia.
 21. **Modo sencillo por defecto**: solo asistente, gráfica con entrada/stop/objetivos e historial; avisos (página/Telegram) solo
     del asistente. Todo lo técnico pasa a "Modo experto".
+22. **Calculadora con apalancamiento (`risk.py`)** — el usuario indica monto y apalancamiento; el stop sale de la ESTRUCTURA
+    del mercado (soporte/resistencia 15m o 1,5 ATR, acotado a [0,75; 3] ATR), nunca del dinero. Liquidación aislada aproximada
+    con mmr 0,4 % (BTCUSDT nivel 1); en posiciones reales se usa la que reporta Binance. Apalancamiento recomendado = el menor
+    entre: liquidación ≥ 1,5× la distancia del stop, pérdida en stop ≤ 10 % del monto, y ×10 (tope para principiante).
+23. **Cuenta de Binance en solo lectura (`account.py`)** — claves en `.env` local; se verifica `apiRestrictions` y se rechaza
+    cualquier clave con permisos de operar, retirar o transferir (y se borra el secreto de memoria). Solo GET; sondeo cada 3 s
+    (en lugar del user data stream, cuya ruta nueva en /private no pudimos verificar). Vigila la posición real: sin stop,
+    liquidación cerca, señales en contra ⇒ aviso (máx. 1 por tipo cada 10 min).
+24. **iPhone/iPad por red local** (petición explícita del usuario) — `BTCI_LAN=1` escucha en la red con contraseña obligatoria
+    (generada y guardada en data/access_token.txt), URL y QR solo visibles desde la propia computadora. Exponer a internet
+    sigue requiriendo autorización (opción recomendada: Tailscale, privado y con HTTPS).
+25. **Varios agentes en paralelo** (petición del usuario) con archivos disjuntos: arquitecto (backtest del asistente), desarrollador
+    UI (autoactualización/iPad/QR), desarrollador cuantitativo (pesos aprendidos), revisor (auditoría). Integración y commits: Claude principal.

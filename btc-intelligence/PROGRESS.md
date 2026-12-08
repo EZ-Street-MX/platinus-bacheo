@@ -34,3 +34,9 @@
 - Gestión automática de la recomendación: stop a entrada tras objetivo 1, cierre por stop/objetivo/tiempo/cambio de señales.
 - Historial verificable del asistente (tabla `advice`, resultado neto de comisiones) y alertas solo de entrar/salir.
 - Interfaz: modo sencillo por defecto, modo experto opcional, ajustes de capital/riesgo, ayuda inicial, sonido en avisos.
+
+## 2026-12-08 (3) — Monto + apalancamiento, cuenta Binance, iPhone/iPad
+- Calculadora: stop loss, liquidación, pérdida/ganancia en USDT, apalancamiento recomendado, avisos (liquidación antes del stop, saldo insuficiente, dirección contraria al asistente).
+- Cuenta Binance (solo lectura): saldo, disponible, PnL, posiciones, órdenes, movimientos; bloque "Tu posición" en el asistente.
+- Modo red local con contraseña y manifest dinámico (la app instalada en iOS conserva el acceso).
+- En curso: 4 agentes (backtest del asistente, interfaz autoactualizable/iPad/QR, pesos aprendidos, auditoría).
