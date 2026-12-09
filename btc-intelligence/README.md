@@ -25,6 +25,14 @@ Te avisa (página, notificación, Telegram) solo cuando debes entrar o salir, y 
 funciona. **Nunca ejecuta órdenes** y se marca "En prueba" hasta comprobarlo con datos reales. Lo técnico está en "Modo experto".
 
 ## Tu dinero: monto, apalancamiento y cuenta
+
+La calculadora muestra el punto de equilibrio con comisión y deslizamiento,
+y la relación beneficio/riesgo neta de cada objetivo cuando el stop queda
+del lado de pérdida. Si hay una tasa de funding reciente, muestra el tiempo
+hasta la próxima liquidación de funding y el flujo estimado bajo la tasa
+publicada. Ese escenario se calcula aparte del neto. Al quedar desactualizado
+el último precio negociado, la calculadora espera nuevas operaciones.
+
 - En "Tu operación" escribe tu monto (USDT) y apalancamiento: te muestra el **stop loss**, el **precio de liquidación**,
   cuánto pierdes si toca el stop, cuánto ganas en cada objetivo y el **apalancamiento recomendado**.
 - Para ver tu saldo, posiciones y movimientos: crea en Binance una API **solo con "Habilitar lectura"** y pon

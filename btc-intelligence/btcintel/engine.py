@@ -5,6 +5,7 @@ Todo el procesamiento continuo es matemático (numpy); no se usa IA generativa e
 from __future__ import annotations
 
 import bisect
+import math
 import time
 from collections import deque
 
@@ -55,6 +56,7 @@ class Engine:
         self.liqs: deque[dict] = deque(maxlen=500)
         self.oi: deque[tuple[int, float]] = deque(maxlen=2000)
         self.funding: dict = {}
+        self._last_funding_record_ms: int | None = None
         self.price = float("nan")
         self.price_hist: deque[tuple[int, float]] = deque(maxlen=8000)  # (t, precio) cada segundo, ~2.2 h
         self.sweep: dict | None = None
@@ -163,10 +165,13 @@ class Engine:
         self.store.add("oi", (ts, oi))
 
     def on_mark(self, ts: int, mark: float, idx: float, rate: float, next_t: int) -> None:
-        prev = self.funding.get("t", 0)
+        prev = self.funding.get("t")
+        if prev is not None and ts < prev:
+            return
         self.funding = {"t": ts, "mark": mark, "index": idx, "rate": rate, "next_t": next_t}
-        if ts - prev >= 60_000:
+        if self._last_funding_record_ms is None or ts - self._last_funding_record_ms >= 60_000:
             self.store.add("funding", (ts, mark, idx, rate, next_t))
+            self._last_funding_record_ms = ts
 
     def backfill(self, tf_ms: int, bars: list[Bar]) -> None:
         s = self.series[tf_ms]
@@ -424,6 +429,9 @@ class Engine:
         """Plan para el monto y apalancamiento del usuario. side: auto (asistente) | long | short."""
         if self.price != self.price or not self.signals:
             return {"ok": False, "msg": "Aún no hay datos del mercado."}
+        now = now_ms()
+        if not self.recent_trades or not 0 <= now - self.recent_trades[-1][0] < 10_000:
+            return {"ok": False, "msg": "El precio negociado está desactualizado. Espera a que lleguen operaciones recientes."}
         adv = self.advice or {}
         if side == "auto":
             if adv.get("action") in ("LONG", "SHORT", "VIGILAR") and adv.get("plan"):
@@ -455,7 +463,34 @@ class Engine:
             ev["warnings"].insert(0, "El asistente no ve una oportunidad clara ahora: si entras, es bajo tu criterio.")
             if ev["level"] == "ok":
                 ev["level"] = "riesgo"
-        return {"ok": True, **ev, "stop_reason": why}
+        ev["warnings"].append(f"Punto de equilibrio estimado: {ev['breakeven']:,.1f} USDT por BTC, con comisión y deslizamiento.")
+        if ev["rr1_net"] is not None:
+            ev["warnings"].append(f"Beneficio/riesgo neto estimado: objetivo 1 {ev['rr1_net']:.2f} a 1 · "
+                                  f"objetivo 2 {ev['rr2_net']:.2f} a 1.")
+        elif stop == entry:
+            ev["warnings"].append("Con el stop en la entrada, la pérdida estimada corresponde a comisión y deslizamiento.")
+        elif ev["stop_net_usdt"] > 0:
+            ev["warnings"].append("Si la salida se ejecuta al nivel del stop, el resultado neto estimado es positivo.")
+        funding = self._plan_funding(now, margin * ev["leverage"] / entry, d)
+        if funding is not None:
+            rate = funding["rate"]
+            if rate == 0:
+                effect = "impacto estimado de 0 % del nocional"
+            else:
+                direction = "pagarías" if rate * d > 0 else "recibirías"
+                effect = f"{direction} {abs(rate):.4%} del nocional al precio de marca"
+            ev["warnings"].append(f"Funding en unos {funding['minutes']} min: {effect} si mantienes la posición y la tasa sigue igual. "
+                                  "Se calcula aparte del neto.")
+        return {"ok": True, **ev, "stop_reason": why, "funding_estimate": funding}
+
+    def _plan_funding(self, now: int, qty: float, side: int) -> dict | None:
+        funding = self.funding
+        if (self.cfg.mode == "sim" or not funding or not 0 <= now - funding["t"] < 10_000
+                or funding["next_t"] <= now or not math.isfinite(funding["rate"])
+                or not 0 < funding["mark"] < math.inf):
+            return None
+        return {"next_t": funding["next_t"], "minutes": math.ceil((funding["next_t"] - now) / 60_000),
+                "rate": funding["rate"], "cash_flow_usdt": round(-side * qty * funding["mark"] * funding["rate"], 2)}
 
     def chart(self, tf_name: str, limit: int = 500) -> list[dict]:
         s = self.series[CHART_TFS[tf_name]]
