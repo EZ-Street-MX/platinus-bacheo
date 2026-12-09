@@ -100,7 +100,7 @@ def sigma_now(blk: dict, m: dict) -> float | None:
 def predict(m: dict, sigma: float, px: float, levels: dict | None = None) -> dict:
     """Cuantiles de max/min futuros (precio) y prob. de tocar cada nivel {nombre: precio} antes del horizonte."""
     q = m["q"]
-    out = {"sigma_pct": sigma * 100,
+    out = {"sigma_pct": sigma * 100, "px": px,
            "max": [px * float(np.exp(sigma * v)) for v in q["U"]],
            "min": [px * float(np.exp(-sigma * v)) for v in q["D"]],
            "n_cal": m.get("n_cal"), "toque": {}}
@@ -115,7 +115,8 @@ def predict(m: dict, sigma: float, px: float, levels: dict | None = None) -> dic
     return out
 
 
-def forecast(bars_1m: dict, model: dict | None, symbol: str, px: float, levels: dict | None = None) -> dict | None:
+def forecast(bars_1m: dict, model: dict | None, symbol: str, px: float, levels: dict | None = None,
+             factores: dict | None = None) -> dict | None:
     """Bloque snapshot["rango"]; None si no hay flag válido (usar=true) para el símbolo."""
     if not model or not model.get("datos_reales"):
         return None
@@ -131,5 +132,7 @@ def forecast(bars_1m: dict, model: dict | None, symbol: str, px: float, levels: 
         s = sigma_now(blk, hm["modelo"])
         if s is None or not px or px != px:
             continue
-        res[name] = predict(hm["modelo"], s, px, levels)
+        res[name] = predict(hm["modelo"], s * float((factores or {}).get(name, 1.0)), px, levels)
+        if factores and name in factores:
+            res[name]["factor_ancho"] = float(factores[name])
     return {"horizontes": res, "generado": model.get("generado"), "calibrado": True} if res else None

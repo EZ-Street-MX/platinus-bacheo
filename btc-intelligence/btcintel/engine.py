@@ -39,6 +39,7 @@ from .regime import load_weights as load_regime_weights
 from .risk import evaluate, position_guidance, position_lines, targets, technical_stop
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
 from .storage import Store
+from . import feedback as fb
 
 CHART_TFS = {"5s": 5_000, "15s": 15_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000,
             "4h": 14_400_000, "1d": 86_400_000}
@@ -137,6 +138,7 @@ class Engine:
         except (OSError, ValueError):
             self.rangecast = None
         self._rango: tuple[int, dict | None] = (0, None)
+        self._fb_fact: dict = {}
         self.ctx_trades: deque[tuple[int, float, float, bool]] = deque(maxlen=20000)  # (t, precio, qty_btc, venta) para liqmap
         self.ctx: dict = {"niveles": [], "sesion": None, "next_funding_min": None, "liquidaciones_estimadas": None,
                           "icebergs": [], "estructura": None}
@@ -320,6 +322,7 @@ class Engine:
                                                 flujo=self.orderflow, usar_flujo=self.of_usar)
             self._track_decision(now)
             self._plan_track(now)
+            self._fb_tick(now)
         except Exception:  # noqa: BLE001 — la decisión nunca debe romper el ciclo
             logging.getLogger("btcintel.engine").exception("error en decisión")
         self._position_alerts(now)
@@ -517,13 +520,45 @@ class Engine:
             dn.append((h1["min"][1], "cuantil 50 % del mínimo 1h"))
         plan = az.analizar(float(self.price), self.direction, self.orderflow, self.micro, self._atr5(now),
                            2 * (self.cfg.fee_bps + self.cfg.slippage_bps), up, dn, self.auto_size,
-                           (lambda tp1, st: self._prob_rango(now, tp1, st)), now)
+                           (lambda tp1, st: self._prob_rango(now, tp1, st)), now, self._fb_pesos())
         if plan.get("disponible"):
             plan["id"] = now
+            try:
+                fb.plan_guardar(self.store.db, plan)        # persiste el plan (sobrevive reinicios) para medir su resultado
+            except Exception:  # noqa: BLE001
+                logging.getLogger("btcintel.engine").exception("no se pudo guardar el plan")
             plan["asistente"] = {"accion": self.decision.get("accion"), "fase": self.decision.get("fase")}
             az.seguir(plan, float(self.price), self._close5(now, now), now)
         self.plan_boton = plan
         return plan
+
+    def _fb_pesos(self):
+        try:
+            return fb.pesos_vigentes(self.store.db)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _fb_tick(self, now: int) -> None:
+        """Aprendizaje: guarda proyecciones de rango mostradas, resuelve rangos y planes vencidos con velas 1m reales."""
+        if self.cfg.mode == "sim":
+            return
+        db = self.store.db
+        if not getattr(self, "_fb_ok", False):
+            fb.ensure(db)
+            self._fb_ok = True
+        fb.rango_registrar(db, now, self._rango[1], self._fb_fact)
+        if now - getattr(self, "_fb_res_t", 0) >= 30_000:
+            self._fb_res_t = now
+            a1 = self.series[60_000].arrays()
+            fb.rango_resolver(db, a1, now)
+            fb.plan_resolver(db, a1, now)
+            self._fb_fact = fb.rango_factores(db)
+
+    def aprendizaje(self) -> dict:
+        if not getattr(self, "_fb_ok", False):
+            fb.ensure(self.store.db)
+            self._fb_ok = True
+        return fb.aprendizaje(self.store.db)
 
     def _plan_track(self, now: int) -> None:
         if self.plan_boton and self.plan_boton.get("disponible"):
@@ -758,11 +793,21 @@ class Engine:
             from .rangecast import forecast
             c = self.ctx
             lv = {n: (c.get(k) or {}).get("precio") for n, k in (("nivel_clave", "nivel_clave"), ("soporte", "soporte"), ("resistencia", "resistencia"))}
-            out = forecast(self.series[60_000].arrays(last=3000), self.rangecast, self.cfg.symbol, float(self.price), lv)
+            out = forecast(self.series[60_000].arrays(last=3000), self.rangecast, self.cfg.symbol, float(self.price), lv, self._fb_fact)
         except Exception:                      # nunca tumba el snapshot
             out = None
         self._rango = (now, out)
         return out
+
+    def _aprend_cache(self, now: int) -> dict | None:
+        if now - getattr(self, "_apr_t", 0) < 15_000:
+            return getattr(self, "_apr", None)
+        try:
+            self._apr = self.aprendizaje()
+        except Exception:  # noqa: BLE001 — nunca tumba el snapshot
+            self._apr = None
+        self._apr_t = now
+        return self._apr
 
     def snapshot(self, now: int) -> dict:
         b, a = self.book.top(25) if self.book.synced else ([], [])
@@ -783,7 +828,7 @@ class Engine:
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
-            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now),
+            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "aprendizaje": self._aprend_cache(now),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 

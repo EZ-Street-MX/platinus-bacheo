@@ -72,7 +72,19 @@ def _fuertes(zonas: list[dict], px: float, up, dn) -> dict:
             "resistencia": round(r["desde"], 1) if r else (round(kr, 1) if kr else None)}
 
 
-def puntaje(direction: dict | None, flujo: dict | None) -> float:
+def componentes(direction: dict | None, flujo: dict | None) -> tuple[float | None, float | None]:
+    """(sesgo, flujo) en [-1,1] o None si no hay dato."""
+    out = []
+    for x in (direction, flujo):
+        try:
+            v = float((x or {}).get("score"))
+        except (TypeError, ValueError):
+            v = None
+        out.append(None if v is None or v != v else v)
+    return out[0], out[1]
+
+
+def puntaje(direction: dict | None, flujo: dict | None, pesos: tuple[float, float] | None = None) -> float:
     """Mezcla de sesgo (bias.score, [-1,1]) y flujo (orderflow.score, [-1,1]); solo las fuentes disponibles."""
     s = f = None
     try:
@@ -93,7 +105,8 @@ def puntaje(direction: dict | None, flujo: dict | None) -> float:
         return f
     if f is None:
         return s
-    return W_SESGO * s + W_FLUJO * f
+    w = pesos or (W_SESGO, W_FLUJO)
+    return w[0] * s + w[1] * f
 
 
 def fuerza_de(sc: float) -> str:
@@ -174,7 +187,7 @@ def _entrada(d: int, px: float, zonas: list[dict], atr: float) -> tuple[float, s
 
 def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict | None, atr5: float | None, costo_bps: float,
              extras_up: list[tuple[float, str]] | None = None, extras_dn: list[tuple[float, str]] | None = None,
-             size_fn=None, prob_fn=None, now_ms: int = 0) -> dict:
+             size_fn=None, prob_fn=None, now_ms: int = 0, pesos: tuple[float, float] | None = None) -> dict:
     """extras_up/dn: niveles (precio, etiqueta) arriba/abajo del precio (nivel clave, cuantil 50 % del rango 1h...) para el obj. 2.
     size_fn(entry, stop, tp1, tp2) -> dict (engine.auto_size). prob_fn(tp1, stop) -> {"p_obj1", "p_stop"} calibradas o None."""
     if not px or px != px:
@@ -182,13 +195,14 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
     zonas = _zonas(micro)
     atr_fb = not (atr5 and atr5 == atr5 and atr5 > 0)
     atr = float(atr5) if not atr_fb else px * 0.001            # sin velas suficientes: 0.10 % del precio, avisado
-    sc = puntaje(direction, flujo)
+    sc = puntaje(direction, flujo, pesos)
     inclin = abs(sc) >= UMBRAL_INCL
     d = (1 if sc > 0 else -1) if inclin else 0
     up = [(p, w) for p, w in (extras_up or []) if p and p > px]
     dn = [(p, w) for p, w in (extras_dn or []) if p and p < px]
     out = {"disponible": True, "t": int(now_ms), "price": round(px, 1), "puntaje": round(sc, 3), "atr5_pct": round(atr / px * 100, 3),
-           "n_zonas": len(zonas), "aviso": AVISO, "advertencias": []}
+           "n_zonas": len(zonas), "componentes": dict(zip(("sesgo", "flujo"), componentes(direction, flujo))),
+           "pesos": list(pesos or (W_SESGO, W_FLUJO)), "aviso": AVISO, "advertencias": []}
     if atr_fb:
         out["advertencias"].append("Sin velas suficientes para el ATR 5m: se usa 0.10 % del precio como ruido.")
     if not zonas:

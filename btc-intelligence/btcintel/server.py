@@ -238,6 +238,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         """Botón "Analizar ahora": recalcula en este instante y devuelve SIEMPRE un plan (direccional o condicional)."""
         return JSONResponse(clean(engine.analizar(now_ms())))
 
+    @app.get("/api/aprendizaje")
+    async def aprendizaje_api():
+        """Aprendizaje de errores/aciertos: cobertura y factor del rango, resultado y pesos del plan de Analizar."""
+        return JSONResponse(clean(engine.aprendizaje()))
+
     @app.get("/api/rango")
     async def rango():
         r = engine.rango(now_ms())
