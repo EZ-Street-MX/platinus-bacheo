@@ -5,6 +5,8 @@ WebSocket /ws:
   {"type":"book"}      cada 200 ms (si cambió): libro top-14 y desequilibrio
   {"type":"snapshot"}  cada 1 s: señales, libro, mapa de liquidez, presión, liquidaciones, conexiones...
   {"type":"alert"}     al instante cuando se dispara una alerta
+  {"type":"fp"}        cada 250 ms (si cambió): footprint de la vela abierta 1m/5m/15m
+  {"type":"trade_big"} {"type":"liq"} (real) {"type":"oi"}: al instante
 """
 from __future__ import annotations
 
@@ -20,6 +22,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import footprint as fpm
+from . import tools as tl
 from .alerts import paper_stats
 from .config import ROOT, Settings
 from .engine import CHART_TFS, Engine, now_ms
@@ -62,11 +66,13 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                     with contextlib.suppress(asyncio.QueueEmpty):
                         q.get_nowait()
 
+    engine.listeners.append(push)
     engine.alerts.listeners.append(lambda a: push({"type": "alert", "alert": {k: v for k, v in a.items() if k != "snapshot"}}))
 
     async def ticker() -> None:
         k = 0
         last_live = last_book = None
+        last_fp_t, last_fp_v = 0.0, -1
         while True:
             await asyncio.sleep(0.1)   # máx. ~10 mensajes/s de precio/vela (coalescing: solo el último estado)
             k += 1
@@ -87,6 +93,12 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                     if bk != last_book:
                         last_book = bk
                         push({"type": "book", "book": bk})
+                if time.monotonic() - last_fp_t >= 0.25 and engine.fp.version != last_fp_v:   # footprint de la vela abierta
+                    last_fp_t, last_fp_v = time.monotonic(), engine.fp.version
+                    for tf in ("1m", "5m", "15m"):
+                        bar = engine.fp.open_bar(tf)
+                        if bar:
+                            push({"type": "fp", "tf": tf, "bar": bar})
             except Exception:  # noqa: BLE001 — el ciclo nunca debe morir
                 log.exception("error en ciclo del motor")
 
@@ -162,6 +174,45 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         if tf not in CHART_TFS:
             raise HTTPException(400, f"tf debe ser uno de {list(CHART_TFS)}")
         return engine.chart(tf, max(1, min(limit, 1500)))
+
+    def _tf(tf: str, allowed) -> None:
+        if tf not in allowed:
+            raise HTTPException(400, f"tf debe ser uno de {list(allowed)}")
+
+    @app.get("/api/footprint")
+    async def footprint(tf: str = "1m", limit: int = 100):
+        _tf(tf, fpm.TF_STEP)
+        return JSONResponse(clean(tl.footprint(engine, tf, max(1, min(limit, 300)))))
+
+    @app.get("/api/vprofile")
+    async def vprofile(from_ms: int | None = None, to_ms: int | None = None, step: float | None = None):
+        to = to_ms if to_ms is not None else now_ms()
+        fr = from_ms if from_ms is not None else to - 86_400_000
+        if fr >= to:
+            raise HTTPException(400, "from_ms debe ser menor que to_ms")
+        return JSONResponse(clean(tl.vprofile(engine, fr, to, step)))
+
+    @app.get("/api/oi")
+    async def oi_api(tf: str = "5m", limit: int = 300):
+        _tf(tf, tl.OI_TF)
+        return JSONResponse(clean(tl.oi(engine, tf, max(1, min(limit, 2000)))))
+
+    @app.get("/api/liquidations")
+    async def liquidations(hours: float = 24):
+        return JSONResponse(clean(tl.liquidations(engine, max(0.01, min(hours, 48)))))
+
+    @app.get("/api/liqmap")
+    async def liqmap(hours: float = 24):
+        return JSONResponse(clean(tl.liqmap(engine, max(0.01, min(hours, 24)))))
+
+    @app.get("/api/bigtrades")
+    async def bigtrades(hours: float = 24):
+        return JSONResponse(clean(tl.bigtrades(engine, max(0.01, min(hours, 24)))))
+
+    @app.get("/api/macd")
+    async def macd(tf: str = "1m", limit: int = 300):
+        _tf(tf, CHART_TFS)
+        return JSONResponse(clean(tl.macd(engine, tf, max(1, min(limit, 1500)))))
 
     @app.get("/api/snapshot")
     async def snapshot():

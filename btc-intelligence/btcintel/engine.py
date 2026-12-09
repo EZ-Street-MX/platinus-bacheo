@@ -5,27 +5,28 @@ Todo el procesamiento continuo es matemático (numpy); no se usa IA generativa e
 from __future__ import annotations
 
 import bisect
+import json
 import time
 from collections import deque
 
-import json
-
 import numpy as np
 
+from . import extras as ex
+from . import footprint as fpm
+from . import levels as lv
+from . import liqmap as lm
 from . import market as mk
+from . import structure as stc
+from . import tools as tl
 from .advisor import Advisor
-from .risk import evaluate, position_guidance, position_lines, targets, technical_stop
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import BIN_FRAC, LiquidityTracker, OrderBook
 from .config import HORIZONS, ROOT, Settings
-from . import extras as ex
 from .features import compute
-from . import levels as lv
-from . import liqmap as lm
-from . import structure as stc
 from .learn import load_learned
 from .regime import load_weights as load_regime_weights
+from .risk import evaluate, position_guidance, position_lines, targets, technical_stop
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
 from .storage import Store
 
@@ -58,6 +59,14 @@ class Engine:
         self.liqs: deque[dict] = deque(maxlen=500)
         self.oi: deque[tuple[int, float]] = deque(maxlen=2000)
         self.funding: dict = {}
+        self.fp = fpm.Footprint()                      # footprint 1m, 24 h (footprint.py)
+        self.listeners: list = []                      # callbacks(msg: dict) para eventos al instante (servidor -> WS)
+        self.big_hist: deque[dict] = deque(maxlen=5000)   # operaciones grandes (24 h)
+        self.liq_real: deque[dict] = deque(maxlen=20000)  # liquidaciones REALES recibidas (48 h)
+        self.oi_hist: deque[tuple[int, float]] = deque(maxlen=30000)
+        self.liq_map: dict | None = None               # último mapa ESTIMADO
+        self.liq_hist: deque[dict] = deque(maxlen=1440)   # snapshots del mapa estimado, 1 por minuto, 24 h
+        self._liq_snap_t = 0
         self.price = float("nan")
         self.price_hist: deque[tuple[int, float]] = deque(maxlen=8000)  # (t, precio) cada segundo, ~2.2 h
         self.sweep: dict | None = None
@@ -93,6 +102,16 @@ class Engine:
         self.last_sig_rec: dict[str, int] = {}
         self.started_ms = now_ms()
 
+    def now(self) -> int:
+        return now_ms()
+
+    def _emit(self, msg: dict) -> None:
+        for cb in self.listeners:
+            try:
+                cb(msg)
+            except Exception:  # noqa: BLE001 — un oyente roto no debe frenar el motor
+                pass
+
     def feed(self, name: str) -> FeedStatus:
         if name not in self.feeds:
             self.feeds[name] = FeedStatus(name)
@@ -103,6 +122,7 @@ class Engine:
         self.price = price
         for s in self.series.values():
             s.add_trade(ts, price, qty, buyer_is_maker)
+        self.fp.add(ts, price, qty, buyer_is_maker)
         usd = price * qty
         self.recent_trades.append((ts, usd, buyer_is_maker))
         self.ctx_trades.append((ts, price, qty, buyer_is_maker))
@@ -157,6 +177,10 @@ class Engine:
         if sw["usd"] >= self.big_threshold():
             self.big_trades.append({"t": sw["t"], "price": sw["price"], "p_last": sw["p_last"], "qty": round(sw["qty"], 4),
                                     "usd": round(sw["usd"]), "sell": sw["sell"], "fills": sw["fills"]})
+            item = tl.big_item(sw)
+            self.big_hist.append(item)
+            if self.listeners:
+                self._emit({"type": "trade_big", "item": item})
 
     def big_threshold(self) -> float:
         if len(self.sizes) < 500:
@@ -167,10 +191,18 @@ class Engine:
         """side = lado de la orden forzada: SELL = largo liquidado (presión bajista)."""
         x = {"t": ts, "side": side, "price": price, "qty": qty, "usd": price * qty, "venue": venue}
         self.liqs.append(x)
+        item = tl.liq_item(x)
+        self.liq_real.append(item)
+        if self.listeners:
+            self._emit({"type": "liq", "item": item})
         self.store.add("liquidations", (ts, side, price, qty, x["usd"], venue))
 
     def on_oi(self, ts: int, oi: float) -> None:
         self.oi.append((ts, oi))
+        self.oi_hist.append((ts, oi))
+        if self.listeners:
+            px = self.price if self.price == self.price else None
+            self._emit({"type": "oi", "point": [ts, oi, oi * px if px else None]})
         self.store.add("oi", (ts, oi))
 
     def on_mark(self, ts: int, mark: float, idx: float, rate: float, next_t: int) -> None:
@@ -253,6 +285,10 @@ class Engine:
             T["liq"] = now
             m = lm.estimate_map(list(self.oi), list(self.ctx_trades), list(self.liqs), price=px, now=now)
             mg = lm.magnets(m, px, n=2)
+            self.liq_map = m
+            if now - self._liq_snap_t >= 60_000:
+                self._liq_snap_t = now
+                self.liq_hist.append(tl.rebin(m))
             self._ctx_mag = mg
             cut = now - 600_000
             ice = lm.icebergs([x for x in self.ctx_trades if x[0] >= cut], self.book, now=now) if self.book.synced else []

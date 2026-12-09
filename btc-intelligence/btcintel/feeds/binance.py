@@ -77,7 +77,7 @@ class BinanceFeeds:
 
     async def run(self) -> None:
         await self.backfill()
-        tasks = [self.market_ws(), self.depth_ws(), self.oi_poller()]
+        tasks = [self.market_ws(), self.depth_ws(), self.oi_poller(), self.fp_backfill()]
         if self.cfg.use_bybit_liq:
             tasks.append(self.bybit_ws())
         if self.cfg.extra_feeds:   # contexto adicional opcional: sus fallos no afectan a los feeds principales
@@ -112,6 +112,30 @@ class BinanceFeeds:
                 self.e.on_oi(int(x["timestamp"]), float(x["sumOpenInterest"]))
         except (httpx.HTTPError, ValueError, KeyError) as ex:
             log.warning("OI histórico falló: %s", ex)
+
+    async def fp_backfill(self, minutes: int = 60, max_req: int = 60) -> None:
+        """Rellena el footprint con aggTrades REST de la última hora (solo footprint, no velas). Peso 20 por petición:
+        máx. `max_req` peticiones espaciadas 0,6 s (~2000 de peso/min como tope); se detiene ante 429/418."""
+        fp, n = self.e.fp, 0
+        start = int(time.time() * 1000) - minutes * 60_000
+        try:
+            while n < max_req:
+                r = await self.http.get(f"{self.cfg.fut_rest}/fapi/v1/aggTrades",
+                                        params={"symbol": self.cfg.symbol, "startTime": start, "limit": 1000})
+                if r.status_code in (418, 429):
+                    log.warning("aggTrades: límite de peso (%s), relleno detenido", r.status_code)
+                    return
+                r.raise_for_status()
+                rows = r.json()
+                n += 1
+                for d in rows:
+                    fp.add(int(d["T"]), float(d["p"]), float(d["q"]), bool(d["m"]), hist=True)
+                if len(rows) < 1000 or (fp.live_start is not None and int(rows[-1]["T"]) >= fp.live_start):
+                    break
+                start = int(rows[-1]["T"]) + 1
+                await asyncio.sleep(0.6)
+        except (httpx.HTTPError, ValueError, KeyError) as ex:
+            log.warning("relleno de footprint falló: %s", ex)
 
     # ---------- operaciones, liquidaciones, mark price ----------
     async def market_ws(self) -> None:
