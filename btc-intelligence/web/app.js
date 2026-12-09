@@ -8,9 +8,12 @@ const C = { up: "#16c784", down: "#f0465a", warn: "#f5b80b", muted: "#8a93a3", l
 const state = { tf: "5m", advice: null, expert: localStorage.getItem("expert") === "1", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
   priceLines: [], markers: [], heat: [], lastPrice: null, snap: null, open24: null, alertsSeen: new Set() };
 
-const fmt = (x, d = 1) => (x == null || isNaN(x)) ? "—" : Number(x).toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d });
+// Intl.NumberFormat cacheado por decimales (toLocaleString en cada llamada era el mayor costo de CPU).
+const NF = {};
+const fmt = (x, d = 1) => (x == null || isNaN(x)) ? "—" : (NF[d] || (NF[d] = new Intl.NumberFormat("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }))).format(x);
 const usd = (x) => x == null ? "—" : x >= 1e9 ? `$${(x / 1e9).toFixed(2)} B` : x >= 1e6 ? `$${(x / 1e6).toFixed(2)} M` : x >= 1e3 ? `$${(x / 1e3).toFixed(0)} K` : `$${x.toFixed(0)}`;
-const hhmmss = (t) => new Date(t).toLocaleTimeString("es-MX", { hour12: false });
+const p2 = (n) => (n < 10 ? "0" : "") + n;
+const hhmmss = (t) => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // Asignar el mismo HTML no hace nada (evita reconstruir nodos y layout en cada snapshot).
 (() => {
@@ -120,19 +123,6 @@ function updateLiveIndicators(b) {
   vwapS.update({ time: t, value: vv ? (state.vw.pv + tp * b.v) / vv : tp });
 }
 
-// Última vela: el cierre se acerca suavemente al valor real (high/low reales; solo cambia lo dibujado).
-const EB = { t: 0, shown: null, raf: 0 };
-function easeBar(b) {
-  if (EB.t !== b.t || EB.shown == null) { EB.t = b.t; EB.shown = b.c; }
-  return { ...b, c: EB.shown, h: Math.max(b.h, EB.shown), l: Math.min(b.l, EB.shown) };
-}
-function easeKick() { return; if (!EB.raf && EB.shown !== state.lastBar.c) EB.raf = requestAnimationFrame(easeTick); }
-function easeTick() {
-  EB.raf = 0; const b = state.lastBar; if (!b || document.hidden) return;
-  const d = b.c - EB.shown; EB.shown = Math.abs(d) < 0.05 ? b.c : EB.shown + d * 0.4;
-  try { candles.update({ time: ct(b.t), open: b.o, high: Math.max(b.h, EB.shown), low: Math.min(b.l, EB.shown), close: EB.shown }); } catch (e) { /* */ }
-  if (EB.shown !== b.c) EB.raf = requestAnimationFrame(easeTick);
-}
 function onLiveBar(b) {
   if (!b || state.loading) return;
   const lb = state.lastBar;
@@ -145,7 +135,7 @@ function onLiveBar(b) {
     else { state.vw.pv += (lb.h + lb.l + lb.c) / 3 * lb.v; state.vw.vv += lb.v; }
   }
   state.lastBar = b;
-  try { candles.update(candle(easeBar(b))); easeKick(); volume.update(volBar(b)); updateLiveIndicators(b); } catch (e) { loadChart(state.tf, { keep: true }); }
+  try { candles.update(candle(b)); volume.update(volBar(b)); updateLiveIndicators(b); } catch (e) { loadChart(state.tf, { keep: true }); }
 }
 
 function setLevels(sig) {

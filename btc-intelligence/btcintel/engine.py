@@ -8,6 +8,8 @@ import bisect
 import time
 from collections import deque
 
+import json
+
 import numpy as np
 
 from . import market as mk
@@ -16,10 +18,11 @@ from .risk import evaluate, position_guidance, position_lines, targets, technica
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import BIN_FRAC, LiquidityTracker, OrderBook
-from .config import HORIZONS, Settings
+from .config import HORIZONS, ROOT, Settings
 from . import extras as ex
 from .features import compute
 from .learn import load_learned
+from .regime import load_weights as load_regime_weights
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
 from .storage import Store
 
@@ -67,7 +70,12 @@ class Engine:
         self.advice: dict = {}
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
-        self.learned = load_learned()          # data/weights.json; build_signal lo usa solo si validado y fuente real
+        self.regime_w = load_regime_weights(ROOT / "data" / "regime_weights.json")   # identidad si no validado
+        self.learned = load_learned()
+        try:                                   # volatilidad esperada: solo si data/volmodel.json está validado (usar=true)
+            self.volmodel = json.loads((ROOT / "data" / "volmodel.json").read_text())
+        except (OSError, ValueError):
+            self.volmodel = None          # data/weights.json; build_signal lo usa solo si validado y fuente real
         self.x = ex.ExtraState()               # contexto adicional (extras.py); vacío si los feeds están apagados
         self.last_book_rec = 0
         self.last_bins_rec = 0
@@ -193,7 +201,8 @@ class Engine:
                      + mk.funding_evidence(self.funding.get("rate"), w["fund"]))
             extra = {"supports": [x.price for x in walls if x.side == "bid"],
                      "resistances": [x.price for x in walls if x.side == "ask"]}
-            sigs[h] = build_signal(h, f, micro, extra, self.cal, self.learned, "sim" if self.cfg.mode == "sim" else "real")
+            sigs[h] = build_signal(h, f, micro, extra, self.cal, self.learned, "sim" if self.cfg.mode == "sim" else "real",
+                                   self.regime_w)
         self.signals = sigs
         self._record(now)
         self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
@@ -278,6 +287,11 @@ class Engine:
 
     def volatility(self) -> dict:
         out = {}
+        if self.volmodel and self.volmodel.get("usar") and self.cfg.mode != "sim":
+            from .volmodel import forecast
+            a1 = self.series[60_000].arrays(last=3000)
+            exp = {h: forecast(a1, self.volmodel, h) for h in ("5m", "15m", "1h")}
+            out["esperada"] = {h: v for h, v in exp.items() if v}
         for name, tf in (("1m", 60_000), ("15m", 900_000)):
             arr = self.series[tf].arrays(last=400)
             if len(arr["c"]) < 40:
