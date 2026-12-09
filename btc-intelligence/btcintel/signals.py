@@ -34,6 +34,10 @@ MICRO_W: dict[str, dict[str, float]] = {
     "15m": {"book": 0.0, "walls": 0.5, "big": 0.4, "liq": 0.8, "oi": 1.0, "fund": 0.5},
     "1h": {"book": 0.0, "walls": 0.3, "big": 0.0, "liq": 0.5, "oi": 1.0, "fund": 0.8},
 }
+# Evidencias de contexto adicionales (extras.py): peso 0 en TODOS los horizontes hasta que `learn --from-db` las valide con
+# datos reales grabados. Con peso 0 no se añaden al score ni a las listas pro/contra; solo se graban y se muestran en el panel.
+for _w in MICRO_W.values():
+    _w.update({"ls": 0.0, "taker": 0.0, "basis": 0.0, "spot": 0.0, "prem": 0.0})
 BIAS_T = 0.15
 
 
