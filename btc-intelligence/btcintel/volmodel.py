@@ -22,7 +22,8 @@ import numpy as np
 from .config import ROOT
 
 BLOCK = 5                       # velas de 1m por bloque
-BLOCK_MS = 300_000
+MINUTE_MS = 60_000
+BLOCK_MS = BLOCK * MINUTE_MS
 HORIZONS = {"5m": 1, "15m": 3, "1h": 12}
 WINDOWS = (3, 12, 288)          # corto 15m, medio 1h, largo 1 día (en bloques)
 LAMBDA = 0.94
@@ -36,15 +37,24 @@ ALPHA = 0.05
 
 # ---------------------------------------------------------------- datos
 def block_arrays(bars: dict) -> dict:
-    """bars: dict de arrays 1m con c (y opcional t, h, l). Devuelve arrays por bloque de 5m (solo bloques completos)."""
+    """Agrupa velas de 1m contiguas en bloques de 5m completos."""
     c = np.asarray(bars["c"], float)
     h = np.asarray(bars.get("h", c), float)
     lo = np.asarray(bars.get("l", c), float)
+    if c.ndim != 1 or h.shape != c.shape or lo.shape != c.shape:
+        raise ValueError("Los precios deben ser series unidimensionales de la misma longitud.")
+    if any(not np.all(np.isfinite(prices) & (prices > 0)) for prices in (c, h, lo)):
+        raise ValueError("Se requieren precios finitos y positivos.")
     n = len(c)
     r = np.zeros(n)
     r[1:] = np.diff(np.log(c))
     if "t" in bars:
-        bid = np.asarray(bars["t"], np.int64) // BLOCK_MS
+        timestamps = np.asarray(bars["t"])
+        if (timestamps.shape != c.shape or timestamps.dtype.kind not in "iuf"
+                or not np.all(timestamps % MINUTE_MS == 0)
+                or not np.all(np.diff(timestamps) == MINUTE_MS)):
+            raise ValueError("Se requieren velas de 1m alineadas, ordenadas y contiguas, sin duplicados.")
+        bid = timestamps // BLOCK_MS
         _, start, cnt = np.unique(bid, return_index=True, return_counts=True)
         ok = cnt == BLOCK
         idx = start[ok][:, None] + np.arange(BLOCK)[None, :]
@@ -193,6 +203,8 @@ def fit_horizon(blk: dict, h: int, windows=WINDOWS, cal_frac: float = 0.25) -> d
 
 def walk_forward(blk: dict, h: int, windows=WINDOWS, start_frac=0.5, step=576, cal_frac=0.25) -> dict | None:
     rv = blk["rv"]
+    if len(rv) < 400:
+        return None
     X, y, mv = har_features(rv, windows), fut_mean(rv, h), fut_move(blk["c"], h)
     base = {"ewma": ewma_var(rv)[:], "atr": atr_var(blk), "ult": last_var(rv, h)}
     ok = np.where(np.isfinite(X).all(1) & np.isfinite(y) & np.isfinite(mv) & np.isfinite(base["ewma"])
@@ -286,7 +298,12 @@ def forecast(bars_1m: dict, model: dict, horizon, force: bool = False) -> dict |
     if not hm or "modelo" not in hm or (not force and not (model.get("usar") and hm.get("usar"))):
         return None
     fit, h = hm["modelo"], hm["h_bloques"]
-    blk = block_arrays(bars_1m)
+    try:
+        blk = block_arrays(bars_1m)
+    except ValueError:
+        return None
+    if not len(blk["rv"]):
+        return None
     X = har_features(blk["rv"], tuple(fit["windows"]))[-1:]
     if not np.isfinite(X).all():
         return None
@@ -324,7 +341,10 @@ def main(argv=None) -> int:
         bars = {k: np.array([getattr(b, k) for b in kl], float) for k in ("c", "h", "l")}
         bars["t"] = np.array([b.t for b in kl], np.int64)
         real = True
-    res = evaluate(bars, real)
+    try:
+        res = evaluate(bars, real)
+    except ValueError as exc:
+        ap.error(str(exc))
     p = Path(a.out)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(res, indent=1))
