@@ -1,0 +1,234 @@
+"""Niveles de precio que usan los traders para stops/objetivos (solo numpy, todo causal).
+
+`key_levels(arrays_1m, now_ms)` solo usa velas de 1 min YA CERRADAS en `now_ms` (t + 60 s <= now_ms);
+agregar velas futuras no cambia el resultado. Convenciones (documentadas, no optimizadas):
+sesiones por hora UTC: Asia 21-07, Europa 07-13, EE.UU. 13-21; semana = lunes 00:00 UTC; funding 00/08/16 UTC.
+
+ADVERTENCIA: la ventaja predictiva de estos niveles y de las evidencias `context_evidence`
+NO está validada con datos propios; las evidencias salen con peso 0 (solo contexto) hasta validarlas.
+La "fuerza" es confluencia heurística (niveles a < 0.1 %), no una probabilidad.
+"""
+from __future__ import annotations
+
+import math
+from datetime import datetime, timezone
+
+import numpy as np
+
+from .features import Evidence
+
+MIN_MS = 60_000
+DAY_MS = 86_400_000
+CONF_PCT = 0.001  # confluencia: niveles a < 0.1 %
+_BASE = {"poc": 0.5, "vah": 0.4, "val": 0.4, "hvn": 0.3, "lvn": 0.3, "open": 0.35, "high": 0.4, "low": 0.4,
+         "vwap": 0.4, "vwap_band": 0.25, "round": 0.2}
+
+
+# ----------------------------------------------------------------------------- perfil de volumen
+def volume_profile(h, l, v, tick: float = 10.0, va_pct: float = 0.70) -> dict | None:
+    """Perfil por velas: el volumen de cada vela se reparte uniforme entre los bins que cubre [l, h].
+    Devuelve poc, vah, val, hvn, lvn (listas de precios, centro del bin) o None sin volumen."""
+    h = np.asarray(h, float); l = np.asarray(l, float); v = np.asarray(v, float)
+    ok = (v > 0) & np.isfinite(h) & np.isfinite(l)
+    if not ok.any():
+        return None
+    h, l, v = h[ok], l[ok], v[ok]
+    lo = math.floor(l.min() / tick); hi = math.floor(h.max() / tick)
+    n = hi - lo + 1
+    hist = np.zeros(n)
+    i0 = np.floor(l / tick).astype(int) - lo
+    i1 = np.floor(h / tick).astype(int) - lo
+    for a, b, vol in zip(i0, i1, v):
+        hist[a:b + 1] += vol / (b - a + 1)
+    centers = (np.arange(n) + lo + 0.5) * tick
+    p = int(np.argmax(hist))
+    total = hist.sum()
+    lo_i = hi_i = p
+    acc = hist[p]
+    while acc < va_pct * total and (lo_i > 0 or hi_i < n - 1):
+        up = hist[hi_i + 1] if hi_i < n - 1 else -1.0
+        dn = hist[lo_i - 1] if lo_i > 0 else -1.0
+        if up >= dn:
+            hi_i += 1; acc += up
+        else:
+            lo_i -= 1; acc += dn
+    hvn: list[float] = []; lvn: list[float] = []
+    if n >= 5:
+        k = np.array([1, 2, 3, 2, 1], float); k /= k.sum()
+        sm = np.convolve(np.pad(hist, 2, mode="edge"), k, mode="valid")
+        mean = sm[sm > 0].mean() if (sm > 0).any() else 0.0
+        for j in range(1, n - 1):
+            if sm[j] > sm[j - 1] and sm[j] >= sm[j + 1] and sm[j] > 1.2 * mean and j != p:
+                hvn.append(float(centers[j]))
+            elif sm[j] < sm[j - 1] and sm[j] <= sm[j + 1] and sm[j] < 0.6 * mean and lo_i <= j <= hi_i + 0:
+                lvn.append(float(centers[j]))
+    return {"poc": float(centers[p]), "vah": float(centers[hi_i] + tick / 2), "val": float(centers[lo_i] - tick / 2),
+            "hvn": hvn, "lvn": lvn}
+
+
+def volume_profile_trades(prices, qty, tick: float = 10.0, va_pct: float = 0.70) -> dict | None:
+    """Igual que volume_profile pero con trades (cada trade cae en un solo bin)."""
+    p = np.asarray(prices, float)
+    return volume_profile(p, p, np.asarray(qty, float), tick, va_pct)
+
+
+# ----------------------------------------------------------------------------- contexto temporal
+def session_of(now_ms: int) -> str:
+    hr = int(now_ms // 3_600_000) % 24
+    return "Europa" if 7 <= hr < 13 else "EE.UU." if 13 <= hr < 21 else "Asia"
+
+
+def next_funding_min(now_ms: int) -> int:
+    """Minutos hasta el próximo cobro de funding (00/08/16 UTC); 0 si es justo la hora."""
+    per = 8 * 3_600_000
+    nxt = -(-int(now_ms) // per) * per
+    return int(-(-(nxt - int(now_ms)) // MIN_MS))
+
+
+def is_weekend(now_ms: int) -> bool:
+    return ((int(now_ms // DAY_MS) + 3) % 7) >= 5  # 1970-01-01 fue jueves
+
+
+def _week_start(now_ms: int) -> int:
+    d = int(now_ms // DAY_MS)
+    return (d - (d + 3) % 7) * DAY_MS
+
+
+def _month_start(now_ms: int) -> int:
+    dt = datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc)
+    return int(datetime(dt.year, dt.month, 1, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+# ----------------------------------------------------------------------------- niveles
+def _add(out: list, price: float, kind: str, label: str) -> None:
+    if price is not None and np.isfinite(price) and price > 0:
+        out.append({"price": float(price), "kind": kind, "strength": _BASE.get(kind, 0.3), "label": label})
+
+
+def _ohlc_levels(out, a, m, name: str) -> None:
+    if not m.any():
+        return
+    idx = np.flatnonzero(m)
+    _add(out, a["o"][idx[0]], "open", f"Apertura {name}")
+    _add(out, a["h"][idx].max(), "high", f"Máx {name}")
+    _add(out, a["l"][idx].min(), "low", f"Mín {name}")
+
+
+def _profile_levels(out, a, m, name: str, tick: float) -> dict | None:
+    if not m.any():
+        return None
+    pr = volume_profile(a["h"][m], a["l"][m], a["v"][m], tick)
+    if pr is None:
+        return None
+    _add(out, pr["poc"], "poc", f"POC {name}")
+    _add(out, pr["vah"], "vah", f"VAH {name}")
+    _add(out, pr["val"], "val", f"VAL {name}")
+    for x in pr["hvn"]:
+        _add(out, x, "hvn", f"HVN {name}")
+    for x in pr["lvn"]:
+        _add(out, x, "lvn", f"LVN {name}")
+    return pr
+
+
+def _vwap_levels(out, a, m, name: str) -> None:
+    if not m.any():
+        return
+    tp = (a["h"][m] + a["l"][m] + a["c"][m]) / 3.0
+    w = a["v"][m]
+    if w.sum() <= 0:
+        return
+    vw = float((tp * w).sum() / w.sum())
+    sd = float(math.sqrt(max(((tp - vw) ** 2 * w).sum() / w.sum(), 0.0)))
+    _add(out, vw, "vwap", f"VWAP {name}")
+    for k in (1, 2):
+        _add(out, vw + k * sd, "vwap_band", f"VWAP {name} +{k}σ")
+        _add(out, vw - k * sd, "vwap_band", f"VWAP {name} -{k}σ")
+
+
+def _confluence(levels: list[dict]) -> None:
+    pr = np.array([x["price"] for x in levels])
+    for i, x in enumerate(levels):
+        n = int((np.abs(pr - x["price"]) / x["price"] < CONF_PCT).sum()) - 1
+        x["confluence"] = n
+        x["strength"] = round(min(1.0, x["strength"] + 0.2 * n), 3)
+
+
+def key_levels(a: dict, now_ms: int, tick: float | None = None, round_range_pct: float = 0.05) -> dict:
+    """a: arrays de velas 1m con t (ms, apertura), o,h,l,c,v. Solo velas cerradas a `now_ms`."""
+    now_ms = int(now_ms)
+    ctx = {"session": session_of(now_ms), "next_funding_min": next_funding_min(now_ms), "weekend": is_weekend(now_ms)}
+    t = np.asarray(a["t"], float)
+    m_ok = t + MIN_MS <= now_ms
+    if not m_ok.any():
+        return {"levels": [], **ctx}
+    s = {k: np.asarray(a[k], float)[m_ok] for k in ("t", "o", "h", "l", "c", "v")}
+    t = s["t"]
+    last = float(s["c"][-1])
+    tick = tick or max(1.0, round(last * 0.0001))  # ~0.01 % del precio
+    day0 = (now_ms // DAY_MS) * DAY_MS
+    out: list[dict] = []
+    today = t >= day0
+    prev = (t >= day0 - DAY_MS) & (t < day0)
+    wk = t >= _week_start(now_ms)
+    mo = t >= _month_start(now_ms)
+    _ohlc_levels(out, s, today, "día")
+    _ohlc_levels(out, s, prev, "día ant")
+    _ohlc_levels(out, s, wk, "semana")
+    _ohlc_levels(out, s, mo, "mes")
+    _profile_levels(out, s, today, "día", tick)
+    _profile_levels(out, s, prev, "día ant", tick)
+    _profile_levels(out, s, t >= now_ms - 7 * DAY_MS, "7d", tick)
+    _vwap_levels(out, s, today, "día")
+    _vwap_levels(out, s, wk, "sem")
+    for step, kind_w in ((500, 0.2), (1000, 0.3)):
+        lo, hi = last * (1 - round_range_pct), last * (1 + round_range_pct)
+        for p in range(int(math.ceil(lo / step)) * step, int(hi) + 1, step):
+            if step == 500 and p % 1000 == 0:
+                continue
+            _add(out, p, "round", f"Redondo {p}")
+            out[-1]["strength"] = kind_w
+    _confluence(out)
+    out.sort(key=lambda x: x["price"])
+    return {"levels": out, **ctx}
+
+
+def nearest(levels, price: float, side: str, margin_pct: float = 0.001, min_strength: float = 0.0) -> dict | None:
+    """Nivel más próximo por encima ('above'/'up'/'long target') o por debajo ('below'/'down') de `price`,
+    separado al menos `margin_pct` (para no tomar un nivel pegado al precio). None si no hay."""
+    lv = levels["levels"] if isinstance(levels, dict) else levels
+    up = side in ("above", "up", "arriba")
+    c = [x for x in lv if x["strength"] >= min_strength and
+         ((x["price"] >= price * (1 + margin_pct)) if up else (x["price"] <= price * (1 - margin_pct)))]
+    if not c:
+        return None
+    return min(c, key=lambda x: abs(x["price"] - price))
+
+
+# ----------------------------------------------------------------------------- evidencias (sin validar)
+def context_evidence(kl: dict, a: dict, tol_pct: float = 0.0005) -> list[Evidence]:
+    """Evidencias de contexto con peso 0 (NO validadas; hipótesis a probar en backtest).
+    - precio en LVN: movimiento rápido probable (dirección 0).
+    - rechazo en VAH/VAL: la última vela perforó el borde y cerró dentro del área de valor.
+    - aceptación sobre/bajo POC: últimas 3 velas cerraron del mismo lado del POC (día)."""
+    ev: list[Evidence] = []
+    lv = kl["levels"]
+    if not lv or len(a["c"]) < 3:
+        return ev
+    c = np.asarray(a["c"], float); hh = float(a["h"][-1]); ll = float(a["l"][-1]); px = float(c[-1])
+    for x in lv:
+        if x["kind"] == "lvn" and abs(px - x["price"]) / px < tol_pct:
+            ev.append(Evidence("ctx_lvn", 0, 0.5, "contexto", f"Precio en nodo de bajo volumen ({x['label']}): movimiento rápido posible", 0.0))
+            break
+    for x in lv:
+        if x["kind"] == "vah" and hh > x["price"] >= px:
+            ev.append(Evidence("ctx_vah_rej", -1, 0.5, "contexto", f"Rechazo en {x['label']}", 0.0))
+        elif x["kind"] == "val" and ll < x["price"] <= px:
+            ev.append(Evidence("ctx_val_rej", 1, 0.5, "contexto", f"Rechazo en {x['label']}", 0.0))
+    pocs = [x for x in lv if x["kind"] == "poc" and x["label"].endswith("día")]
+    if pocs:
+        p = pocs[0]["price"]
+        if (c[-3:] > p).all():
+            ev.append(Evidence("ctx_poc_acc", 1, 0.4, "contexto", "Aceptación sobre POC del día", 0.0))
+        elif (c[-3:] < p).all():
+            ev.append(Evidence("ctx_poc_acc", -1, 0.4, "contexto", "Aceptación bajo POC del día", 0.0))
+    return ev
