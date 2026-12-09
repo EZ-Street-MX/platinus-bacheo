@@ -18,7 +18,7 @@
             const x = ts.timeToCoordinate(pt.time), y = candles.priceToCoordinate(pt.price);
             if (x == null || y == null) return;
             const txt = fmtP(pt.price), left = x > mediaSize.width * 0.6;   // cerca del borde derecho: la etiqueta va a la izquierda
-            c.font = "11px system-ui, sans-serif"; c.fillStyle = "#c9d1d9"; c.strokeStyle = "#c9d1d9"; c.lineWidth = 1;
+            c.font = "12px system-ui, sans-serif"; c.fillStyle = "#c9d1d9"; c.strokeStyle = "#c9d1d9"; c.lineWidth = 1;
             const yy = up ? y - 6 : y + 6, x2 = left ? x - 18 : x + 18;
             c.beginPath(); c.moveTo(x, up ? y - 2 : y + 2); c.lineTo(x2, yy); c.stroke();
             c.textAlign = left ? "right" : "left"; c.textBaseline = "middle";

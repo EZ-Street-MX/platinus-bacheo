@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css?v=24">
+<link rel="stylesheet" href="/static/style.css?v=25">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -39,14 +39,15 @@
 </nav>
 
 <main class="grid">
+  <section class="card posbox" data-pane="assist" id="heroPos" hidden></section>
+
   <section class="card hero" data-pane="assist" id="hero">
     <div class="hero-top"><span id="heroSince" class="muted small"></span><span id="valBadge" class="vbadge xp">—</span>
-      <button id="dirPredict" class="btn ghost xp" aria-pressed="false" title="Dibuja u oculta en la gráfica el plan de entrada, stop y objetivos">🔮 Predecir</button></div>
-    <div id="heroPos" class="posbox" hidden></div>
+      <button id="dirPredict" class="btn ghost xp" aria-pressed="false" title="Dibuja u oculta en la gráfica el plan de entrada, stop y objetivos">Mostrar plan en la gráfica</button></div>
     <button id="analyzeBtn" class="analyze-btn" type="button">Analizar ahora</button>
     <div id="planCard" class="plancard" hidden></div>
     <p id="planHint" class="muted small plan-hint">Pulsa el botón: calcula en este instante un plan concreto de entrada, stop y objetivos para scalping 1m/5m.</p>
-    <p id="autoLine" class="auto-line muted small">Asistente automático: <span id="autoTxt">conectando…</span> · <span id="heroNext"></span></p>
+    <p id="autoLine" class="auto-line muted small xp">Asistente automático: <span id="autoTxt">conectando…</span> · <span id="heroNext"></span></p>
     <div id="staleBanner" class="stale" role="alert" hidden></div>
     <div class="adv" id="autoBlock">
       <p id="heroKey" class="hero-key" hidden></p>
@@ -70,38 +71,41 @@
       <b>Cómo usarlo</b>
       <ol><li><span class="g">Verde · LONG</span>: ganas si el precio sube. <span class="r">Rojo · SHORT</span>: ganas si baja. <b>Condicional</b>: dos planes con niveles; solo vale el que se active.</li>
       <li>Coloca SIEMPRE el stop ("salir si llega a"): es lo que te protege.</li>
-      <li>Practica primero sin dinero real y revisa el historial del asistente.</li></ol>
+      <li>Practica primero sin dinero real y revisa cómo le ha ido a las recomendaciones.</li></ol>
       <button id="helpOk" class="btn">Entendido</button>
     </div>
-    <p class="disclaimer">Recomendación automática, no asesoría financiera. Nunca ejecuta órdenes por ti. <span id="appVer" style="opacity:.6"></span></p>
   </section>
 
   <section class="card acct" data-pane="assist" id="acct">
-    <div class="card-h"><h3>Mi cuenta de Binance <small class="muted">solo lectura</small></h3><span><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button> <button id="eyeBtn" class="btn ghost" title="Ocultar/mostrar montos">👁</button></span></div>
+    <details id="acctD"><summary id="acctSum">Mi cuenta</summary>
+    <div class="acct-tools"><label class="posToggle chk"><input type="checkbox" checked> Mi operación en la gráfica</label> <button id="eyeBtn" class="btn ghost" type="button" title="Oculta o muestra los montos en pantalla">Ocultar montos</button></div>
     <div id="acctBody"><div class="empty">Cargando…</div></div>
     <details id="journal" class="journal"><summary>Mi diario</summary><div id="jBody" class="muted small">Ábrelo para ver tus operaciones.</div></details>
+    </details>
   </section>
 
   <section class="card hist" data-pane="assist">
-    <div class="card-h"><h3>Historial del asistente</h3><small class="muted">resultados reales del precio, con comisiones</small></div>
+    <details id="histD"><summary>¿Cómo le ha ido a las recomendaciones?</summary>
+    <div class="muted small">Resultados reales del precio, con comisiones</div>
     <div id="advStats" class="pstats"></div>
     <div id="advList" class="list"></div>
+    </details>
   </section>
 
   <section class="card chart-card" data-pane="chart">
     <div class="card-h">
       <div class="tfs" id="tfs">
-        <button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="1m">1m</button>
-        <button data-tf="5m" class="on">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button>
+        <button data-tf="1m">1m</button><button data-tf="5m" class="on">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button id="tfMore" type="button" aria-expanded="false" title="Más temporalidades">Más ▾</button>
+        <span id="tfExtra" class="tf-extra" hidden><button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button></span>
       </div>
-      <div class="predbtns"><button id="predBtn" class="btn ghost" aria-pressed="false" title="Dibuja u oculta el plan de entrada, stop y objetivos en la gráfica">🔮 Predecir</button><button id="predClear" class="btn ghost" hidden>Borrar predicción</button><span id="predStats" class="predstats muted">aún sin historial</span></div>
-      <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span></div>
+      <div class="predbtns"><button id="predBtn" class="btn ghost" aria-pressed="false" title="Dibuja u oculta el plan de entrada, stop y objetivos en la gráfica">Mostrar plan en la gráfica</button><button id="predClear" class="btn ghost" hidden>Quitar plan</button><span id="predStats" class="predstats muted">aún sin historial</span></div>
+      <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivo</span></div>
     </div>
     <div id="toolbar" class="toolbar" role="toolbar" aria-label="Herramientas de la gráfica"></div>
     <div id="toolNotes" class="tnotes" hidden></div>
     <div id="liqInfo" class="liqinfo" hidden></div>
     <div id="posHud" class="poshud" hidden></div>
-    <div class="chartwrap"><div id="chart" class="chart"></div><div class="cvbtns"><button id="mvBtn" type="button" title="Activa para arrastrar la gráfica arriba/abajo con el dedo (apagado: el dedo desplaza la página)">Mover</button><button id="autoBtn" type="button" class="on" title="Reajusta el rango de precios automáticamente">Auto</button></div><div id="chartTip" class="ctip" hidden></div></div>
+    <div class="chartwrap"><div id="chart" class="chart"></div><div class="cvbtns"><button id="mvBtn" type="button" title="Activa para arrastrar la gráfica arriba/abajo con el dedo (apagado: el dedo desplaza la página)">Mover gráfica</button><button id="autoBtn" type="button" class="on" title="Reajusta la escala de precios automáticamente">Ajustar escala</button></div><div id="chartTip" class="ctip" hidden></div></div>
     <div id="predPanel" class="predpanel" hidden></div>
     <div id="radar" class="radar xp flexx"></div>
   </section>
@@ -162,6 +166,7 @@
     <div id="liqEvents" class="list"></div>
   </section>
 </main>
+<footer class="foot"><p id="autoImp" class="muted small" hidden></p><p class="disclaimer">Esto es una guía, no una predicción ni asesoría financiera. Nunca ejecuta órdenes por ti. <span id="appVer" style="opacity:.6"></span></p></footer>
 <div id="toasts" class="toasts"></div>
 <div id="connect" class="modal" hidden>
   <div class="modal-box">
@@ -199,10 +204,10 @@
 </div>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js?v=24"></script>
-<script src="/static/js/prims.js?v=24"></script>
-<script src="/static/js/position.js?v=24"></script>
-<script src="/static/js/tools.js?v=24"></script>
-<script src="/static/js/hilo.js?v=24"></script>
+<script src="/static/app.js?v=25"></script>
+<script src="/static/js/prims.js?v=25"></script>
+<script src="/static/js/position.js?v=25"></script>
+<script src="/static/js/tools.js?v=25"></script>
+<script src="/static/js/hilo.js?v=25"></script>
 </body>
 </html>

@@ -3,10 +3,11 @@
 "use strict";
 (() => {
   const TOOLS = [
-    { k: "cvd", ic: "∿", lb: "CVD" }, { k: "oi", ic: "◔", lb: "Open Interest" }, { k: "macd", ic: "≋", lb: "MACD" },
-    { k: "vp", ic: "▤", lb: "Volume Profile" }, { k: "fp", ic: "▦", lb: "Footprint" }, { k: "bub", ic: "●", lb: "Burbujas" },
-    { k: "liqE", ic: "▒", lb: "Liquidaciones (est.)" }, { k: "liqR", ic: "◆", lb: "Liquidaciones reales" }, { k: "abs", ic: "◇", lb: "Absorción" }, { k: "pos", ic: "⇅", lb: "Posición L/S" },
+    { k: "cvd", ic: "∿", lb: "Compras menos ventas (CVD)" }, { k: "oi", ic: "◔", lb: "Contratos abiertos (OI)" }, { k: "macd", ic: "≋", lb: "MACD" },
+    { k: "vp", ic: "▤", lb: "Volumen por precio" }, { k: "fp", ic: "▦", lb: "Footprint" }, { k: "bub", ic: "●", lb: "Operaciones grandes" },
+    { k: "liqE", ic: "▒", lb: "Zonas donde podrían cerrar posiciones (estimado)" }, { k: "liqR", ic: "◆", lb: "Cierres forzados reales" }, { k: "abs", ic: "◇", lb: "Absorción" }, { k: "pos", ic: "⇅", lb: "Mi operación (herramienta)" },
   ];
+  const FP_TFS = ["1m", "5m", "15m", "1h"], OI_TFS = ["5m", "15m", "1h"];
   const isOn = (k) => LY.get(k);   // el estado de todas las capas vive en LY (app.js, localStorage "layers4")
   const applied = {}, S = {};   // S[k]: "ok" | "nodata" (endpoint sin datos)
   const D = { bub: [], bubKeys: new Set(), abs: [], liq: [], liqKeys: new Set(), oi: [], supuestos: null, vp: null, macd: [], bigMin: null };
@@ -19,11 +20,13 @@
   const btn = (t) => `<button type="button" data-k="${t.k}" aria-pressed="false"><i>${t.ic}</i><span>${t.lb}</span></button>`;
   bar.innerHTML = TOOLS.filter((t) => t.k === "pos").map(btn).join("")
     + `<button type="button" id="layersBtn" aria-expanded="false" aria-controls="layers" title="Capas: enciende o apaga cada elemento de la gráfica"><i>☰</i><span>Capas</span></button>`;
+  const lySec = ([g, items]) => `<section><h4>${g}</h4>${items.map(([k, lb]) => `<label class="ly-i"><input type="checkbox" data-ly="${k}"><span>${lb}</span></label>`).join("")}</section>`;
   const lay = document.createElement("div"); lay.id = "layers"; lay.className = "layers-pop"; lay.hidden = true; lay.setAttribute("role", "dialog"); lay.setAttribute("aria-label", "Capas de la gráfica");
   lay.innerHTML = `<div class="ly-h"><b>Capas</b><button type="button" class="ly-x" data-p="close" aria-label="Cerrar">✕</button></div>
     <div class="ly-pre"><button type="button" data-p="min">Mínimo</button><button type="button" data-p="full">Completo</button><button type="button" data-p="reset">Restablecer</button></div>
-    <div class="ly-body">${LY.G.map(([g, items]) => `<section><h4>${g}</h4>${items.map(([k, lb]) => `<label class="ly-i"><input type="checkbox" data-ly="${k}"><span>${lb}</span></label>`).join("")}</section>`).join("")}
-    <section><h4>Paneles</h4><button type="button" id="paneH" class="ly-b">↕ Alto de los paneles inferiores</button></section></div>`;
+    <div class="ly-body">${LY.G.filter((g) => !g[2]).map(lySec).join("")}
+    <details class="ly-more"><summary>Más</summary>${LY.G.filter((g) => g[2]).map(lySec).join("")}
+    <section><h4>Paneles</h4><button type="button" id="paneH" class="ly-b">↕ Alto de los paneles inferiores</button></section></details></div>`;
   document.body.appendChild(lay);
   const lyBack = document.createElement("div"); lyBack.className = "ly-back"; lyBack.hidden = true; document.body.appendChild(lyBack);
   function placeLayers() {
@@ -69,7 +72,7 @@
   function setOi() {
     if (!oiS) return;
     const d = oiData(); oiS.setData(d);
-    if (d.length > 1) { const dp = (d[d.length - 1].value / d[0].value - 1) * 100; D.oiDelta = dp; oiS.applyOptions({ title: `OI Δ ${dp >= 0 ? "+" : ""}${dp.toFixed(2)}%` }); }
+    if (d.length > 1) { const dp = (d[d.length - 1].value / d[0].value - 1) * 100; D.oiDelta = dp; oiS.applyOptions({ title: `OI ${dp >= 0 ? "+" : "−"}${Math.abs(dp).toFixed(2)} %` }); }
     else D.oiDelta = null;
     renderNotes();
   }
@@ -94,12 +97,15 @@
     if (!isOn(k)) return;
     const tf = state.tf;
     if (k === "oi") {
+      if (!OI_TFS.includes(tf)) { S.oi = "notf"; D.oi = []; D.oiDelta = null; setOi(); renderNotes(); return; }   // el servidor solo tiene 5m/15m/1h: sin petición (evita HTTP 400)
       const j = await jget(`/api/oi?tf=${tf}&limit=600`); if (tf !== state.tf) return;
       S.oi = j && j.points ? "ok" : "nodata"; if (j && j.points) { D.oi = j.points; setOi(); }
     } else if (k === "macd") {
       const j = await jget(`/api/macd?tf=${tf}&limit=600`); if (tf !== state.tf) return;
       S.macd = j && j.points ? "ok" : "nodata"; if (j && j.points) { D.macd = j.points; setMacd(); }
     } else if (k === "fp") {
+      if (!FP_TFS.includes(tf)) { S.fp = "notf"; P.fp.unavail = true; P.fp.map.clear(); P.fp.update(); renderNotes(); return; }   // footprint solo 1m/5m/15m/1h
+      P.fp.unavail = false;
       const j = await jget(`/api/footprint?tf=${tf}&limit=400`); if (tf !== state.tf) return;
       S.fp = j && j.bars ? "ok" : "nodata"; if (j && j.bars) { P.fp.setData(j); D.fpDesde = j.desde_ms; }
     } else if (k === "vp") {
@@ -251,12 +257,12 @@
   const hm = (ms) => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
   function renderNotes() {
     const c = [];
-    if (applied.liqE) c.push(`<span class="tn est"><i></i>ESTIMADO (modelo, no son datos de Binance)${S.liqE === "nodata" ? " · sin datos" : ""}</span><button type="button" id="liqInfoBtn" class="tn-i" title="Supuestos del modelo" aria-label="Supuestos del modelo">ⓘ</button>`);
-    if (applied.liqR) c.push(D.liqSim ? `<span class="tn sim"><i></i>SIMULADO · datos sintéticos, no son reales</span>` : `<span class="tn real"><i></i>REAL · Binance/Bybit${S.liqR === "nodata" ? " · sin datos" : ""}</span>`);
+    if (applied.liqE) c.push(`<span class="tn est"><i></i>Zonas donde podrían cerrar posiciones: ESTIMADO (modelo, no son datos de Binance)${S.liqE === "nodata" ? " · sin datos" : ""}</span><button type="button" id="liqInfoBtn" class="tn-i" title="Supuestos del modelo" aria-label="Supuestos del modelo">ⓘ</button>`);
+    if (applied.liqR) c.push(D.liqSim ? `<span class="tn sim"><i></i>Cierres forzados SIMULADOS · datos sintéticos, no son reales</span>` : `<span class="tn real"><i></i>Cierres forzados REALES · Binance/Bybit${S.liqR === "nodata" ? " · sin datos" : ""}</span>`);
     if (applied.bub) c.push(`<span class="tn bub"><i class="b"></i>compra agresiva <i class="s"></i>venta agresiva${D.bigMin ? ` · ≥ ${usd(D.bigMin)}` : ""}</span>`);
-    if (applied.fp) c.push(`<span class="tn fp">${S.fp === "nodata" ? "footprint: sin datos" : barSpacing() < FP_MIN_PX ? "acerca para ver el footprint" : "footprint"}${D.fpDesde ? ` · desde ${hm(D.fpDesde)} (antes no hay datos)` : ""}</span>`);
-    if (applied.vp) c.push(`<span class="tn vp">${S.vp === "nodata" ? "perfil de volumen: sin datos" : D.vp ? `Perfil de volumen · fuente: ${D.vp.fuente === "velas" ? "velas (aproximado)" : esc(D.vp.fuente || "ticks")}` : "perfil de volumen…"}</span>`);
-    if (applied.oi) c.push(`<span class="tn oi">${S.oi === "nodata" ? "OI: sin datos" : D.oiDelta != null ? `OI Δ ${D.oiDelta >= 0 ? "+" : ""}${D.oiDelta.toFixed(2)}% (periodo cargado)` : "OI…"}</span>`);
+    if (applied.fp) c.push(`<span class="tn fp">${S.fp === "notf" ? "Footprint: no disponible en esta temporalidad" : S.fp === "nodata" ? "footprint: sin datos" : barSpacing() < FP_MIN_PX ? "acerca para ver el footprint" : "footprint"}${D.fpDesde ? ` · desde ${hm(D.fpDesde)} (antes no hay datos)` : ""}</span>`);
+    if (applied.vp) c.push(`<span class="tn vp">${S.vp === "nodata" ? "volumen por precio: sin datos" : D.vp ? `Volumen por precio · fuente: ${D.vp.fuente === "velas" ? "velas (aproximado)" : esc(D.vp.fuente || "ticks")}` : "volumen por precio…"}</span>`);
+    if (applied.oi) c.push(`<span class="tn oi">${S.oi === "notf" ? "Contratos abiertos: no disponible en esta temporalidad" : S.oi === "nodata" ? "Contratos abiertos: sin datos" : D.oiDelta != null ? `Contratos abiertos ${D.oiDelta >= 0 ? "+" : "−"}${Math.abs(D.oiDelta).toFixed(2)} % (periodo cargado)` : "Contratos abiertos…"}</span>`);
     $("toolNotes").innerHTML = c.join("");
     $("toolNotes").hidden = !c.length;
   }
@@ -264,7 +270,7 @@
     if (!e.target.closest("#liqInfoBtn")) return;
     const el = $("liqInfo"); el.hidden = !el.hidden; if (el.hidden) return;
     const sp = D.supuestos, li = Array.isArray(sp) ? sp : sp && typeof sp === "object" ? Object.entries(sp).map(([a, b]) => `${a}: ${typeof b === "object" ? JSON.stringify(b) : b}`) : sp ? [String(sp)] : ["El servidor no entregó los supuestos."];
-    el.innerHTML = `<b>Liquidaciones ESTIMADAS</b><p class="muted small">Modelo propio a partir de open interest y operaciones. No son datos medidos de Binance.</p><ul>${li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button type="button" class="btn" id="liqInfoClose">Cerrar</button>`;
+    el.innerHTML = `<b>Zonas donde podrían cerrar posiciones (ESTIMADO)</b><p class="muted small">Modelo propio a partir de open interest y operaciones. No son datos medidos de Binance.</p><ul>${li.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button type="button" class="btn" id="liqInfoClose">Cerrar</button>`;
   });
   $("liqInfo").addEventListener("click", (e) => { if (e.target.id === "liqInfoClose") $("liqInfo").hidden = true; });
 

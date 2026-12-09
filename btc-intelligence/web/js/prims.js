@@ -38,8 +38,8 @@ class Prim {
   render(target) { target.useMediaCoordinateSpace(({ context, mediaSize }) => { try { this.draw(context, mediaSize); } catch (e) { console.error(e); } }); }
 }
 
-function pill(ctx, x, y, text, bg, fg = "#fff", font = `600 10px ${FONT}`, align = "left") {
-  ctx.font = font; const w = ctx.measureText(text).width + 10, h = 15;
+function pill(ctx, x, y, text, bg, fg = "#fff", font = `600 12px ${FONT}`, align = "left") {
+  ctx.font = font; const w = ctx.measureText(text).width + 10, h = 18;
   const x0 = align === "right" ? x - w : x;
   ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y - h / 2, w, h, 4) : ctx.rect(x0, y - h / 2, w, h); ctx.fill();
   ctx.fillStyle = fg; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(text, x0 + 5, y + 0.5);
@@ -83,7 +83,7 @@ class Absorb extends Prim {
       ctx.strokeStyle = `rgba(${c},.45)`; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(Math.min(width - 4, x + 60), y); ctx.stroke(); ctx.setLineDash([]);
       ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath();
       ctx.fillStyle = `rgba(${c},.25)`; ctx.fill(); ctx.strokeStyle = `rgba(${c},.9)`; ctx.stroke();
-      ctx.font = `600 9px ${FONT}`; ctx.fillStyle = `rgba(${c},.9)`; ctx.textBaseline = "middle"; ctx.fillText("abs", x + 8, y - 8);
+      ctx.font = `600 12px ${FONT}`; ctx.fillStyle = `rgba(${c},.9)`; ctx.textBaseline = "middle"; ctx.fillText("abs", x + 8, y - 9);
     }
   }
 }
@@ -189,7 +189,7 @@ class VProfile extends Prim {
     const line = (p, label, dash) => {
       const y = candles.priceToCoordinate(p); if (y == null || y < 0 || y > height) return;
       ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = `rgba(${COL.poc},.7)`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(width - maxW - 6, y); ctx.lineTo(width, y); ctx.stroke(); ctx.restore();
-      ctx.font = `600 9px ${FONT}`; ctx.fillStyle = `rgba(${COL.poc},1)`; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(label, width - maxW - 8, y - 1);
+      ctx.font = `600 12px ${FONT}`; ctx.fillStyle = `rgba(${COL.poc},1)`; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(label, width - maxW - 8, y - 1);
     };
     if (D.poc != null) line(D.poc, "POC", []);
     if (D.vah != null) line(D.vah, "VAH", [4, 3]);
@@ -210,7 +210,7 @@ class Footprint extends Prim {
   draw(ctx, { width, height }) {
     const sp = barSpacing(), ts = chart.timeScale(), lg = ts.getVisibleLogicalRange();
     this.zoomOk = sp >= FP_MIN_PX;
-    if (!lg) return;
+    if (!lg || this.unavail) return;
     if (!this.zoomOk) {
       ctx.font = `600 12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       const msg = "acerca para ver el footprint", w = ctx.measureText(msg).width + 20;
@@ -297,10 +297,10 @@ class RangeBand extends Prim {
     const edge = (i, dash, col) => { ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); for (const o of P) ctx.lineTo(o.x, o.c[i]); ctx.stroke(); ctx.setLineDash([]); };
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, width, 4000); ctx.clip();
     edge(0, [], "rgba(150,180,240,.28)"); edge(4, [], "rgba(150,180,240,.28)"); edge(2, [3, 4], "rgba(190,210,255,.3)");   // solo contorno fino 10-90 y mediana, sin relleno
-    ctx.font = `600 9px ${FONT}`; ctx.fillStyle = "rgba(190,210,255,.5)"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.font = `600 12px ${FONT}`; ctx.fillStyle = "rgba(190,210,255,.6)"; ctx.textAlign = "center"; ctx.textBaseline = "top";
     for (const o of P) { if (o.x < width - 14) ctx.fillText(o.n, o.x, Math.max(o.c[0], o.c[4]) + 3); }
     const ref = P.find((o) => o.n === "1h") || P[P.length - 1], c = H[ref.n].cierre, top = Math.min(...P.map((o) => o.c[4]));
-    const money = (v) => "$" + fmt(v, 0), f = `600 10px ${FONT}`, ty = (height || 400) - 80;
+    const money = (v) => "$" + fmt(v, 0), f = `600 12px ${FONT}`, ty = (height || 400) - 80;
     const lines = [`Rango probable en ${ref.n}: ${money(c[0])}–${money(c[4])} (8 de 10 veces)`];
     lines.forEach((t, k) => { ctx.font = f; const w = ctx.measureText(t).width + 10; pill(ctx, Math.max(2, width - w - 4), ty + k * 17, t, "rgba(32,48,86,.55)", "rgba(207,224,255,.7)", f); });
     ctx.restore();
@@ -311,7 +311,7 @@ class RangeBand extends Prim {
       const yy = y(+price); if (yy == null) continue;
       ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = "rgba(245,184,11,.6)"; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x4, yy); ctx.stroke(); ctx.restore();
       const pc = (v) => v == null ? "—" : `${Math.round(v * 100)} %`;
-      const txt = `Prob. de tocar ${fmt(+price, 0)} en 4h: ${pc(t.p["4h"])} · 24h: ${pc(t.p["24h"])} (calibrado, n=${t.n})`, f2 = `600 10px ${FONT}`;
+      const txt = `Prob. de tocar ${fmt(+price, 0)} en 4h: ${pc(t.p["4h"])} · 24h: ${pc(t.p["24h"])} (calibrado, n=${t.n})`, f2 = `600 12px ${FONT}`;
       ctx.font = f2; const w = ctx.measureText(txt).width + 10;
       pill(ctx, Math.max(2, Math.min(x4 + 4, width - w - 2)), yy, txt, "rgba(32,38,52,.92)", "#f5d36b", f2);
     }
@@ -326,25 +326,26 @@ class MicroZones extends Prim {
   nivel(z, star) { return star ? 1 : z.nivel || (z.fuerza >= 0.7 ? 1 : z.fuerza >= 0.5 ? 2 : 3); }
   draw(ctx, { width }) {
     this.rects = [];
-    const k = LY.get("key") && state.snap?.contexto?.nivel_clave, f = (v) => Math.round(v).toLocaleString("en-US"), placed = [];
+    const k = LY.get("key") && state.snap?.contexto?.nivel_clave, f = (v) => Math.round(v).toLocaleString("en-US"), placed = [], px0 = state.snap?.price;
+    const side = (z) => (px0 ? ((z.desde + z.hasta) / 2 <= px0 ? "soporte" : "resistencia") : z.tipo);   // piso/techo según dónde está el precio ahora
     const isStar = (z) => !!(k && k.precio >= z.desde && k.precio <= z.hasta);
     const rows = this.zones.map((z) => { const star = isStar(z); return { z, star, n: this.nivel(z, star), y1: candles.priceToCoordinate(z.hasta), y2: candles.priceToCoordinate(z.desde) }; }).filter((r) => r.y1 != null && r.y2 != null);
     for (const { z, star, n, y1, y2 } of rows) {
-      const c = z.tipo === "soporte" ? COL.buy : COL.sell, h = Math.max(3, y2 - y1), kb = n === 1 ? 0.12 : n === 2 ? 0.04 : 0;
+      const c = side(z) === "soporte" ? COL.buy : COL.sell, h = Math.max(3, y2 - y1), kb = n === 1 ? 0.12 : n === 2 ? 0.04 : 0;
       ctx.fillStyle = `rgba(${c},${0.03 + 0.1 * z.fuerza + kb})`; ctx.fillRect(0, y1, width, h);   // opacidad = confluencia (no probabilidad de rebote)
       ctx.strokeStyle = `rgba(${c},${n === 1 ? 0.95 : n === 2 ? 0.6 : 0.35})`; ctx.lineWidth = n === 1 ? 3 : n === 2 ? 1.5 : 1;
       ctx.setLineDash(z.roto ? [4, 3] : n === 3 ? [2, 3] : []);
       ctx.strokeRect(0, y1, width, h); ctx.setLineDash([]);
-      this.rects.push({ y1, y2: y1 + h, tip: `${z.tipo === "soporte" ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f(z.desde)}–${f(z.hasta)}${star ? " · nivel clave" : ""} · ${(z.razones || []).slice(0, 4).join(" + ")}${z.toques ? " · ×" + z.toques + " toques" : ""}${z.roto ? " · roto" : ""}` });
+      this.rects.push({ y1, y2: y1 + h, tip: `${side(z) === "soporte" ? "Piso" : "Techo"} ${NIVEL_TXT[n]} ${f(z.desde)}–${f(z.hasta)}${star ? " · el más importante" : ""} · ${(z.razones || []).slice(0, 4).join(" + ")}${z.toques ? " · ×" + z.toques + " toques" : ""}${z.roto ? " · roto" : ""}` });
     }
     rows.sort((a, b) => a.n - b.n || b.z.fuerza - a.z.fuerza);   // etiqueta corta; si dos quedan a < 14 px se oculta la del nivel menor
     ctx.textBaseline = "middle"; ctx.textAlign = "left";
     for (const { z, star, n, y1, y2 } of rows) {
       const ym = (y1 + Math.max(y2, y1 + 3)) / 2; if (placed.some((p) => Math.abs(p - ym) < 14)) continue; placed.push(ym);
-      const c = z.tipo === "soporte" ? COL.buy : COL.sell, sr = z.tipo === "soporte" ? "S" : "R";
-      const txt = `${n === 1 ? "★" : ""}${sr}${n}${z.roto ? "×" : ""}`;
-      ctx.font = `${n === 1 ? 700 : 600} ${n === 3 ? 9 : 10}px ${FONT}`;
-      ctx.fillStyle = "rgba(20,24,32,.7)"; ctx.fillRect(3, ym - 7, ctx.measureText(txt).width + 6, 14);   // fondo: que la cuadrícula no tache el texto
+      const c = side(z) === "soporte" ? COL.buy : COL.sell;
+      const txt = side(z) === "soporte" ? "Piso" : "Techo";
+      ctx.font = `${n === 1 ? 700 : 600} 12px ${FONT}`;
+      ctx.fillStyle = "rgba(20,24,32,.75)"; ctx.fillRect(3, ym - 8, ctx.measureText(txt).width + 6, 16);   // fondo: que la cuadrícula no tache el texto
       ctx.fillStyle = `rgba(${c},${n === 3 ? 0.7 : 0.98})`; ctx.fillText(txt, 6, ym);
     }
   }
@@ -364,7 +365,7 @@ class LevelLines extends Prim {
     const placed = [];
     for (const o of kept) {
       if (!o.label || placed.some((y) => Math.abs(y - o.y) < 14)) continue; placed.push(o.y);
-      pill(ctx, width - 4, o.y, o.label, "rgba(20,24,32,.82)", o.color.replace(/,\s*[\d.]+\)$/, ",1)"), `600 10px ${FONT}`, "right");
+      pill(ctx, width - 4, o.y, o.label, "rgba(20,24,32,.82)", o.color.replace(/,\s*[\d.]+\)$/, ",1)"), `600 12px ${FONT}`, "right");
     }
   }
 }

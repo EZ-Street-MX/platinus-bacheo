@@ -28,7 +28,7 @@ const PosTool = (() => {
   }
 
   /* ---- setup de Predecir: cajas finitas (verde = objetivos, roja = stop), zonas grises y etiquetas ---- */
-  const HRS = 36, nf = (v, d = 0) => fmt(v, d), sgn = (v) => (v >= 0 ? "+" : "−");
+  const HRS = 36, nf = (v, d = 0) => fmt(v, d);
   const barSec = () => (typeof TF_MS !== "undefined" && TF_MS[state.tf] ? TF_MS[state.tf] / 1000 : 3600);
   function xRange(b, width) {
     const ts = chart.timeScale(), i0 = idxOfSec(b.t), xs = i0 < 0 ? 0 : ts.logicalToCoordinate(i0);
@@ -44,8 +44,8 @@ const PosTool = (() => {
     ctx.strokeStyle = "rgba(150,160,178,.55)"; ctx.lineWidth = 1; ctx.strokeRect(xa, yy, ww, hh);
   }
   function labelsOf(b, narrow) {
-    const m = money(b), pc = (p) => `${sgn(p / b.entry - 1)}${Math.abs((p / b.entry - 1) * 100).toFixed(2)} %`, r = b.rs || {};
-    const usd = (v) => `${v >= 0 ? "+" : "−"}$${nf(Math.abs(v), 0)}`;
+    const m = money(b), pc = (p) => pctS(tradePct(b.side, b.entry, p)), r = b.rs || {};   // stop = pérdida (−), objetivo = ganancia (+), también en SHORT
+    const usd = (v) => $m(v, 0, true);
     const risk = Math.abs(b.entry - b.sl), rr = risk > 0 ? Math.abs(b.tp - b.entry) / risk : null, rr2 = b.tp2 && risk > 0 ? Math.abs(b.tp2 - b.entry) / risk : null;
     const head0 = b.head || "Entrar", head = head0.includes("→") ? head0 : `${head0} ${nf(b.entry)}`, L = [];
     const full = typeof LY === "undefined" || LY.get("objLbl");     // apagado: etiquetas de ganancia mínimas y discretas
@@ -56,7 +56,7 @@ const PosTool = (() => {
     if (b.tp2) L.push({ k: "tp2", g: 1, t: narrow ? `Ganancia 2 ${nf(b.tp2)} ${pc(b.tp2)} ${usd(m.g2)}` : `Ganancia 2: ${nf(b.tp2)} (${pc(b.tp2)}) · ${usd(m.g2)}${r.tp2 ? " · " + r.tp2 : ""}` });
     L.push({ k: "tp", g: 1, t: narrow ? `Ganancia ${b.tp2 ? "1 " : ""}${nf(b.tp)} ${pc(b.tp)} ${usd(m.g1)}` : `Ganancia${b.tp2 ? " 1" : ""}: ${nf(b.tp)} (${pc(b.tp)}) · ${usd(m.g1)}${r.tp1 ? " · " + r.tp1 : ""}` });
     }
-    L.push({ k: "entry", g: 0, t: narrow ? `Entrar ${nf(b.entry)}` : `${head} · ganas ${rr == null ? "—" : rr.toFixed(1)}× lo que arriesgas · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
+    L.push({ k: "entry", g: 0, t: narrow ? `Entrar ${nf(b.entry)}` : `${head} · ganas ${rr == null ? "—" : rr.toFixed(1)} por cada 1 que arriesgas · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
     L.push({ k: "sl", g: -1, t: narrow ? `Stop ${nf(b.sl)} ${usd(-m.loss)}` : `Salir si pierde: ${nf(b.sl)} (${pc(b.sl)}) · ${usd(-m.loss)}${r.stop ? " · " + r.stop : ""}` });
     return L;
   }
@@ -92,31 +92,42 @@ const PosTool = (() => {
       const line = (yy, col, w, dash) => { ctx.save(); ctx.setLineDash(dash || []); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(width, yy); ctx.stroke(); ctx.restore(); };
       line(yT, "#16c784", 1.5); line(yS, "#f0465a", 1.5); line(yE, "#e8ebf0", 1.5, [6, 3]);
       // liquidación aproximada (solo si cae dentro de la vista)
-      const yL = y(m.liq); if (yL != null && yL > 0 && yL < height) { line(yL, "#ff8c1a", 1, [2, 3]); pill(ctx, x0 + 6, yL, `liq ≈ ${fmt(m.liq, 0)}`, "rgba(255,140,26,.9)", "#111"); }
+      const yL = y(m.liq); if (yL != null && yL > 0 && yL < height) { line(yL, "#ff8c1a", 1, [2, 3]); pill(ctx, x0 + 6, yL, `Liq ${fmt(m.liq, 0)}`, "rgba(255,140,26,.9)", "#111"); }
       // etiquetas (a la izquierda de la caja, siempre visibles aunque la caja empiece fuera de la vista)
-      const lx = Math.min(Math.max(x0, 0) + 6, Math.max(6, width - 230));
-      const sg = (v) => (v >= 0 ? "+" : "−") + "$" + fmt(Math.abs(v), 2);
-      pill(ctx, lx, yT + (up ? 11 : -11), `TP ${m.tpPct >= 0 ? "+" : ""}${m.tpPct.toFixed(2)}% · ${sg(m.gain)}`, "rgba(22,199,132,.95)", "#06140d");
-      pill(ctx, lx, yS + (up ? -11 : 11), `SL ${m.slPct >= 0 ? "+" : ""}${m.slPct.toFixed(2)}% · ${sg(-m.loss)}`, "rgba(240,70,90,.95)", "#fff");
-      pill(ctx, lx, yE - 0, `${up ? "LONG" : "SHORT"} ×${m.lev} · R:R ${m.rr == null ? "—" : m.rr.toFixed(2)}`, "rgba(40,46,58,.96)", "#fff");
+      const lx = Math.min(Math.max(x0, 0) + 6, Math.max(6, width - 250));
+      const sg = (v) => $m(v, 2, true);
+      pill(ctx, lx, yT + (up ? 13 : -13), `Obj ${pctS(tradePct(P.side, P.entry, P.tp))} · ${sg(m.gain)}`, "rgba(22,199,132,.95)", "#06140d");
+      pill(ctx, lx, yS + (up ? -13 : 13), `Stop ${pctS(tradePct(P.side, P.entry, P.sl))} · ${sg(-m.loss)}`, "rgba(240,70,90,.95)", "#fff");
+      pill(ctx, lx, yE - 0, `${up ? "LONG" : "SHORT"} ×${m.lev} · ganas ${m.rr == null ? "—" : m.rr.toFixed(1)} por cada 1`, "rgba(40,46,58,.96)", "#fff");
       // agarraderas (dedo): píldoras a la derecha
-      const grip = (yy, col, txt) => { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(width - 34, yy - 8, 30, 16, 8) : ctx.rect(width - 34, yy - 8, 30, 16); ctx.fill();
-        ctx.fillStyle = "#fff"; ctx.font = `700 9px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, width - 19, yy + 0.5); };
-      grip(yT, "rgba(22,199,132,.95)", "TP"); grip(yS, "rgba(240,70,90,.95)", "SL"); grip(yE, "rgba(80,90,110,.98)", "E");
+      const grip = (yy, col, txt) => { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(width - 48, yy - 9, 44, 18, 9) : ctx.rect(width - 48, yy - 9, 44, 18); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, width - 26, yy + 0.5); };
+      grip(yT, "rgba(22,199,132,.95)", "Obj"); grip(yS, "rgba(240,70,90,.95)", "Stop"); grip(yE, "rgba(80,90,110,.98)", "Entr");
     }
   }
   const prim = new PosPrim();
   /* marcas de precio en el eje derecho (sin texto) para el setup mostrado */
   let axL = [], axKey = "";
+  /* marcas del eje de precios: si dos quedan a < 14 px se oculta la menos importante (entrada > stop > objetivo 1 > objetivo 2) */
+  function axisDedupe() {
+    const keep = [];
+    for (const o of axL) {
+      const y = candles.priceToCoordinate(o.price), show = y != null && !keep.some((k) => Math.abs(k - y) < 14);
+      if (show) keep.push(y);
+      if (o.vis !== show) { o.vis = show; try { o.line.applyOptions({ axisLabelVisible: show }); } catch (e) { /* */ } }
+    }
+  }
   function syncAxis() {
     const v = typeof LY === "undefined" ? [] : shown(), b = v[0], key = b ? [b.entry, b.sl, b.tp, b.tp2 || 0].join("|") : "";
     if (key === axKey) return; axKey = key;
-    axL.forEach((l) => { try { candles.removePriceLine(l); } catch (e) { /* */ } }); axL = [];
+    axL.forEach((o) => { try { candles.removePriceLine(o.line); } catch (e) { /* */ } }); axL = [];
     if (!b) return;
     for (const [pr, col] of [[b.entry, "rgba(200,206,218,.55)"], [b.sl, "rgba(240,70,90,.6)"], [b.tp, "rgba(22,199,132,.6)"], [b.tp2, "rgba(22,199,132,.4)"]])
-      if (pr > 0) axL.push(candles.createPriceLine({ price: pr, color: col, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: "" }));
+      if (pr > 0) axL.push({ price: pr, vis: true, line: candles.createPriceLine({ price: pr, color: col, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: "" }) });
   }
-  const upd = prim.update.bind(prim); prim.update = () => { try { syncAxis(); } catch (e) { /* */ } upd(); };
+  const upd = prim.update.bind(prim); prim.update = () => { try { syncAxis(); axisDedupe(); } catch (e) { /* */ } upd(); };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => { try { axisDedupe(); } catch (e) { /* */ } });
+  setInterval(() => { try { if (axL.length) axisDedupe(); } catch (e) { /* */ } }, 700);   // el eje de precios cambia de escala sin avisar
   let attached = false;
   function attach(on) {
     on = on || SB.length > 0;
@@ -129,13 +140,13 @@ const PosTool = (() => {
     const el = $("posHud"); if (!el) return;
     if (!active || !P) { el.hidden = true; return; }
     el.hidden = false;
-    const m = metrics(), sg = (v) => (v >= 0 ? "+" : "−") + "$" + fmt(Math.abs(v), 2), up = P.side > 0;
+    const m = metrics(), sg = (v) => $m(v, 2, true), up = P.side > 0;
     el.innerHTML = `<div class="ph-row"><span class="tag ${up ? "up" : "down"}">${up ? "LONG" : "SHORT"}</span>
       <span>Entrada <b>${fmt(P.entry, 1)}</b></span>
-      <span class="g">TP <b>${fmt(P.tp, 1)}</b> ${m.tpPct >= 0 ? "+" : ""}${m.tpPct.toFixed(2)}% <b>${sg(m.gain)}</b></span>
-      <span class="r">SL <b>${fmt(P.sl, 1)}</b> ${m.slPct >= 0 ? "+" : ""}${m.slPct.toFixed(2)}% <b>${sg(-m.loss)}</b></span>
-      <span>R:R <b>${m.rr == null ? "—" : m.rr.toFixed(2)}</b></span>
-      <span class="o">Liq ≈ <b>${fmt(m.liq, 0)}</b> (${m.liqPct >= 0 ? "+" : ""}${m.liqPct.toFixed(1)}%)</span>
+      <span class="g">Objetivo <b>${fmt(P.tp, 1)}</b> ${pctS(tradePct(P.side, P.entry, P.tp))} <b>${sg(m.gain)}</b></span>
+      <span class="r">Stop <b>${fmt(P.sl, 1)}</b> ${pctS(tradePct(P.side, P.entry, P.sl))} <b>${sg(-m.loss)}</b></span>
+      <span>Ganas <b>${m.rr == null ? "—" : m.rr.toFixed(1)}</b> por cada 1 que arriesgas</span>
+      <span class="o">Te liquidan en <b>${fmt(m.liq, 0)}</b> (${pctS(tradePct(P.side, P.entry, m.liq), 1)})</span>
       <span class="muted">$${fmt(m.margin, 0)} ×${m.lev} · comisión est. incluida</span></div>
       ${m.liqBeforeSl ? '<div class="msg peligro">Con este apalancamiento te liquidan ANTES de tocar el stop.</div>' : ""}
       <div class="row-btns"><button class="btn" data-pos="flip">⇄ Invertir</button><button class="btn ghost" data-pos="del">Borrar</button></div>`;

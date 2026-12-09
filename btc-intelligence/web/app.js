@@ -12,6 +12,10 @@ const state = { tf: "5m", times: [], advice: null, expert: localStorage.getItem(
 const NF = {};
 const fmt = (x, d = 1) => (x == null || isNaN(x)) ? "—" : (NF[d] || (NF[d] = new Intl.NumberFormat("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }))).format(x);
 const usd = (x) => x == null ? "—" : x >= 1e9 ? `$${(x / 1e9).toFixed(2)} B` : x >= 1e6 ? `$${(x / 1e6).toFixed(2)} M` : x >= 1e3 ? `$${(x / 1e3).toFixed(0)} K` : `$${x.toFixed(0)}`;
+// Dinero y porcentajes con un solo formato: "−$1.75", "+$9.00", "+0.72 %" / "−0.72 %" (signo en el sentido de la operación: stop = pérdida, objetivo = ganancia, también en SHORT).
+const $m = (x, d = 2, plus = false) => (x == null || isNaN(x)) ? "—" : `${x <= -(0.5 / 10 ** d) ? "−" : plus ? "+" : ""}$${fmt(Math.abs(x), d)}`;
+const pctS = (x, d = 2) => `${x <= -(0.5 / 10 ** d) ? "−" : "+"}${Math.abs(x).toFixed(d)} %`;
+const tradePct = (side, ref, v) => (v / ref - 1) * 100 * side;   // side: +1 largo, −1 corto
 const p2 = (n) => (n < 10 ? "0" : "") + n;
 const hhmmss = (t) => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -45,12 +49,12 @@ const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit
 /* ---------------- capas de la gráfica: un interruptor por elemento dibujado (menú "Capas", estado en localStorage "layers4") ---------------- */
 const LY = (() => {
   const G = [
-    ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles (como Binance)"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
-      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de Ganancia 1 y 2"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
-    ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Proyección (abanico de precio)"],
-      ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
-    ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
-    ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
+    ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles"], ["mypos", "Mi operación (entrada, stop, objetivo)"], ["key", "Piso o techo más importante"], ["micro", "Piso y techo cercanos"],
+      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"]]],
+    ["Niveles", [["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["range", "Rango probable (abanico de precio)"],
+      ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
+    ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
+    ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
   const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
@@ -77,7 +81,7 @@ const LY = (() => {
 /* ---------------- gráfica de velas + CVD ---------------- */
 const chart = LC.createChart($("chart"), {
   autoSize: true,
-  layout: { background: { color: "#141820" }, textColor: C.muted, fontSize: 11, panes: { separatorColor: C.line } },
+  layout: { background: { color: "#141820" }, textColor: C.muted, fontSize: 12, panes: { separatorColor: C.line } },
   grid: { vertLines: { color: "#1b2029" }, horzLines: { color: "#1b2029" } },
   rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line, timeVisible: true, secondsVisible: true, rightOffset: 6 },
   crosshair: { mode: 0 },
@@ -105,7 +109,7 @@ const mv = { on: false };
 function chartVertPaint() {
   const manual = !chart.priceScale("right").options().autoScale;
   $("mvBtn").classList.toggle("on", mv.on); $("mvBtn").setAttribute("aria-pressed", mv.on ? "true" : "false");
-  $("mvBtn").textContent = mv.on ? "Fijar" : "Mover"; $("autoBtn").classList.toggle("on", !manual);
+  $("mvBtn").textContent = mv.on ? "Fijar gráfica" : "Mover gráfica"; $("autoBtn").classList.toggle("on", !manual);
   $("chart").classList.toggle("mv", mv.on);
 }
 $("mvBtn").onclick = () => { mv.on = !mv.on; chart.applyOptions({ handleScroll: { vertTouchDrag: mv.on } }); chartVertPaint(); };
@@ -216,15 +220,21 @@ function microShown() {   // zonas 1-5m a dibujar: las más cercanas arriba y ab
   const below = z.filter((x) => mid(x) <= px).sort((a, b) => dist(a) - dist(b))[0], above = z.filter((x) => mid(x) > px).sort((a, b) => dist(a) - dist(b))[0];
   return [below, above].filter(Boolean);
 }
+/* piso/techo según dónde está el precio AHORA (el servidor puede traer el tipo de hace unos segundos); "cruzado" solo si el precio quedó del lado contrario */
+function nkInfo(k, px) {
+  if (!px) return { tipo: k.tipo, cruzado: !!k.roto };
+  return { tipo: k.precio > px ? "resistencia" : "soporte", cruzado: (k.tipo === "soporte" && px < k.precio) || (k.tipo === "resistencia" && px > k.precio) };
+}
 function rebuildLines() {
   const lp = window.levelPrim; if (!lp) return;
   const it = [], snap = state.snap, c = snap?.contexto, px = snap?.price, zs = microShown(), tol = px ? px * 0.0004 : 0;
   const near = (a, b) => Math.abs(a - b) <= tol, inZone = (v) => zs.some((z) => v >= z.desde - tol && v <= z.hasta + tol);
-  if (LY.get("mypos")) for (const l of state.posData || []) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) it.push({ price: l.price, color: st[0], w: 1.5, dash: st[1] ? [5, 4] : [], label: ({ entrada: "E", stop: "SL", objetivo: "TP", liquidacion: "Liq" })[l.kind] || "", pr: 100, tip: String(l.label || l.kind) }); }
+  if (LY.get("mypos")) for (const l of state.posData || []) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) it.push({ price: l.price, color: st[0], w: 1.5, dash: st[1] ? [5, 4] : [], label: ({ entrada: "Entr", stop: "Stop", objetivo: "Obj", liquidacion: "Liq" })[l.kind] || "", pr: 100, tip: String(l.label || l.kind) }); }
   const k = c && c.nivel_clave;
-  if (LY.get("key") && k && !inZone(k.precio)) {   // si coincide con una zona dibujada, la zona lleva la marca ★ y no se repite la línea
+  const nk = k && nkInfo(k, px);
+  if (LY.get("key") && k && !inZone(k.precio) && !zs.some((z) => ((z.desde + z.hasta) / 2 <= px) === (nk.tipo === "soporte"))) {   // si ya hay zona dibujada de ese lado (o la clave está dentro de una), no se repite: 1 piso + 1 techo
     const rz = (k.razones || []).join(" + ");
-    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 3, dash: k.roto ? [5, 4] : [], label: `★${k.tipo === "soporte" ? "S1" : "R1"}`, pr: 80, tip: `${k.tipo === "soporte" ? "Soporte" : "Resistencia"} fuerte (nivel 1, nivel clave)${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+    it.push({ price: k.precio, color: `rgba(${NK_COL[nk.tipo]},.8)`, w: 3, dash: nk.cruzado ? [5, 4] : [], label: nk.tipo === "soporte" ? "Piso" : "Techo", pr: 80, tip: `${nk.tipo === "soporte" ? "Piso" : "Techo"} importante${nk.cruzado ? " (el precio ya lo cruzó)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
   }
   const p = state.advice && state.advice.plan;
   if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
@@ -238,7 +248,7 @@ function rebuildLines() {
     if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true, 3])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false, 3])); }
     for (const [v, sup, n] of cand) {   // nivel 2 medio: línea media sólida; nivel 3 menor: fina punteada
       if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => (o.pr === 30 || o.pr === 40) && near(o.price, v))) continue;
-      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: `${sup ? "S" : "R"}${n}`, pr: n === 2 ? 40 : 30, tip: `${sup ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f0(v)}` });
+      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: sup ? "Piso" : "Techo", pr: n === 2 ? 40 : 30, tip: `${sup ? "Piso" : "Techo"} ${NIVEL_TXT[n]} ${f0(v)}` });
     }
   }
   if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: "", pr: 10, tip: String(x.label) });
@@ -248,10 +258,12 @@ const setLevels = () => rebuildLines();
 function renderNivelClave(c) {
   const el = $("heroKey"), k = c && c.nivel_clave;
   if (!k) { el.hidden = true; el.textContent = ""; return; }
-  const d = k.distancia_pct, rz = (k.razones || []).join(" + ");
+  const px = state.lastPrice || state.snap?.price, nk = nkInfo(k, px), rz = (k.razones || []).join(" + ");
+  const d = px ? (k.precio / px - 1) * 100 : k.distancia_pct;
   el.hidden = false;
-  el.className = `hero-key ${k.tipo}${k.cerca ? " near" : ""}${k.roto ? " broke" : ""}`;
-  el.textContent = `Nivel clave: $${fmt(k.precio, 0)} ${k.tipo}${k.roto ? " (roto)" : ""} (${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${rz ? " · " + rz : ""}${k.cerca && !k.roto ? " · ¡cerca!" : ""}`;
+  el.className = `hero-key ${nk.tipo}${k.cerca ? " near" : ""}${nk.cruzado ? " broke" : ""}`;
+  const tx = k.texto ? String(k.texto).replace(/-(?=\d)/g, "−") : `(${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${nk.cruzado ? " · el precio ya lo cruzó" : ""}`;   // texto coherente del servidor
+  el.textContent = `${nk.tipo === "soporte" ? "Piso" : "Techo"} importante: $${fmt(k.precio, 0)} · ${tx}${rz ? " · " + rz : ""}${k.cerca && !nk.cruzado ? " · ¡cerca!" : ""}`;
 }
 
 /* ---- aprendizaje (snapshot.aprendizaje): conteos reales de aciertos, sin porcentajes inventados ---- */
@@ -271,19 +283,18 @@ function renderMicro() {
   rebuildLines();
   if (!el) return;
   const mid = (x) => (x.desde + x.hasta) / 2, pct = (x) => (px >= x.desde && px <= x.hasta ? 0 : (px > x.hasta ? x.hasta : x.desde) / px * 100 - 100);
-  const near = (t) => z.filter((x) => x.tipo === t).sort((a, b) => Math.abs(mid(a) - px) - Math.abs(mid(b) - px))[0];
-  const s = near("soporte"), r = near("resistencia");
+  const s = z.filter((x) => mid(x) <= px).sort((a, b) => Math.abs(mid(a) - px) - Math.abs(mid(b) - px))[0], r = z.filter((x) => mid(x) > px).sort((a, b) => Math.abs(mid(a) - px) - Math.abs(mid(b) - px))[0];
   if (!px || (!s && !r)) { el.hidden = true; el.textContent = ""; return; }
-  const rg = (x) => `${fmt(x.desde, 0)}–${fmt(x.hasta, 0)} (${pct(x) > 0 ? "+" : pct(x) < 0 ? "−" : ""}${Math.abs(pct(x)).toFixed(2)} %)`;
+  const rg = (x) => `${fmt(x.desde, 0)}–${fmt(x.hasta, 0)} ${Math.abs(pct(x)) < 0.005 ? "(el precio está dentro)" : `(${pct(x) > 0 ? "+" : "−"}${Math.abs(pct(x)).toFixed(2)} %)`}`;
   el.hidden = false;
-  el.textContent = `Apoyo más cercano: ${s ? rg(s) : "sin zona clara"} · Resistencia: ${r ? rg(r) : "sin zona clara"}`;
-  const nt = document.createElement("small"); nt.className = "muted"; nt.style.cssText = "display:block;font-weight:400;opacity:.7"; nt.textContent = "Zonas de referencia (confluencia, no probabilidad): no comprobado que reboten más que al azar"; el.appendChild(nt);
+  el.textContent = `Piso más cercano: ${s ? rg(s) : "no hay cerca"} · Techo más cercano: ${r ? rg(r) : "no hay cerca"}`;
+  const nt = document.createElement("small"); nt.className = "muted"; nt.style.cssText = "display:block;font-weight:400;opacity:.7"; nt.textContent = "Zonas de referencia: no está comprobado que el precio rebote en ellas más que al azar"; el.appendChild(nt);
 }
 
 /* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; capa "mypos" ---- */
 function syncPosLines(lines) { state.posData = lines || state.posData || []; rebuildLines(); }
-function paintPosToggle() { document.querySelectorAll(".posToggle").forEach((b) => { b.setAttribute("aria-pressed", LY.get("mypos") ? "true" : "false"); b.style.opacity = LY.get("mypos") ? "1" : ".5"; }); }
-document.querySelectorAll(".posToggle").forEach((b) => { b.onclick = () => LY.set("mypos", !LY.get("mypos")); });
+function paintPosToggle() { document.querySelectorAll(".posToggle input").forEach((i) => { i.checked = LY.get("mypos"); }); }
+document.querySelectorAll(".posToggle input").forEach((i) => { i.onchange = () => LY.set("mypos", i.checked); });
 paintPosToggle();
 function applyLy() {   // aplica las capas que viven en app.js (las de tools.js escuchan LY por su cuenta)
   volume.applyOptions({ visible: LY.get("vol") });
@@ -305,9 +316,16 @@ function refreshMarkers() {
 }
 
 
+const TF_EXTRA = ["5s", "15s", "4h", "1d"];
+function tfPaint(tf) {
+  document.querySelectorAll("#tfs button[data-tf]").forEach((b) => b.classList.toggle("on", b.dataset.tf === tf));
+  if (TF_EXTRA.includes(tf)) { $("tfExtra").hidden = false; $("tfMore").setAttribute("aria-expanded", "true"); }
+}
 $("tfs").addEventListener("click", (e) => {
-  const tf = e.target.dataset.tf; if (!tf) return;
-  [...$("tfs").children].forEach((b) => b.classList.toggle("on", b === e.target));
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "tfMore") { const x = $("tfExtra"); x.hidden = !x.hidden; b.setAttribute("aria-expanded", x.hidden ? "false" : "true"); return; }
+  const tf = b.dataset.tf; if (!tf) return;
+  tfPaint(tf); try { localStorage.setItem("tf", tf); } catch (e2) { /* */ }
   loadChart(tf);
 });
 
@@ -513,7 +531,7 @@ function renderLists(s) {
 }
 
 function renderHeader(s) {
-  $("simBanner").hidden = s.mode !== "sim";
+  $("simBanner").hidden = s.mode !== "sim"; document.body.classList.toggle("sim", s.mode === "sim");
   const f = s.funding || {};
   $("funding").innerHTML = f.rate != null ? `<span style="color:${f.rate > 0.0003 ? C.down : f.rate < -0.0003 ? C.up : "inherit"}">${(f.rate * 100).toFixed(4)}%</span>` : "—";
   $("oi").textContent = s.oi ? `${fmt(s.oi, 0)} BTC` : "—";
@@ -606,7 +624,7 @@ function predClear() {
   $("predPanel").hidden = true; $("predPanel").innerHTML = ""; predPaint();
 }
 function drawPred() { if (typeof PosTool !== "undefined") PosTool.prim.update(); }   // las cajas se anclan a la hora: sobreviven al cambio de temporalidad
-function predStatsTxt(st) { return st && st.n ? `${st.aciertos} de ${st.n} predicciones llegaron al objetivo` : "aún sin historial"; }
+function predStatsTxt(st) { if (state.snap && state.snap.mode === "sim") return ""; return st && st.n ? `${st.aciertos} de ${st.n} planes llegaron al objetivo` : "aún sin historial"; }
 async function predStats() {
   try { const st = await (await fetch("/api/predictions/stats")).json(); $("predStats").textContent = predStatsTxt(st); return st; } catch (e) { return null; }
 }
@@ -618,20 +636,42 @@ function predBoxes(p) {
     tag: e.tecnico ? "setup técnico" : null, zona: e.zona,
     rs: { stop: (e.stop_reason || "").replace(/ \+ margen$/, ""), tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
 }
+/* el panel de Predecir envejece: muestra su antigüedad y se marca "caducado" si el precio cruzó su stop/objetivo o se alejó de la entrada;
+   si apunta a la dirección contraria al plan de Analizar, solo se dibuja el de Analizar y aquí se remite a él */
+function predEst(p) {
+  const e = (p.escenarios || []).find((x) => x.operable), px = state.lastPrice;
+  const mins = Math.max(0, Math.floor((Date.now() - (p.creado_ms || p.t)) / 60000)), age = mins < 1 ? "hace segundos" : mins < 60 ? `hace ${mins} min` : `hace ${Math.floor(mins / 60)} h ${mins % 60} min`;
+  let stale = "";
+  if (e && px) {
+    const risk = Math.abs(e.entry - e.stop);
+    if ((e.dir > 0 && px <= e.stop) || (e.dir < 0 && px >= e.stop)) stale = "el precio ya cruzó su stop";
+    else if (e.tp1 && ((e.dir > 0 && px >= e.tp1) || (e.dir < 0 && px <= e.tp1))) stale = "el precio ya pasó su objetivo";
+    else if (e.tipo === "ahora" && risk > 0 && Math.abs(px - e.entry) > risk) stale = "el precio se alejó de la entrada";
+  }
+  if (p.estado === "caducado") stale = p.estado_motivo || stale || "ya no está vigente";
+  const pd = plan.data && plan.data.modo !== "condicional" ? plan.data.dir : 0;
+  return { e, age, stale, otro: p.conflicto_con_analizar === true || (p.conflicto_con_analizar == null && !!(e && pd && e.dir && e.dir !== pd)) };
+}
 function predPanel(p) {
-  const el = $("predPanel"), st = p.stats;
+  const el = $("predPanel"), st = p.stats, z = predEst(p);
+  if (z.otro) {
+    el.innerHTML = `<div class="pp-h"><b>Plan</b> <span class="muted">${esc(z.age)}</span></div><p class="muted">Apunta en dirección contraria al plan de Analizar: en la gráfica solo se muestra el de Analizar. Ver plan de Analizar.</p>`;
+    el.hidden = false; return;
+  }
   const lines = (p.texto || []).map((t) => `<p>${esc(t)}</p>`).join("");
-  const nota = (p.escenarios || []).filter((e) => e.tecnico).map(() => `<p class="tag-note">Setup técnico (sin confirmación de tendencia).</p>`).join("");
-  el.innerHTML = `<div class="pp-h"><b>🔮 Plan</b> <span class="muted">${esc(p.dir)} · ${esc(hhmmss(p.t).slice(0, 5))}</span></div>${nota}${lines}
-    <p class="muted pp-st">Historial real: ${esc(predStatsTxt(st))}</p>`;
+  const nota = (p.escenarios || []).filter((e) => e.tecnico).map(() => `<p class="tag-note">Plan técnico (sin confirmación de tendencia).</p>`).join("");
+  const sx = predStatsTxt(st);
+  el.innerHTML = `<div class="pp-h"><b>Plan</b> <span class="muted">${esc(p.dir)} · ${esc(hhmmss(p.t).slice(0, 5))} · ${esc(z.age)}</span>${z.stale ? ` <span class="pp-old">caducado</span>` : ""}</div>${z.stale ? `<p class="pp-oldwhy">Caducado: ${esc(z.stale)}. Pulsa «Analizar ahora» para uno nuevo.</p>` : ""}
+    <div class="${z.stale ? "pp-dim" : ""}">${nota}${lines}</div>${sx ? `<p class="muted pp-st">Historial real: ${esc(sx)}</p>` : ""}`;
   el.hidden = false;
 }
+setInterval(() => { if (pred.data && pred.on) predPanel(pred.data); }, 10000);
 async function predict(restore) {
   const my = ++pred.seq;
   if (!restore && document.body.classList.contains("expert") && !document.querySelector('.grid > .card[data-pane="chart"].show') && matchMedia("(max-width:720px)").matches) showTab("chart");
   if (!restore && matchMedia("(max-width:720px)").matches && !state.expert) document.getElementById("chart").scrollIntoView({ block: "start", behavior: "smooth" });
   if (TF_MS[state.tf] < 36e5) await loadChart("1h");   // las cajas cubren ~36 h: se ven proporcionadas en 1h
-  document.querySelectorAll("#tfs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === state.tf));
+  tfPaint(state.tf);
   let p;
   try { p = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
   if (my !== pred.seq) return;   // se pulsó Borrar/Predecir de nuevo mientras cargaba
@@ -654,7 +694,7 @@ predPaint(); predStats();
 /* ---------------- "Analizar ahora": plan concreto 1m/5m calculado al pulsar (POST /api/analizar); queda fijo hasta nueva pulsación ---------------- */
 const plan = { data: null, sig: "", busy: false };
 const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Ganancia 1 alcanzada", obj2: "Ganancia 2 alcanzada",
-  stop: "Salida por pérdida tocada: el plan falló", cancelado: "Cancelado (se activó el otro lado)" };
+  stop: "Plan anterior: el precio tocó el stop", cancelado: "Plan anterior cancelado (se activó el otro lado)" };
 const planSig = (p) => `${p.id}|${(p.escenarios || []).map((e) => e.estado).join(",")}`;
 function planBoxes(p) {
   return (p.escenarios || []).filter((e) => e.estado !== "cancelado").map((e) => ({
@@ -663,14 +703,14 @@ function planBoxes(p) {
     rs: { stop: e.stop_reason, tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
 }
 function planEsc(e) {
-  const pc = (v) => `${v >= e.entry ? "+" : "−"}${Math.abs((v / e.entry - 1) * 100).toFixed(2)} %`, cls = e.dir > 0 ? "long" : "short";
+  const pc = (v) => pctS(tradePct(e.dir, e.entry, v)), cls = e.dir > 0 ? "long" : "short";
   const t = (c, lb, v) => `<div class="tile ${c}"><label>${lb}</label><b>$${fmt(v, 0)}</b><small>${pc(v)}</small></div>`;
-  const u = e.tamano && e.tamano.ok ? e.tamano : null, usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
+  const u = e.tamano && e.tamano.ok ? e.tamano : null;
   return `<div class="pc-esc ${cls}${e.estado === "cancelado" ? " off" : ""}">
     ${e.condicion ? `<div class="pc-cond"><b>${e.dir > 0 ? "Comprar" : "Vender"}: ${esc(e.condicion)}</b></div>` : ""}
     <div class="plan">${t("", e.tipo === "límite" ? "Entrar (límite)" : e.condicion ? "Entrar (al romper)" : "Entrar (ahora)", e.entry)}${t("stop", "Salir si pierde", e.stop)}${t("tp", "Ganancia 1", e.tp1)}${t("tp", "Ganancia 2", e.tp2)}</div>
-    <p class="pc-rr">Relación ganancia/pérdida tras comisiones: <b>${e.rr1.toFixed(2)}</b> (ganancia 1) · <b>${e.rr2.toFixed(2)}</b> (ganancia 2) · pérdida ${e.riesgo_pct.toFixed(2)} % · comisiones ${e.costo_pct.toFixed(2)} %</p>
-    ${u ? `<p class="pc-size">Tamaño: <b>${u.qty_btc} BTC</b> · margen $${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} ×${fmt(u.apalancamiento, 0)} · pierdes −${usd(u.perdida_usdt)} · ganas +${usd(u.ganancia_usdt)}${u.sin_cuenta ? " <span class='muted'>(por cada 100 USDT)</span>" : ""}</p>` : ""}
+    <p class="pc-rr">Tras comisiones, ganas <b>${e.rr1.toFixed(1)}</b> por cada 1 que arriesgas (ganancia 1) o <b>${e.rr2.toFixed(1)}</b> (ganancia 2) · pérdida máxima −${e.riesgo_pct.toFixed(2)} % · comisiones ${e.costo_pct.toFixed(2)} %</p>
+    ${u ? `<p class="pc-size">Tamaño: <b>${u.qty_btc} BTC</b> · margen $${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} ×${fmt(u.apalancamiento, 0)} · pierdes ${$m(-Math.abs(u.perdida_usdt))} · ganas ${$m(Math.abs(u.ganancia_usdt), 2, true)}${u.sin_cuenta ? " <span class='muted'>(por cada 100 USDT)</span>" : ""}</p>` : ""}
     ${e.prob ? `<p class="pc-prob">Probabilidad de llegar a ganancia 1 en 1 h: <b>${e.prob.p_obj1} %</b> · de tocar la salida por pérdida: <b>${e.prob.p_stop} %</b> <span class="muted">(calibrado)</span></p>` : ""}
     <p class="muted small">Salida: ${esc(e.stop_reason)} · Ganancia 1: ${esc(e.tp_reasons[0])} · Ganancia 2: ${esc(e.tp_reasons[1])}</p></div>`;
 }
@@ -717,17 +757,26 @@ function planRender() {
   $("planHint").hidden = !!p;
   if (!p) { el.hidden = true; return; }
   const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2"].includes(e.estado));
-  const hora = new Date(p.t).toTimeString().slice(0, 8), fc = fin ? (fin.estado === "stop" ? "bad" : "good") : "";
-  const v = p.vale_motivo ? ["bad", "No (mercado lento)"] : (VALE[p.vale] || VALE.no), rrb = Math.max(...p.escenarios.map((e) => e.rr1)), fz = p.modo === "condicional" ? "sin inclinación clara" : p.fuerza;
-  const fu = p.fuertes || {}, fuTxt = `Soporte fuerte: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "—"}</b> · Resistencia fuerte: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "—"}</b>`;
-  el.hidden = false; el.className = `plancard ${cls}${fin ? " fin " + fc : ""}`;
-  el.innerHTML = `<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
+  const hora = new Date(p.t).toTimeString().slice(0, 8), fc = "";
+  const v = p.vale_motivo ? ["bad", "No vale la pena (mercado lento)"] : ({ ok: ["ok", "Vale la pena"], mid: ["mid", "Justo"], bad: ["bad", "No vale la pena"] })[(VALE[p.vale] || VALE.no)[0]];
+  const best = p.escenarios.reduce((a, b) => (b.rr1 > a.rr1 ? b : a)), rrb = best.rr1, fz = p.modo === "condicional" ? "sin dirección clara" : p.fuerza, bu = best.tamano && best.tamano.ok ? best.tamano : null;
+  const md = (x) => $m(Math.abs(x), Math.abs(x) >= 10 ? 0 : 2);
+  const da = best.desde_aqui, vv = da && da.vale_actual ? ({ "sí": "ok", justo: "mid", no: "bad" })[da.vale_actual] : null;
+  if (vv && !p.vale_motivo) { v[0] = vv; v[1] = vv === "ok" ? "Vale la pena" : vv === "mid" ? "Justo" : "No vale la pena"; }   // con el precio de AHORA (el original queda congelado)
+  const pxn = state.lastPrice || p.price, dm = (pct) => { const x = bu ? bu.qty_btc * pxn * pct / 100 : 0; return $m(Math.abs(x), Math.abs(x) >= 10 ? 0 : 2); };
+  const gp = da && bu ? `Desde el precio de ahora: ganas ${dm(da.gana_tp1_pct)} si sale bien · pierdes ${dm(da.pierde_stop_pct)} si sale mal`
+    : da ? `Desde el precio de ahora: ganas ${pctS(da.gana_tp1_pct)} si sale bien · pierdes ${pctS(-da.pierde_stop_pct)} si sale mal`
+    : bu ? `Ganas ${md(bu.ganancia_usdt)} si sale bien · pierdes ${md(bu.perdida_usdt)} si sale mal${bu.sin_cuenta ? ` <small class="muted">(con 100 USDT)</small>` : ""}` : `Ganas ${rrb.toFixed(1)} por cada 1 que arriesgas`;
+  const fu = p.fuertes || {}, fuTxt = `Piso importante: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "no hay cerca"}</b> · Techo importante: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "no hay cerca"}</b>`;
+  el.hidden = false; el.className = `plancard ${cls}${fin ? " fin" : ""}`;
+  el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
     <div class="pc-dir ${cls}">${p.modo === "condicional" ? "ESPERAR" : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
     ${semChip(p.recorrido)}
     ${planFrase(p)}
-    <div class="pc-chips"><span class="chip ${v[0]}">Vale la pena: <b>${v[1]}</b> <small>(ganas ${rrb.toFixed(1)}× lo que arriesgas, tras comisiones)</small></span>
-      <span class="chip">Inclinación: <b>${esc(fz)}</b></span></div>
-    <div class="pc-state ${fc}">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
+    <div class="pc-chips"><span class="chip ${v[0]}">${{ ok: "🟢", mid: "🟡", bad: "🔴" }[v[0]]} <b>${v[1]}</b></span>
+      <span class="chip">Confianza: <b>${esc(fz)}</b></span></div>
+    <p class="pc-gp">${gp}</p>
+    <div class="pc-state">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
     <p class="pc-fuertes">${fuTxt}</p>
     <p class="pc-proy" id="planProy" hidden></p>
     <details class="pc-det"><summary>Ver detalles</summary>
@@ -746,6 +795,7 @@ function planSet(p, fresh) {
   plan.data = p; plan.sig = planSig(p); planRender();
   if (typeof PosTool !== "undefined") PosTool.setSetup(planBoxes(p), "plan");
   if (fresh) LY.set("analisis", true);
+  if (pred.data && pred.on) predPanel(pred.data);
 }
 function planSync(p) { if (planSig(p) !== plan.sig && !plan.busy) planSet(p, false); }   // el servidor lleva el seguimiento de stop/objetivo
 async function analyze() {
@@ -773,7 +823,14 @@ function normDecision(s) {
     cambia: joinTxt(d.cambia_si || d.cambia || d.invalidacion), razones: [].concat(d.razones || d.reasons || []), usdt: st.usdt || null, wait: d.estado === "vigilar" || !!d.tentativo };
 }
 function hhmm(ms) { const t = new Date(ms); return `${p2(t.getHours())}:${p2(t.getMinutes())}`; }
+function renderAuto(s) {
+  const el = $("autoImp"), a = s.automejora; if (!el) return;
+  if (!a || a.estado === "apagado") { el.hidden = true; return; }
+  const d = a.ultimo ? new Date(a.ultimo) : null, f = d && !isNaN(d) ? d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }).replace(".", "") : null;
+  el.hidden = false; el.textContent = `Se mejora solo: ${a.estado}${f ? ` (última revisión ${f})` : ""}`;
+}
 function renderHero(s) {
+  renderAuto(s);
   if (s.analisis && s.analisis.disponible) planSync(s.analisis);
   const a = s.advice, dr = s.direccion, dec = normDecision(s);
   if (!dec && !(a && a.action)) return;
@@ -821,16 +878,16 @@ function renderHero(s) {
   renderAutoSize(usdt);
   if (!prev || (a && (prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)))) setLevels(state.snap?.signals?.["15m"]);
 }
-/* distancia a stop/objetivos desde el precio actual y R:R del plan */
+/* distancia a stop/objetivos desde el precio actual (signo en el sentido de la operación: stop = pérdida, objetivo = ganancia) */
 function renderDist(setup, side, tent) {
   const el = $("heroDist"), px = state.lastPrice, d = side === "long" ? 1 : side === "short" ? -1 : 0;
   if (!setup || !d || !px || setup.stop == null || tent) { el.hidden = true; return; }
-  const pc = (v) => { const x = (v / px - 1) * 100; return `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`; };
+  const pc = (v) => pctS(tradePct(d, px, v));
   const e = setup.entry ?? px, risk = Math.abs(e - setup.stop);
-  const rr = (t) => (risk > 0 ? (Math.abs(t - e) / risk).toFixed(1) : "—");
+  const rr = (t) => (risk > 0 ? `ganas ${(Math.abs(t - e) / risk).toFixed(1)} por cada 1 que arriesgas` : "");
   let h = `<span class="dn">Stop $${fmt(setup.stop, 0)} (${pc(setup.stop)})</span>`;
-  if (setup.tp1 != null) h += `<span class="up">Obj.1 $${fmt(setup.tp1, 0)} (${pc(setup.tp1)}) · R:R ${rr(setup.tp1)}</span>`;
-  if (setup.tp2 != null) h += `<span class="up">Obj.2 $${fmt(setup.tp2, 0)} (${pc(setup.tp2)}) · R:R ${rr(setup.tp2)}</span>`;
+  if (setup.tp1 != null) h += `<span class="up">Objetivo 1 $${fmt(setup.tp1, 0)} (${pc(setup.tp1)}) · ${rr(setup.tp1)}</span>`;
+  if (setup.tp2 != null) h += `<span class="up">Objetivo 2 $${fmt(setup.tp2, 0)} (${pc(setup.tp2)}) · ${rr(setup.tp2)}</span>`;
   el.innerHTML = h; el.hidden = false;
 }
 /* cuenta regresiva al próximo cierre de vela de 15 m (la decisión solo se revisa ahí) + aviso de datos viejos */
@@ -879,67 +936,77 @@ function renderAutoSize(u) {
   const el = $("autoSize");
   if (!u || !(u.margen_usdt > 0)) { el.hidden = true; return; }
   calc.margin = u.margen_usdt; if (u.apalancamiento > 0) calc.lev = u.apalancamiento;
-  const usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
   el.hidden = false;
   el.innerHTML = `<div class="as-h"><b>Tamaño recomendado</b> <span class="muted">${u.sin_cuenta ? "" : "con tu saldo real"}</span></div>
     <div class="as-g"><span>Margen <b class="amt">${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} USDT</b></span><span>Apalanc. <b>×${fmt(u.apalancamiento, 0)}</b></span><span>Tamaño <b class="amt">${u.qty_btc} BTC</b></span>
-      <span>Pierdes <b class="r amt">−${usd(u.perdida_usdt)}</b></span><span>Ganas <b class="g amt">+${usd(u.ganancia_usdt)}</b></span></div>
+      <span>Pierdes <b class="r amt">${$m(-Math.abs(u.perdida_usdt))}</b></span><span>Ganas <b class="g amt">${$m(Math.abs(u.ganancia_usdt), 2, true)}</b></span></div>
     ${u.sin_cuenta ? `<div class="muted small">por cada 100 USDT de saldo · conecta tu Binance para usar tu saldo real</div>` : ""}`;
   if (typeof PosTool !== "undefined") PosTool.prim.update();
 }
 
 /* ---------------- tu cuenta de Binance ---------------- */
-$("eyeBtn").onclick = () => { document.body.classList.toggle("hideamt"); localStorage.setItem("hideamt", document.body.classList.contains("hideamt") ? "1" : "0"); };
+const eyePaint = () => { $("eyeBtn").textContent = document.body.classList.contains("hideamt") ? "Mostrar montos" : "Ocultar montos"; };
+$("eyeBtn").onclick = () => { document.body.classList.toggle("hideamt"); localStorage.setItem("hideamt", document.body.classList.contains("hideamt") ? "1" : "0"); eyePaint(); };
 if (localStorage.getItem("hideamt") === "1") document.body.classList.add("hideamt");
+eyePaint();
 const INCOME = { REALIZED_PNL: "Ganancia/pérdida realizada", FUNDING_FEE: "Funding", COMMISSION: "Comisión", TRANSFER: "Transferencia", INSURANCE_CLEAR: "Liquidación (seguro)" };
 function posCells(me, a, g) {   // stop / objetivo / liquidación de mi operación con % desde el precio y $ de ganancia o pérdida
   const px = me.mark || state.lastPrice || me.entry, q = Math.abs(me.amt), sd = me.amt > 0 ? 1 : -1, oo = a.open_orders || [];
   const st = oo.find((o) => /STOP/.test(o.type) && !/TAKE/.test(o.type)), tp = oo.find((o) => /TAKE_PROFIT/.test(o.type));
-  const cell = (n, lvl, col) => {
-    if (!(lvl > 0)) return `<span>${n}<b>—</b></span>`;
-    const pc = (lvl / px - 1) * 100, d = (lvl - me.entry) * sd * q;
-    return `<span>${n}<b style="color:${col}">${fmt(lvl, 0)}</b><i>${pc >= 0 ? "+" : ""}${fmt(pc, 2)}% · ${d >= 0 ? "+" : "−"}$${fmt(Math.abs(d), 2)}</i></span>`;
+  const cell = (n, lvl, col, none) => {
+    if (!(lvl > 0)) return `<span>${n}<b class="muted">${none || "no puesto"}</b></span>`;
+    const pc = tradePct(sd, px, lvl), d = (lvl - me.entry) * sd * q;   // % en el sentido de la operación: stop = pérdida, objetivo = ganancia
+    return `<span>${n}<b style="color:${col}">${fmt(lvl, 0)}</b><i>${pctS(pc)} · <span class="amt">${$m(d, 2, true)}</span></i></span>`;
   };
-  return cell(st ? "Tu stop" : "Stop sugerido", st ? st.stopPrice : g.suggested_stop, C.down) + cell("Objetivo", tp ? tp.stopPrice : 0, C.up) + cell("Liquidación", me.liq, C.warn);
+  return cell(st ? "Tu stop" : "Stop sugerido", st ? st.stopPrice : g.suggested_stop, C.down) + cell("Objetivo", tp ? tp.stopPrice : 0, C.up, "no puesto") + cell("Te liquidan en", me.liq, C.warn, "—");
 }
 function renderAccount(a) {
   const body = $("acctBody");
   const pb = $("heroPos");
+  const hp = (v) => { if (!!state.hasPos !== v) { state.hasPos = v; if (plan.data) planRender(); } };
   if (!a || !a.configured) {
-    body.innerHTML = `<div class="empty">No conectada. Conéctala para ver tu saldo, tus posiciones y tus movimientos en tiempo real, y para que el asistente vigile tu stop.</div>
+    body.innerHTML = `<div class="empty">No conectada. Conéctala para ver tu saldo, tu operación y tus movimientos en tiempo real, y para que el asistente vigile tu stop.</div>
       <button class="btn primary" onclick="document.getElementById('connect').hidden=false">Cómo conectar (solo lectura)</button>`;
-    pb.hidden = true; return;
+    $("acctSum").textContent = "Mi cuenta (sin conectar)";
+    pb.hidden = true; hp(false); return;
   }
   if (a.status !== "ok") {
     body.innerHTML = `<div class="msg ${a.status === "rechazada" ? "peligro" : "info"}">${a.status === "rechazada" ? "⛔ Clave rechazada: " : a.status === "error" ? "Error: " : "Verificando permisos de la clave…"}${esc(a.msg || "")}</div>`;
-    pb.hidden = true; return;
+    $("acctSum").textContent = "Mi cuenta";
+    pb.hidden = true; hp(false); return;
   }
   const pos = (a.positions || []);
+  const me = pos.find((p) => p.symbol === (state.snap?.symbol || "BTCUSDT"));
   const mv = [...(a.trades || []).map((t) => ({ t: t.t, txt: `${t.side === "BUY" ? "Compra" : "Venta"} ${t.qty} BTC a ${fmt(t.price, 1)}`, v: t.pnl - (t.fee_asset === "USDT" ? t.fee : 0) })),
     ...(a.income || []).filter((x) => x.type !== "COMMISSION" && x.type !== "REALIZED_PNL").map((x) => ({ t: x.t, txt: INCOME[x.type] || x.type, v: x.amount }))]
     .sort((x, y) => y.t - x.t).slice(0, 15);
   const ord = (a.open_orders || []).map((o) => `<div class="li"><span class="t">${esc(({STOP_MARKET: "Stop", STOP: "Stop", TRAILING_STOP_MARKET: "Stop móvil", TAKE_PROFIT_MARKET: "Objetivo", TAKE_PROFIT: "Objetivo", LIMIT: "Límite", MARKET: "Mercado"})[o.type] || o.type)}</span><span>${o.side === "BUY" ? "Compra" : "Venta"} ${o.qty || ""} ${o.stopPrice ? "· activa en " + fmt(o.stopPrice, 0) : o.price ? "· a " + fmt(o.price, 0) : ""}</span><span></span></div>`).join("");
+  $("acctSum").innerHTML = `Mi cuenta (saldo <span class="amt">$${fmt(a.wallet, 0)}</span>)`;
+  // lo de la operación abierta (posición, PnL, stop, objetivo) vive solo en la tarjeta "Mi operación": aquí no se repite
   body.innerHTML = `${a.demo ? '<div class="msg riesgo">CUENTA DEMO sintética (modo simulador)</div>' : ""}
     ${a.ip_restricted === false ? '<div class="msg riesgo">Tu clave no está restringida a tu IP. Es recomendable restringirla en Binance.</div>' : ""}
-    <div class="kp"><div class="vbox"><h4>Saldo futuros</h4><div class="v amt">$${fmt(a.wallet, 2)}</div></div>
+    <div class="kp"><div class="vbox"><h4>Saldo</h4><div class="v amt">$${fmt(a.wallet, 2)}</div></div>
       <div class="vbox"><h4>Disponible</h4><div class="v amt">$${fmt(a.available, 2)}</div></div>
-      <div class="vbox"><h4>PnL abierto</h4><div class="v amt" style="color:${a.unrealized >= 0 ? C.up : C.down}">${a.unrealized >= 0 ? "+" : ""}$${fmt(a.unrealized, 2)}</div></div></div>
-    ${pos.length ? pos.map((p) => `<div class="li"><span class="t">${esc(p.symbol)}</span><span><span class="tag ${p.amt > 0 ? "up" : "down"}">${p.amt > 0 ? "LONG" : "SHORT"}</span>
-      <span class="amt">${Math.abs(p.amt)}</span> · ×${p.leverage || "?"} · entrada ${fmt(p.entry, 1)} · liq. ${p.liq ? fmt(p.liq, 0) : "—"}</span>
-      <b class="amt" style="color:${p.pnl >= 0 ? C.up : C.down}">${p.pnl >= 0 ? "+" : ""}${fmt(p.pnl, 2)}</b></div>`).join("") : '<div class="empty">Sin posiciones abiertas.</div>'}
-    <div class="card-h sub"><h3>Órdenes abiertas</h3></div>${ord || '<div class="empty">Ninguna.</div>'}
+      ${me ? "" : `<div class="vbox"><h4>Ganancia abierta</h4><div class="v amt" style="color:${a.unrealized >= 0 ? C.up : C.down}">${$m(a.unrealized, 2, true)}</div></div>`}</div>
+    ${me ? "" : `${pos.length ? "" : '<div class="empty">Sin operación abierta.</div>'}<div class="card-h sub"><h3>Órdenes abiertas</h3></div>${ord || '<div class="empty">Ninguna.</div>'}`}
     <div class="card-h sub"><h3>Movimientos recientes</h3></div>
-    <div class="list">${mv.map((m) => `<div class="li"><span class="t">${hhmmss(m.t)}</span><span>${esc(m.txt)}</span><b class="amt" style="color:${m.v >= 0 ? C.up : C.down}">${m.v >= 0 ? "+" : ""}${fmt(m.v, 2)}</b></div>`).join("") || '<div class="empty">Sin movimientos.</div>'}</div>
-    <div class="muted small">Actualizado ${hhmmss(a.updated_ms)} · se actualiza cada 3 s</div>`;
-  // bloque "Tu posición" en el asistente
-  const me = pos.find((p) => p.symbol === (state.snap?.symbol || "BTCUSDT"));
+    <div class="list">${mv.map((m) => `<div class="li"><span class="t">${hhmmss(m.t)}</span><span>${esc(m.txt)}</span><b class="amt" style="color:${m.v >= 0 ? C.up : C.down}">${$m(m.v, 2, true)}</b></div>`).join("") || '<div class="empty">Sin movimientos.</div>'}</div>
+    <div class="muted small">Actualizado ${hhmmss(a.updated_ms)}</div>`;
+  // tarjeta "Mi operación"
+  hp(!!me);
   if (me && a.guidance) {
-    const g = a.guidance;
+    const g = a.guidance, riskUsd = (a.wallet || 0) * (+$("pRisk").value || 1) / 100, lossUsd = Math.max(0, -me.pnl);
+    const msgs = g.messages.map(([k, m]) => {
+      if (/^Tienes stop/.test(m)) return `<div class="okline">✓ ${esc(m.replace(/\.?\s*Bien\.?$/, ""))}</div>`;
+      if (/^Las señales siguen a favor/.test(m)) return `<div class="okline">✓ El mercado sigue a tu favor</div>`;
+      if (/^Las señales se voltearon EN CONTRA/.test(m)) return !g.has_stop || lossUsd > riskUsd ? `<div class="msg riesgo">El mercado ya no te favorece. Revisa tu stop.</div>` : "";
+      if (/^Señales mixtas/.test(m)) return "";
+      return `<div class="msg ${k}">${esc(m)}</div>`;
+    }).join("");
     pb.hidden = false;
-    pb.innerHTML = `<div class="ph"><span>TU POSICIÓN: <span style="color:${me.amt > 0 ? C.up : C.down}">${me.amt > 0 ? "LONG" : "SHORT"}</span> ×${me.leverage || "?"}</span>
-      <span class="pnlv amt" style="color:${me.pnl >= 0 ? C.up : C.down}">${me.pnl >= 0 ? "+" : ""}$${fmt(me.pnl, 2)} <small>(${me.pnl >= 0 ? "+" : ""}${fmt(me.margin > 0 ? me.pnl / me.margin * 100 : 0, 1)}%)</small></span></div>
-      <div class="pg"><span>Entrada<b>${fmt(me.entry, 0)}</b></span>${posCells(me, a, g)}</div>
-      ${g.messages.map(([k, m]) => `<div class="msg ${k}">${esc(m)}</div>`).join("")}`;
+    pb.innerHTML = `<div class="ph"><span>MI OPERACIÓN: <span style="color:${me.amt > 0 ? C.up : C.down}">${me.amt > 0 ? "LONG" : "SHORT"}</span> ×${me.leverage || "?"}</span>
+      <span class="pnlv amt" style="color:${me.pnl >= 0 ? C.up : C.down}">${$m(me.pnl, 2, true)} <small>(${pctS(me.margin > 0 ? me.pnl / me.margin * 100 : 0, 1)})</small></span></div>
+      <div class="pg"><span>Entrada<b>${fmt(me.entry, 0)}</b></span>${posCells(me, a, g)}</div>${msgs}`;
   } else pb.hidden = true;
 }
 
@@ -985,12 +1052,12 @@ async function loadAdvisor() {
     const wr = h.n ? Math.round(h.wins / h.n * 100) : 0;
     $("advStats").innerHTML = `<div class="vbox"><h4>Recomendaciones</h4><div class="v">${h.n}</div></div>
       <div class="vbox"><h4>Ganadoras</h4><div class="v">${h.n ? wr + "%" : "—"}</div></div>
-      <div class="vbox"><h4>Resultado total</h4><div class="v" style="color:${h.net_pct >= 0 ? C.up : C.down}">${h.n ? (h.net_pct >= 0 ? "+" : "") + h.net_pct.toFixed(2) + "%" : "—"}</div></div>`;
+      <div class="vbox"><h4>Resultado total</h4><div class="v" style="color:${h.net_pct >= 0 ? C.up : C.down}">${h.n ? pctS(h.net_pct) : "—"}</div></div>`;
     $("advList").innerHTML = h.items.map((x) => {
-      const res = x.result_pct == null ? '<span class="muted">abierta</span>' : `<b style="color:${x.result_pct >= 0 ? C.up : C.down}">${x.result_pct >= 0 ? "+" : ""}${x.result_pct.toFixed(2)}%</b>`;
+      const res = x.result_pct == null ? '<span class="muted">abierta</span>' : `<b style="color:${x.result_pct >= 0 ? C.up : C.down}">${x.result_pct >= 0 ? "Ganó" : "Perdió"} ${pctS(x.result_pct)}</b>`;
       return `<div class="li adv-li"><span class="t">${new Date(x.open_t).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}<br>${hhmmss(x.open_t)}</span>
-        <span><span class="tag ${x.side > 0 ? "up" : "down"}">${x.side > 0 ? "LONG" : "SHORT"}</span> ${fmt(x.entry, 0)} → ${x.exit ? fmt(x.exit, 0) : "…"} <small class="muted">${esc(x.why || "")}</small></span>${res}</div>`;
-    }).join("") || `<div class="empty">Aún no hay recomendaciones cerradas. Cada vez que el asistente diga COMPRAR o VENDER, aquí verás cómo le fue realmente.</div>`;
+        <span><span class="tag ${x.side > 0 ? "up" : "down"}">${x.side > 0 ? "LONG" : "SHORT"}</span> ${fmt(x.entry, 0)} → ${x.exit ? fmt(x.exit, 0) : "…"} ${state.expert ? `<small class="muted">${esc(x.why || "")}</small>` : ""}</span>${res}</div>`;
+    }).join("") || `<div class="empty">Aún no hay recomendaciones cerradas. Cada vez que el asistente diga COMPRAR o VENDER, aquí verás si ganó o perdió.</div>`;
   } catch (e) { /* reintenta */ }
 }
 
@@ -1172,7 +1239,7 @@ async function load24h() {
 }
 (async function init() {
   connect();
-  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs();
+  const tf0 = localStorage.getItem("tf"); const tfs0 = TF_MS[tf0] ? tf0 : "1m"; tfPaint(tfs0); await loadChart(tfs0); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs();
   if (pred.on) predict(true).then(() => { if (!pred.data) predClear(); });
   setInterval(loadAlerts, 30000); loadTrack(); setInterval(loadTrack, 60000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
