@@ -117,3 +117,7 @@
     aquí): bloques RV=0 → log(EPS) en el HAR; el modelo 15m validado tiene smear 20.9 (sigma ~4x), 1h smear 4.2. Para el
     desarrollador: en `rangecast.fit`/`volmodel.fit_har` excluir filas con y o features <= 1e-12 (ver `primer_paso_bt.limpio`) y
     re-validar. Integración pendiente (coordinador): analizar.py mostrará prob con n_hist y calibracion_error_pp.
+35. **rangecast sin bloques RV=0** (docs/research/rango_v3_rv0.md, `btcintel/research/range_v3_rv0.py`) — pre-registrado: C0 vs HAR
+    con OLS sin filas RV ≤ 1e-12. Ningún empeoramiento; mejora significativa pero minúscula (BTC pinball cierre +0.004 %, máx/mín
+    +0.013 %, Brier toque +0.012 %; ETH Brier +0.13 %, ECE 15m 0.0047→0.0022). Smear 21/221 → ~1.4: `sigma_pct`/`dist_sigma` ahora
+    reales. Se corrigió `rangecast.fit` y se regeneró `validated/rangecast.json`. Guarda en vivo: `sigma_now` = None con tramo plano.

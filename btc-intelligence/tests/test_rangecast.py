@@ -108,3 +108,49 @@ def test_descarta_vela_1m_en_curso():
     assert np.isclose(s_live, s_ok) and np.isclose(s_def, s_ok) and not np.isclose(ref, s_ok)
     s_bad = rc.forecast(b2, flag, "BTCUSDT", px, now_ms=now_closed)["horizontes"]["5m"]["sigma_pct"]
     assert s_bad > s_ok * 1.5                              # si se usara la vela en curso, sigma saltaría
+
+
+def _con_tramo_plano(bars: dict, i0: int, n: int) -> dict:
+    """Copia de velas 1m con n minutos de precio congelado desde i0 (RV = 0 en esos bloques)."""
+    b = {k: np.asarray(v).copy() for k, v in bars.items()}
+    for k in ("c", "h", "l"):
+        b[k][i0:i0 + n] = b["c"][i0 - 1]
+    return b
+
+
+def test_fit_excluye_bloques_rv0_y_smear_sano():
+    bars = vm.synthetic_bars(60 * 24 * 300, 5)
+    sucio = bars
+    for i0 in range(20_000, 400_000, 40_000):           # tramos planos de 20 min (4 bloques RV=0) como mantenimiento
+        sucio = _con_tramo_plano(sucio, i0, 20)
+    for h in (3, 12):
+        ds = rc.dataset(rc.blocks(sucio), h)
+        assert (~rc.limpio(ds["X"], ds["y"])).sum() > 0
+        m = rc.fit(ds)
+        m_ref = rc.fit(rc.dataset(rc.blocks(bars), h))
+        assert m["smear"] < 3 and abs(m["smear"] - m_ref["smear"]) < 0.5       # sin la exclusión el smear se dispara
+        assert np.allclose(m["coef"][1:], m_ref["coef"][1:], atol=0.1)
+
+
+def test_sigma_now_guarda_tramo_plano():
+    m = rc.fit(rc.dataset(_blk(), 3))
+    bars = vm.synthetic_bars(60 * 24 * 10, 9)
+    blk = rc.blocks(bars)
+    s = rc.sigma_now(blk, m)
+    assert s is not None and 0 < s < 0.05
+    plano = rc.blocks(_con_tramo_plano(bars, len(bars["c"]) - 15, 15))     # últimos 15 min congelados
+    assert rc.sigma_now(plano, m) is None
+    flag = {"datos_reales": True, "simbolos": {"BTCUSDT": {"15m": {"usar": True, "modelo": m}}}}
+    b2 = _con_tramo_plano(bars, len(bars["c"]) - 21, 21)        # forecast descarta la vela en curso
+    px = float(b2["c"][-1])
+    assert rc.forecast(b2, flag, "BTCUSDT", px, {"x": px * 1.01}) is None          # no se muestra toque con sigma absurda
+    assert rc.forecast(bars, flag, "BTCUSDT", float(bars["c"][-1]), {"x": px * 1.01}) is not None
+
+
+def test_validado_sin_smear_absurdo():
+    import json
+    from pathlib import Path
+    m = json.loads((Path(rc.__file__).parent / "validated" / "rangecast.json").read_text())
+    for s, d in m["simbolos"].items():
+        for name, v in d.items():
+            assert v["modelo"]["smear"] < 3, (s, name, v["modelo"]["smear"])

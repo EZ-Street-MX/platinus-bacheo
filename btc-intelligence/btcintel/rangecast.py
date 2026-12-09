@@ -18,6 +18,8 @@ QC = (0.10, 0.25, 0.50, 0.75, 0.90)   # cuantiles del retorno log de CIERRE futu
 GRID = np.round(np.arange(0.1, 4.01, 0.1), 2)
 STEP = 12                      # orígenes cada 1 h (menos autocorrelación y coste)
 MIN_FIT = 300
+RV_MIN = 1e-12                 # RV de bloque <= esto = plano/mantenimiento: log(EPS) = -32 rompe HAR y smear (rango_v3_rv0.md)
+LOG_RV_MIN = float(np.log(RV_MIN))
 
 
 def blocks(bars: dict) -> dict:
@@ -65,8 +67,13 @@ def _dist(U: np.ndarray, D: np.ndarray, sig: np.ndarray, R: np.ndarray | None = 
             "surv": {"U": [float(np.mean(u >= g)) for g in GRID], "D": [float(np.mean(d >= g)) for g in GRID]}}
 
 
+def limpio(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Filas aptas para el OLS del HAR: sin RV <= RV_MIN en el objetivo ni en las features log (= primer_paso_bt.limpio)."""
+    return np.isfinite(y) & (y > RV_MIN) & np.isfinite(X).all(1) & (X[:, 1:] > LOG_RV_MIN).all(1)
+
+
 def fit(ds: dict, cal_frac: float = 0.25) -> dict | None:
-    """HAR en el 75 % inicial; distribución normalizada (y la del baseline) en el 25 % final. None si faltan datos."""
+    """HAR en el 75 % inicial (OLS sin filas RV=0, ver `limpio`); distribución normalizada (y la del baseline) en el 25 % final. None si faltan datos."""
     h = ds["h"]
     ok = np.isfinite(ds["X"]).all(1) & np.isfinite(ds["y"]) & np.isfinite(ds["base"]) & (ds["base"] > 0)
     ix = np.where(ok)[0]
@@ -75,7 +82,8 @@ def fit(ds: dict, cal_frac: float = 0.25) -> dict | None:
     nc = int(len(ix) * cal_frac)
     gap = max(1, int(np.ceil(h / STEP)))                   # el objetivo del último de train no debe tocar calibración
     tr, cal = ix[: len(ix) - nc - gap], ix[len(ix) - nc:]
-    m = vm.fit_har(ds["X"][tr], ds["y"][tr])
+    reg = tr[limpio(ds["X"][tr], ds["y"][tr])]            # sin filas RV=0 (validado en docs/research/rango_v3_rv0.md)
+    m = vm.fit_har(ds["X"][reg], ds["y"][reg])
     F = vm.har_pred(ds["X"][cal], m)
     m.update(_dist(ds["U"][cal], ds["D"][cal], np.sqrt(F * h), ds["R"][cal]))
     m["base"] = _dist(ds["U"][cal], ds["D"][cal], np.sqrt(ds["base"][cal] * h), ds["R"][cal])
@@ -91,10 +99,13 @@ def surv(tab: list, d: np.ndarray | float) -> np.ndarray:
 
 
 def sigma_now(blk: dict, m: dict) -> float | None:
+    """sigma log del horizonte; None si faltan datos o si algún tramo de features es plano (RV <= RV_MIN: mantenimiento,
+    mercado congelado). Sin esta guarda sigma colapsa (~1e-7) → abanico nulo y prob. de toque ≈ 0 para cualquier nivel."""
     X = vm.har_features(blk["rv"])[-1:]
-    if not np.isfinite(X).all():
+    if not np.isfinite(X).all() or (X[0, 1:] <= LOG_RV_MIN).any():
         return None
-    return float(np.sqrt(vm.har_pred(X, m)[0] * m["h"]))
+    s = float(np.sqrt(vm.har_pred(X, m)[0] * m["h"]))
+    return s if np.isfinite(s) and s > 0 else None
 
 
 def predict(m: dict, sigma: float, px: float, levels: dict | None = None, f_cierre: float = 1.0) -> dict:
