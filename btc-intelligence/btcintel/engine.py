@@ -18,6 +18,7 @@ from .bars import Bar, BarSeries
 from .book import LiquidityTracker, OrderBook
 from .config import HORIZONS, Settings
 from .features import compute
+from .learn import load_learned
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
 from .storage import Store
 
@@ -64,6 +65,7 @@ class Engine:
         self.advice: dict = {}
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
+        self.learned = load_learned()          # data/weights.json; build_signal lo usa solo si validado y fuente real
         self.last_book_rec = 0
         self.last_sig_rec: dict[str, int] = {}
         self.started_ms = now_ms()
@@ -156,7 +158,7 @@ class Engine:
                      + mk.funding_evidence(self.funding.get("rate"), w["fund"]))
             extra = {"supports": [x.price for x in walls if x.side == "bid"],
                      "resistances": [x.price for x in walls if x.side == "ask"]}
-            sigs[h] = build_signal(h, f, micro, extra, self.cal)
+            sigs[h] = build_signal(h, f, micro, extra, self.cal, self.learned, "sim" if self.cfg.mode == "sim" else "real")
         self.signals = sigs
         self._record(now)
         self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
