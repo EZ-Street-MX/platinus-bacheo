@@ -15,9 +15,11 @@ from .advisor import Advisor
 from .risk import evaluate, position_guidance, targets, technical_stop
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
-from .book import LiquidityTracker, OrderBook
+from .book import BIN_FRAC, LiquidityTracker, OrderBook
 from .config import HORIZONS, Settings
+from . import extras as ex
 from .features import compute
+from .learn import load_learned
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
 from .storage import Store
 
@@ -67,7 +69,10 @@ class Engine:
         self.advice: dict = {}
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
+        self.learned = load_learned()          # data/weights.json; build_signal lo usa solo si validado y fuente real
+        self.x = ex.ExtraState()               # contexto adicional (extras.py); vacío si los feeds están apagados
         self.last_book_rec = 0
+        self.last_bins_rec = 0
         self.last_sig_rec: dict[str, int] = {}
         self.started_ms = now_ms()
 
@@ -84,6 +89,8 @@ class Engine:
             s.add_trade(ts, price, qty, buyer_is_maker)
         usd = price * qty
         self.recent_trades.append((ts, usd, buyer_is_maker))
+        if mkt == "fut":
+            self.x.on_perp(ts, usd, buyer_is_maker)
         # Barridos: una orden grande se ejecuta como varias operaciones consecutivas del mismo lado (idea de OpenBook).
         sw = self.sweep
         if sw and sw["sell"] == buyer_is_maker and ts - sw["t_last"] <= 100:
@@ -99,6 +106,34 @@ class Engine:
                           "sell": buyer_is_maker, "fills": 1}
         if self.cfg.record_trades:
             self.store.add("trades", (ts, price, qty, int(buyer_is_maker), mkt))
+
+    # ---------- contexto adicional (no tocan velas ni precio) ----------
+    def on_spot_trade(self, ts: int, price: float, qty: float, buyer_is_maker: bool) -> None:
+        """aggTrade SPOT: solo alimenta el CVD spot (on_trade con mkt='spot' sí mezclaría el spot en las velas)."""
+        self.x.on_spot(ts, price, price * qty, buyer_is_maker)
+
+    def on_cb(self, ts: int, price: float) -> None:
+        self.x.on_cb(ts, price)
+
+    def on_ctx(self, t: int, key: str, v: float) -> bool:
+        """Dato de contexto con t = instante en que ya era conocido. Se graba solo si es nuevo en su serie."""
+        if key in self.x.s and self.x.add(key, t, v):
+            self.store.add_ctx(t, key, v)
+            return True
+        return False
+
+    def _extras_tick(self, now: int) -> None:
+        for t, pn, pt, sn, st in self.x.close_minutes(now):
+            for k, v in zip(ex.K_FLOW, (pn, pt, sn, st)):
+                self.store.add_ctx(t, k, v)
+        p = self.x.sample_premium(now, self.price)
+        if p:
+            self.store.add_ctx(p[0], ex.K_PREM, p[1])
+
+    def extras_health(self, now: int) -> dict:
+        """Estado de las fuentes de contexto (NO bloquea operar: son opcionales)."""
+        return {n: ("ok" if f.connected and f.last_ms and now - f.last_ms < 600_000 else "sin datos")
+                for n, f in self.feeds.items() if n.startswith("x_")}
 
     def _close_sweep(self, sw: dict) -> None:
         self.sizes.append(sw["usd"])
@@ -144,6 +179,7 @@ class Engine:
         if self.cfg.mode != "sim" and 0 <= now - self.last_trade_ms <= OUTCOME_MAX_GAP_MS:
             self.outcome_prices.append((now, self.price))
         walls = self.liq_tracker.update(self.book, now, self.price) if self.book.synced else []
+        self._extras_tick(now)
         price_1h_ago = self._price_at(now - 3_600_000)
         sigs = {}
         for h, tf in HORIZON_TF.items():
@@ -153,7 +189,7 @@ class Engine:
             atr_px = float(f.atr[-1]) if f is not None and f.atr[-1] == f.atr[-1] else 0.0
             win = HORIZONS[h] * 2
             ref = self._price_at(now - win) or self.price
-            micro = (mk.book_evidence(self.book, w["book"])
+            micro = (self.x.live_evidence(now, max(win, 300_000), w) + mk.book_evidence(self.book, w["book"])
                      + mk.wall_evidence(self.liq_tracker, self.book.mid(), atr_px, now, w["walls"])
                      + mk.trades_evidence(list(self.big_trades), now, max(win, 30_000), w["big"])
                      + mk.liquidation_evidence(list(self.liqs), now, max(win, 60_000),
@@ -162,7 +198,7 @@ class Engine:
                      + mk.funding_evidence(self.funding.get("rate"), w["fund"]))
             extra = {"supports": [x.price for x in walls if x.side == "bid"],
                      "resistances": [x.price for x in walls if x.side == "ask"]}
-            sigs[h] = build_signal(h, f, micro, extra, self.cal)
+            sigs[h] = build_signal(h, f, micro, extra, self.cal, self.learned, "sim" if self.cfg.mode == "sim" else "real")
         self.signals = sigs
         self._record(now)
         self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
@@ -222,8 +258,13 @@ class Engine:
     def _record(self, now: int) -> None:
         if self.book.synced and (now - self.last_book_rec) >= self.cfg.record_book_every_s * 1000:
             b, a = self.book.top(self.cfg.record_book_levels)
-            self.store.add_book(now, self.cfg.book_market, self.book.mid(), b, a)
+            if self.cfg.record_book_raw:
+                self.store.add_book(now, self.cfg.book_market, self.book.mid(), b, a)
             self.last_book_rec = now
+        if self.cfg.book_bins and self.book.synced and (now - self.last_bins_rec) >= self.cfg.record_book_every_s * 1000:
+            mid, bb, ba = self.book.bins()
+            self.store.add_bins(now, self.cfg.book_market, mid, BIN_FRAC, bb, ba)
+            self.last_bins_rec = now
         for h, s in self.signals.items():
             every = max(5_000, HORIZONS[h] // 6)
             if s["phase"] != "calentando" and now - self.last_sig_rec.get(h, 0) >= every:
@@ -288,6 +329,7 @@ class Engine:
             "big_trades": list(self.big_trades)[-30:], "big_threshold_usd": round(self.big_threshold()),
             "liquidations": list(self.liqs)[-30:],
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
+            "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "account": self.account_view(),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,

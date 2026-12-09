@@ -14,6 +14,16 @@ import numpy as np
 
 from .features import Evidence, Features, bar_evidence, swing_levels
 
+
+def learned_model_for(weights, horizon, source):      # import diferido: learn importa este módulo (evita ciclo)
+    from .learn import learned_model_for as f
+    return f(weights, horizon, source)
+
+
+def score_learned(evs, model):
+    from .learn import score_learned as f
+    return f(evs, model)
+
 # horizonte -> temporalidad de velas (ms) y nº de velas que cubre el horizonte
 HORIZON_TF: dict[str, int] = {"30s": 5_000, "1m": 15_000, "5m": 60_000, "15m": 300_000, "1h": 900_000}
 # Peso de los datos de microestructura por horizonte (el libro importa en segundos, el OI en horas)
@@ -24,6 +34,10 @@ MICRO_W: dict[str, dict[str, float]] = {
     "15m": {"book": 0.0, "walls": 0.5, "big": 0.4, "liq": 0.8, "oi": 1.0, "fund": 0.5},
     "1h": {"book": 0.0, "walls": 0.3, "big": 0.0, "liq": 0.5, "oi": 1.0, "fund": 0.8},
 }
+# Evidencias de contexto adicionales (extras.py): peso 0 en TODOS los horizontes hasta que `learn --from-db` las valide con
+# datos reales grabados. Con peso 0 no se añaden al score ni a las listas pro/contra; solo se graban y se muestran en el panel.
+for _w in MICRO_W.values():
+    _w.update({"ls": 0.0, "taker": 0.0, "basis": 0.0, "spot": 0.0, "prem": 0.0})
 BIAS_T = 0.15
 
 
@@ -48,8 +62,16 @@ def calibrated_rate(cal: dict, horizon: str, intensity: int) -> dict | None:
 
 
 def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_levels: dict | None = None,
-                 cal: dict | None = None) -> dict:
-    base = {"horizon": horizon, "tf_ms": HORIZON_TF[horizon]}
+                 cal: dict | None = None, learned: dict | None = None, source: str = "real") -> dict:
+    """`learned` = contenido de data/weights.json. Se usa el modelo aprendido SOLO si learn.learned_model_for lo autoriza
+    (fuente real, pesos de datos reales y "usar": true en ese horizonte, es decir, validado fuera de muestra);
+    si no, el cálculo es idéntico al de reglas.
+    Con modelo: REEMPLAZA el score por score_learned (2·(p−0.5)), no se promedia, porque lo validado fuera de muestra es
+    exactamente ese predictor y su umbral (|p−0.5| >= umbral => sesgo si |score| >= 2·umbral); promediar con las reglas daría
+    un predictor no validado. Las evidencias siguen listadas (pro/contra) y el sesgo usa el umbral validado en vez de BIAS_T.
+    La calibración por intensidad (de reglas) no aplica a este score y se omite."""
+    mdl = learned_model_for(learned, horizon, source)
+    base = {"horizon": horizon, "tf_ms": HORIZON_TF[horizon], "modelo": "reglas"}
     if f is None or len(f) < 40 or np.isnan(f.atr[-1]):
         n = 0 if f is None else len(f)
         return {**base, "phase": "calentando", "bias": "neutral", "score": 0.0, "intensity": 0,
@@ -60,7 +82,12 @@ def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_
     price, A = float(c[i]), float(f.atr[i])
     evs = bar_evidence(f, i) + micro
     score = combine(evs)
-    d = 1 if score > BIAS_T else -1 if score < -BIAS_T else 0
+    bias_t = BIAS_T
+    if mdl is not None:
+        score = score_learned(evs, mdl)
+        bias_t = 2.0 * float(mdl.get("umbral", 1.0))
+        base["modelo"] = "aprendido"
+    d = 1 if score > bias_t else -1 if score < -bias_t else 0
     bias = {1: "alcista", -1: "bajista", 0: "neutral"}[d]
     pro = [e for e in evs if d and e.direction == d]
     contra = [e for e in evs if d and e.direction == -d]
@@ -103,7 +130,7 @@ def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_
            "context": [e.as_dict() for e in ctx],
            "levels": {"supports": sup, "resistances": res},
            "stop": round(stop, 1) if stop else None, "invalidation": round(inval, 1) if inval else None,
-           "calibrated": calibrated_rate(cal or {}, horizon, intensity)}
+           "calibrated": calibrated_rate(cal or {}, horizon, intensity) if mdl is None else None}
     sig["explanation"] = explain(sig)
     return sig
 

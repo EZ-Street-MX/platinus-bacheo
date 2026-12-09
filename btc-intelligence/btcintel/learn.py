@@ -12,13 +12,17 @@ Diseño anti-sobreajuste:
 - "usar": true SOLO si supera a la línea base en log-loss y en retorno neto con p < 0.05 y el neto es positivo.
 
 Uso:  python -m btcintel.learn --months 2026-06 2026-07 --horizons 5m 15m 1h   |   python -m btcintel.learn --synthetic
+      python -m btcintel.learn --from-db data/btcintel.sqlite   (velas + microestructura GRABADAS en vivo, mismo walk-forward)
 """
 from __future__ import annotations
 
 import argparse
 import json
+import bisect
 import math
+import sqlite3
 import time
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +30,11 @@ import numpy as np
 from .bars import Bar, bars_to_arrays
 from .config import ROOT, Settings
 from .features import Evidence, bar_evidence, compute
+from .book import BinnedBook
+from .extras import EXTRA_COLUMNS, K_BASIS, K_DVOL, K_LS_GLOBAL, K_LS_TOP, K_PREM, K_TAKER
+from .signals import HORIZON_TF, MICRO_W
+
+CTX_SERIES = (K_LS_GLOBAL, K_LS_TOP, K_TAKER, K_BASIS, K_DVOL, K_PREM)
 
 # Columnas: (detector, kind). Solo los detectores con dirección; la compresión (dir 0) no aporta signo.
 COLUMNS: list[str] = [
@@ -33,6 +42,11 @@ COLUMNS: list[str] = [
     "divergencia_cvd|anticipa", "ruptura|confirma", "trampa|anticipa", "tendencia|confirma", "rsi_extremo|contexto",
 ]
 _COL_IDX = {c: j for j, c in enumerate(COLUMNS)}
+# Columnas de microestructura (solo aprendibles de lo grabado en vivo; ver market.py). La columna existe para un horizonte
+# solo si su peso en MICRO_W es > 0 (con peso 0 el motor en vivo no genera esa evidencia: evita sesgo entrenamiento/uso).
+MICRO_COLUMNS: dict[str, str] = {"desequilibrio_libro|anticipa": "book", "cascada_liquidaciones|confirma": "liq",
+                                 "liquidaciones|confirma": "liq", "open_interest|contexto": "oi", "funding_extremo|contexto": "fund"}
+WEIGHTS_PATH = ROOT / "data" / "weights.json"
 WARM = 400
 LAMBDAS = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)      # fuerza L2 (sobre pesos estandarizados, suma de log-verosimilitud)
 THR_GRID = (0.01, 0.02, 0.03, 0.05, 0.08, 0.12)         # umbral sobre |p − 0.5|
@@ -41,27 +55,37 @@ _EPS = 1e-6
 
 # ----------------------------------------------------------------------------- características
 
-def evidence_vector(evs: list[Evidence]) -> np.ndarray:
+def columns_for(horizon: str | None) -> list[str]:
+    """COLUMNS (+ columnas de microestructura con peso > 0 en el horizonte vivo `horizon`)."""
+    if horizon is None:
+        return list(COLUMNS)
+    return COLUMNS + [c for c, k in MICRO_COLUMNS.items() if MICRO_W[horizon][k] > 0]
+
+
+def evidence_vector(evs: list[Evidence], columns: list[str] | None = None) -> np.ndarray:
     """Vector d·s por columna (detector|kind). Evidencias sin dirección o desconocidas se ignoran."""
-    x = np.zeros(len(COLUMNS))
+    idx = _COL_IDX if columns is None else {c: j for j, c in enumerate(columns)}
+    x = np.zeros(len(idx))
     for e in evs:
-        j = _COL_IDX.get(f"{e.key}|{e.kind}")
+        j = idx.get(f"{e.key}|{e.kind}")
         if j is not None and e.direction:
             x[j] += e.direction * e.strength
     return x
 
 
-def build_dataset(bars: list[Bar], h: int, k_sigma: float = 1.5) -> dict:
-    """Matriz causal: la fila i usa solo velas <= i. Etiqueta: retorno de la apertura i+1 al cierre i+h."""
+def build_dataset(bars: list[Bar], h: int, k_sigma: float = 1.5, extra: list[list[Evidence]] | None = None,
+                  columns: list[str] | None = None) -> dict:
+    """Matriz causal: la fila i usa solo velas <= i. Etiqueta: retorno de la apertura i+1 al cierre i+h.
+    `extra[i]` = evidencias de microestructura (ya con su peso vivo) calculadas SOLO con datos con timestamp <= cierre de i."""
     a = bars_to_arrays(bars)
     f = compute(a)
     n = len(bars)
-    X = np.zeros((n, len(COLUMNS)))
+    X = np.zeros((n, len(columns or COLUMNS)))
     base = np.zeros(n)
     for i in range(n):
-        evs = bar_evidence(f, i)
+        evs = bar_evidence(f, i) + (extra[i] if extra else [])
         if evs:
-            X[i] = evidence_vector(evs)
+            X[i] = evidence_vector(evs, columns)
             base[i] = math.tanh(sum(e.weight * e.direction * e.strength for e in evs) / 2.5)   # = signals.combine
     ret = np.full(n, np.nan)
     m = n - h
@@ -120,13 +144,13 @@ def fit_logistic(Z: np.ndarray, y: np.ndarray, lam: float, iters: int = 60, tol:
     return beta[:-1], float(beta[-1])
 
 
-def fit_model(X: np.ndarray, y: np.ndarray, lam: float) -> dict:
+def fit_model(X: np.ndarray, y: np.ndarray, lam: float, columns: list[str] | None = None) -> dict:
     """Estandariza con el entrenamiento y ajusta. El modelo es un dict serializable."""
     mu = X.mean(axis=0)
     sc = X.std(axis=0)
     sc = np.where(sc < 1e-12, 1.0, sc)
     w, b = fit_logistic((X - mu) / sc, y, lam)
-    return {"columnas": list(COLUMNS), "media": mu.tolist(), "escala": sc.tolist(), "pesos": w.tolist(),
+    return {"columnas": list(columns or COLUMNS), "media": mu.tolist(), "escala": sc.tolist(), "pesos": w.tolist(),
             "intercepto": b, "lambda": lam}
 
 
@@ -151,7 +175,7 @@ def fit_base_a(score: np.ndarray, y: np.ndarray, lam: float = 1.0) -> float:
 
 def score_learned(evs: list[Evidence], model: dict) -> float:
     """Probabilidad alcista − 0.5, escalada a [−1, 1] (2·(p−0.5)). Mismas columnas que el entrenamiento."""
-    x = evidence_vector(evs)[None, :]
+    x = evidence_vector(evs, model.get("columnas"))[None, :]
     p = float(predict(model, x)[0])
     return max(-1.0, min(1.0, 2.0 * (p - 0.5)))
 
@@ -365,19 +389,195 @@ def decide(wf: dict) -> tuple[bool, str]:
     return (not motivos), ("supera a la línea base fuera de muestra" if not motivos else "; ".join(motivos))
 
 
-def learn_horizon(bars: list[Bar], h: int, cost: float, n_folds: int = 6) -> dict:
-    """Walk-forward completo + modelo final entrenado con todo el histórico (para uso futuro si 'usar')."""
-    d = build_dataset(bars, h)
+def learn_horizon(bars: list[Bar], h: int, cost: float, n_folds: int = 6, extra: list[list[Evidence]] | None = None,
+                  columns: list[str] | None = None, d: dict | None = None) -> dict:
+    """Walk-forward completo + modelo final entrenado con todo el histórico (para uso futuro si 'usar').
+    `d`: dataset ya construido (p. ej. con microestructura desde la base grabada)."""
+    d = d or build_dataset(bars, h, extra=extra, columns=columns)
     if d["hi"] - d["lo"] < 1500:
         return {"usar": False, "motivo": f"muy pocas velas ({len(bars)}); se necesitan >= ~2000", "h": h}
     wf = walk_forward(d, cost, n_folds)
     usar, motivo = decide(wf)
     sel = inner_select(d, d["lo"], d["hi"], cost)
     idx = np.arange(d["lo"], d["hi"])
-    model = fit_model(d["X"][idx], d["y"][idx], sel["lambda"])
+    model = fit_model(d["X"][idx], d["y"][idx], sel["lambda"], columns)
     model["pesos_originales"] = (np.asarray(model["pesos"]) / np.asarray(model["escala"])).tolist()
     model["umbral"] = sel["umbral"]
     return {"usar": usar, "motivo": motivo, "h": h, "n_velas": len(bars), "modelo": model, "walk_forward": wf}
+
+
+# ----------------------------------------------------------------------------- uso en vivo (protegido)
+
+def load_learned(path: Path | None = None) -> dict:
+    try:
+        return json.loads(Path(path or WEIGHTS_PATH).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def learned_model_for(weights: dict | None, horizon: str, source: str) -> dict | None:
+    """Modelo aprendido SOLO si: fuente en vivo real (no sim), pesos entrenados con datos reales y el horizonte pasó la
+    validación fuera de muestra ("usar" es exactamente True). En cualquier otro caso None => reglas."""
+    if source != "real" or not weights or weights.get("datos_reales") is not True:
+        return None
+    r = (weights.get("horizontes") or {}).get(horizon)
+    if not isinstance(r, dict) or r.get("usar") is not True or not r.get("modelo"):
+        return None
+    return r["modelo"]
+
+
+# ----------------------------------------------------------------------------- reconstrucción causal desde la grabación
+
+def _book_from_snap(mid: float, bids_z: bytes, asks_z: bytes):
+    from .book import OrderBook
+    bk = OrderBook()
+    bk.bids = {float(p): float(q) for p, q in json.loads(zlib.decompress(bids_z))}
+    bk.asks = {float(p): float(q) for p, q in json.loads(zlib.decompress(asks_z))}
+    bk.synced = True
+    return bk
+
+
+def micro_evidence_at(hz: str, T: int, price: float, ref_price: float, book, liqs: list[dict], oi: list[tuple[int, float]],
+                      funding: float | None, cascade_usd: float, xs: dict | None = None, xflow: list | None = None) -> list[Evidence]:
+    """Misma composición que Engine.tick (engine.py) para libro/liquidaciones/OI/funding, con datos <= T.
+    No se reconstruyen muros ni operaciones grandes (necesitan estado del rastreador); la línea base lo refleja."""
+    from . import market as mk
+    w = MICRO_W[hz]
+    win = {"30s": 30_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}[hz] * 2
+    out: list[Evidence] = []
+    if book is not None:
+        out += mk.book_evidence(book, w["book"])
+    out += mk.liquidation_evidence(liqs, T, max(win, 60_000), cascade_usd * (1 if hz in ("30s", "1m") else 2), w["liq"])
+    out += mk.oi_evidence(oi, price / ref_price - 1, T, max(win, 300_000), w["oi"])
+    out += mk.funding_evidence(funding, w["fund"])
+    if xs is not None:   # contexto adicional (extras.py): peso VIVO (0 hoy) => columna aprendible, sin efecto en la línea base
+        from . import extras as ex
+        out += ex.with_live_weights(ex.candidate_evidence(xs, xflow or [], T, max(win, 300_000)), w, False)
+    return out
+
+
+def _longest_run(bars: list[Bar]) -> list[Bar]:
+    """Mayor tramo contiguo de velas con operaciones (velas sin operaciones = hueco/corte de la grabación)."""
+    best = (0, 0)
+    a = None
+    for i, b in enumerate(bars + [None]):
+        if b is not None and b.n > 0:
+            a = i if a is None else a
+        elif a is not None:
+            best = max(best, (i - a, a))
+            a = None
+    return bars[best[1]:best[1] + best[0]]
+
+
+def db_bars(con: sqlite3.Connection, tf_ms: int) -> list[Bar]:
+    """Velas completas reconstruidas de `trades` en orden de llegada (rowid), igual que BarSeries en vivo."""
+    from .bars import BarSeries
+    s = BarSeries(tf_ms, maxlen=10**9)
+    for t, px, q, sell in con.execute("SELECT t, price, qty, sell FROM trades ORDER BY rowid"):
+        s.add_trade(int(t), px, q, bool(sell))
+    return list(s.bars)[:-1]              # la última vela puede estar incompleta
+
+
+def load_ctx(con: sqlite3.Connection) -> tuple[dict | None, list]:
+    """Series de contexto grabadas (tabla ctx) en el mismo formato que usa el motor. (None, []) si no hay datos."""
+    from . import extras as ex
+    try:
+        rows = con.execute("SELECT k, t, v FROM ctx ORDER BY t").fetchall()
+    except sqlite3.OperationalError:     # base anterior a la tabla ctx
+        return None, []
+    if not rows:
+        return None, []
+    xs: dict[str, list] = {k: [] for k in CTX_SERIES}
+    fl: dict[int, dict[str, float]] = {}
+    for k, t, v in rows:
+        if k in xs:
+            xs[k].append((int(t), float(v)))
+        elif k in ex.K_FLOW:
+            fl.setdefault(int(t), {})[k] = float(v)
+    flow = [(t, d.get(ex.K_FLOW[0], 0.0), d.get(ex.K_FLOW[1], 0.0), d.get(ex.K_FLOW[2], 0.0), d.get(ex.K_FLOW[3], 0.0))
+            for t, d in sorted(fl.items())]
+    return xs, flow
+
+
+def build_db_dataset(con: sqlite3.Connection, hz: str, h: int, bars: list[Bar] | None = None) -> dict:
+    """Dataset causal (velas + microestructura) de una base grabada. Fila i usa solo datos con t <= cierre de la vela i."""
+    tf = HORIZON_TF[hz]
+    bars = _longest_run(db_bars(con, tf) if bars is None else bars)
+    cols = columns_for(hz)
+    xs, xflow = load_ctx(con)
+    if xs is not None:
+        cols = cols + [c for c in EXTRA_COLUMNS if c not in cols]
+    try:
+        use_bins = bool(con.execute("SELECT 1 FROM book_bins LIMIT 1").fetchone())
+    except sqlite3.OperationalError:     # base anterior a book_bins
+        use_bins = False
+    cascade = Settings().liq_cascade_usd
+    liqs = con.execute("SELECT t, side, usd FROM liquidations ORDER BY t").fetchall()
+    l_t = [r[0] for r in liqs]
+    l_d = [{"t": r[0], "side": r[1], "usd": r[2]} for r in liqs]
+    oi = [(r[0], r[1]) for r in con.execute("SELECT t, oi FROM oi ORDER BY t")]
+    o_t = [r[0] for r in oi]
+    fu = con.execute("SELECT t, rate FROM funding ORDER BY t").fetchall()
+    f_t = [r[0] for r in fu]
+    win = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000}[hz] * 2
+    ends = [b.t + tf for b in bars]
+    extra: list[list[Evidence]] = []
+    for i, b in enumerate(bars):
+        T = ends[i]
+        bk = None
+        if use_bins:   # libro agregado por bins: idéntico al que ve el motor en vivo (sin recortar a 200 niveles)
+            r = con.execute("SELECT t, mid, bin_frac, bids, asks FROM book_bins WHERE t<=? ORDER BY t DESC LIMIT 1", (T,)).fetchone()
+            if r and T - r[0] <= 30_000 and r[1] == r[1]:
+                bk = BinnedBook(r[1], json.loads(zlib.decompress(r[3])), json.loads(zlib.decompress(r[4])), r[2])
+        else:
+            r = con.execute("SELECT t, mid, bids, asks FROM book_snap WHERE t<=? ORDER BY t DESC LIMIT 1", (T,)).fetchone()
+            if r and T - r[0] <= 30_000 and r[1] == r[1]:
+                bk = _book_from_snap(r[1], r[2], r[3])
+        k = bisect.bisect_right(ends, T - win) - 1                    # último cierre de vela <= T - win
+        ref = bars[k].c if k >= 0 else b.c
+        lw = max(win, 60_000)
+        la, lb = bisect.bisect_left(l_t, T - lw), bisect.bisect_right(l_t, T)
+        ob = bisect.bisect_right(o_t, T)
+        fb = bisect.bisect_right(f_t, T)
+        extra.append(micro_evidence_at(hz, T, b.c, ref, bk, l_d[la:lb], oi[max(0, ob - 2000):ob],
+                                       fu[fb - 1][1] if fb else None, cascade, xs, xflow))
+    d = build_dataset(bars, h, extra=extra, columns=cols)
+    d["columns"] = cols
+    d["bars"] = bars
+    return d
+
+
+def _db_real(con: sqlite3.Connection) -> bool:
+    r = con.execute("SELECT v FROM meta WHERE k='source'").fetchone()
+    return bool(r) and r[0] == "binance"
+
+
+def learn_from_db(db_path: str | Path, horizons: list[str], cost: float, n_folds: int = 6, min_days: float = 14.0) -> dict:
+    """Informe por horizonte con el mismo walk-forward (learn_horizon). Solo bases con fuente real ('binance')."""
+    from .backtest.__main__ import SETUP
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        rep = {"generado": int(time.time() * 1000), "fuente": "grabación en vivo (SQLite) de Binance", "datos_reales": _db_real(con),
+               "origen": "db", "costo_ida_y_vuelta_bps": cost * 1e4, "horizontes": {}}
+        if not rep["datos_reales"]:
+            rep["error"] = "la base no es de fuente real ('binance'); no se aprende de datos sintéticos"
+            return rep
+        for hz in horizons:
+            _, h = SETUP[hz]
+            bars = _longest_run(db_bars(con, HORIZON_TF[hz]))
+            dias = len(bars) * HORIZON_TF[hz] / 86_400_000
+            if dias < min_days:
+                rep["horizontes"][hz] = {"usar": False, "h": h, "dias_contiguos": round(dias, 2),
+                                         "motivo": f"datos insuficientes ({dias:.1f} d contiguos < {min_days:g}): graba {math.ceil(min_days - dias)} días más"}
+                continue
+            d = build_db_dataset(con, hz, h, bars)
+            r = learn_horizon(d["bars"], h, cost, n_folds, columns=d["columns"], d=d)
+            r["dias_contiguos"] = round(dias, 2)
+            r["columnas"] = d["columns"]
+            rep["horizontes"][hz] = r
+        return rep
+    finally:
+        con.close()
 
 
 # ----------------------------------------------------------------------------- CLI
@@ -407,12 +607,32 @@ def main() -> None:
     ap.add_argument("--folds", type=int, default=6)
     ap.add_argument("--synthetic", action="store_true", help="paseo aleatorio: solo prueba de la tubería")
     ap.add_argument("--planted", action="store_true", help="con --synthetic: planta una ventaja en el flujo (solo prueba)")
-    ap.add_argument("--out", default=str(ROOT / "data" / "weights.json"))
+    ap.add_argument("--out", default=str(WEIGHTS_PATH))
+    ap.add_argument("--from-db", default=None, metavar="SQLITE", help="aprende de lo grabado en vivo (velas + microestructura)")
+    ap.add_argument("--min-days", type=float, default=14.0, help="con --from-db: días contiguos mínimos de grabación")
     a = ap.parse_args()
     cfg = Settings()
     cost = 2 * (cfg.fee_bps + cfg.slippage_bps) / 1e4
+    if a.from_db:
+        rep = learn_from_db(a.from_db, [h for h in a.horizons if h in SETUP], cost, a.folds, a.min_days)
+        if rep.get("error"):
+            raise SystemExit(rep["error"])
+        for hz, r in rep["horizontes"].items():
+            print(f"[{hz}] usar={r['usar']} ({r['motivo']})", flush=True)
+        if all(r.get("modelo") is None for r in rep["horizontes"].values()):
+            raise SystemExit("Sin modelos entrenados; no se escribe nada.")
+        out = Path(a.out)
+        prev = load_learned(out)               # se conservan los horizontes no reentrenados; solo se reemplazan los nuevos
+        if prev.get("datos_reales") is True:
+            rep["horizontes"] = {**prev.get("horizontes", {}), **{k: v for k, v in rep["horizontes"].items() if v.get("modelo")}}
+        else:
+            rep["horizontes"] = {k: v for k, v in rep["horizontes"].items() if v.get("modelo")}
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(rep, ensure_ascii=False, indent=1))
+        print("Pesos:", out)
+        return
     fuente = "SINTÉTICO (sin valor)" if a.synthetic else "Binance USD-M klines (data.binance.vision)"
-    rep = {"generado": int(time.time() * 1000), "fuente": fuente, "periodo": a.months, "costo_ida_y_vuelta_bps": cost * 1e4,
+    rep = {"generado": int(time.time() * 1000), "fuente": fuente, "datos_reales": not a.synthetic, "periodo": a.months, "costo_ida_y_vuelta_bps": cost * 1e4,
            "horizontes": {}}
     for hz in a.horizons:
         iv, h = SETUP[hz]

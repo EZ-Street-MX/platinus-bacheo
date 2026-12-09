@@ -17,6 +17,10 @@ CREATE INDEX IF NOT EXISTS ix_book_t ON book_snap(t);
 CREATE TABLE IF NOT EXISTS liquidations(t INTEGER, side TEXT, price REAL, qty REAL, usd REAL, venue TEXT);
 CREATE TABLE IF NOT EXISTS oi(t INTEGER, oi REAL);
 CREATE TABLE IF NOT EXISTS funding(t INTEGER, mark REAL, idx REAL, rate REAL, next_t INTEGER);
+CREATE TABLE IF NOT EXISTS book_bins(t INTEGER, mkt TEXT, mid REAL, bin_frac REAL, bids BLOB, asks BLOB);
+CREATE INDEX IF NOT EXISTS ix_bins_t ON book_bins(t);
+CREATE TABLE IF NOT EXISTS ctx(t INTEGER, k TEXT, v REAL);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_ctx ON ctx(k, t);
 CREATE TABLE IF NOT EXISTS signals(t INTEGER, horizon TEXT, bias TEXT, score REAL, intensity INTEGER, phase TEXT,
     price REAL, stop REAL, inval REAL, evidence TEXT, fwd_ret REAL, mfe REAL, mae REAL);
 CREATE INDEX IF NOT EXISTS ix_sig ON signals(horizon, t);
@@ -42,7 +46,7 @@ class Store:
             raise RuntimeError(f"La base {self.path} contiene datos '{stored}', no '{source}'. No se mezclan fuentes.")
         self.db.commit()
         self.buf: dict[str, list[tuple]] = {"trades": [], "liquidations": [], "oi": [], "funding": [], "book_snap": [],
-                                            "signals": []}
+                                            "signals": [], "book_bins": [], "ctx": []}
         self.last_flush = time.time()
 
     def add(self, table: str, row: tuple) -> None:
@@ -52,10 +56,19 @@ class Store:
         z = lambda x: zlib.compress(json.dumps(x, separators=(",", ":")).encode(), 6)  # noqa: E731
         self.buf["book_snap"].append((t, mkt, mid, z(bids), z(asks)))
 
+    def add_bins(self, t: int, mkt: str, mid: float, bin_frac: float, bids: list, asks: list) -> None:
+        z = lambda x: zlib.compress(json.dumps(x, separators=(",", ":")).encode(), 6)  # noqa: E731
+        self.buf["book_bins"].append((t, mkt, mid, bin_frac, z(bids), z(asks)))
+
+    def add_ctx(self, t: int, key: str, v: float) -> None:
+        """Serie de contexto (clave, valor) con `t` = instante en que el dato ya era conocido (causal)."""
+        self.buf["ctx"].append((int(t), key, float(v)))
+
     def flush(self) -> None:
         q = {"trades": "INSERT INTO trades VALUES(?,?,?,?,?)", "liquidations": "INSERT INTO liquidations VALUES(?,?,?,?,?,?)",
              "oi": "INSERT INTO oi VALUES(?,?)", "funding": "INSERT INTO funding VALUES(?,?,?,?,?)",
              "book_snap": "INSERT INTO book_snap VALUES(?,?,?,?,?)",
+             "book_bins": "INSERT INTO book_bins VALUES(?,?,?,?,?,?)", "ctx": "INSERT OR IGNORE INTO ctx VALUES(?,?,?)",
              "signals": "INSERT INTO signals(t,horizon,bias,score,intensity,phase,price,stop,inval,evidence) VALUES(?,?,?,?,?,?,?,?,?,?)"}
         with self.db:
             for k, rows in self.buf.items():

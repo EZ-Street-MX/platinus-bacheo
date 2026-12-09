@@ -262,6 +262,21 @@ function renderVol(v) {
     <div class="muted" style="font-size:10px;margin-top:3px">${x.bbw_pctile < 0.1 ? "Comprimida: posible movimiento fuerte" : x.bbw_pctile > 0.9 ? "Expandida: mercado agitado" : "Normal"}</div></div>`).join("") || `<div class="empty">Reuniendo datos…</div>`;
 }
 
+function renderExtras(x) {
+  const el = $("extras"); if (!el) return;
+  if (!x || !x.last) { el.innerHTML = `<div class="empty">Sin datos de contexto.</div>`; return; }
+  const L = x.last, n = (v, d = 2) => (v == null ? "–" : Number(v).toFixed(d)), p = (v) => (v == null ? "–" : `${(v * 100).toFixed(0)}%`);
+  const rows = [["Largos/cortos (cuentas)", n(L.ls_global)], ["Largos/cortos (top, posición)", n(L.ls_top)],
+    ["Taker compra/venta (5 m)", n(L.taker_ratio)], ["Basis perpetuo", L.basis_rate == null ? "–" : `${(L.basis_rate * 100).toFixed(3)}%`],
+    ["Prima Coinbase", L.cb_prem_bps == null ? "–" : `${n(L.cb_prem_bps, 1)} pb`],
+    ["Flujo perp / spot (10 m)", `${p(x.cvd_10m.perp_ratio)} / ${p(x.cvd_10m.spot_ratio)}`],
+    ["DVOL", x.dvol ? `${x.dvol.dvol} (${x.dvol.regimen})` : n(L.dvol, 1)]];
+  const bad = Object.entries(x.salud || {}).filter(([, v]) => v !== "ok").map(([k]) => k.slice(2));
+  el.innerHTML = rows.map(([a, b]) => `<div style="display:flex;justify-content:space-between"><span>${a}</span><b>${b}</b></div>`).join("")
+    + (x.candidatas || []).map((e) => `<div>· ${e.text}</div>`).join("")
+    + (bad.length ? `<div style="color:${C.down}">Sin datos: ${bad.join(", ")}</div>` : "");
+}
+
 function renderBook(bk, walls) {
   if (!bk.synced || !bk.bids.length) { $("book").innerHTML = `<div class="empty">Sincronizando libro…</div>`; return; }
   const asks = bk.asks.slice(0, 14).reverse(), bids = bk.bids.slice(0, 14);
@@ -327,7 +342,7 @@ function onSnapshot(s) {
     renderSignals(s.signals);
     if (state.expert) setLevels(s.signals["15m"]);
   }
-  renderPressure(s.pressure); renderVol(s.volatility || {}); renderBook(s.book, s.walls || []); renderLists(s);
+  renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);
   if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); drawHeat(); }
 }
 
@@ -524,6 +539,24 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 let ws = null, backoff = 1000, retryT = null, lastMsgAt = Date.now(), connectedAt = 0, everOpen = false, lastSync = 0;
 const WATCHDOG_MS = 5000;
 
+// Un repintado por frame como máximo: se guarda solo el último mensaje de cada tipo y se aplica en requestAnimationFrame.
+const pend = { live: null, book: null, snap: null };
+let rafId = 0, lastBookDraw = 0;
+function schedule() { if (!rafId) rafId = requestAnimationFrame(flush); }
+function flush() {
+  rafId = 0;
+  const { live, book, snap } = pend; pend.live = pend.book = pend.snap = null;
+  try {
+    if (snap) onSnapshot(snap);
+    if (live) { onLiveBar(live.bars && live.bars[state.tf]); if (live.price != null) setPrice(live.price); window.__lastLiveT = live.t; }
+    if (book && !snap) {   // el libro (DOM grande) a ritmo menor: máx. ~5/s
+      const now = performance.now();
+      if (now - lastBookDraw >= 180) { lastBookDraw = now; renderBook({ ...book }, (state.snap && state.snap.walls) || []); }
+      else { pend.book = book; setTimeout(schedule, 200); }
+    }
+  } catch (e) { console.error(e); }
+}
+
 function connect() {
   clearTimeout(retryT); retryT = null;
   if (ws) { const o = ws; ws = null; o.onopen = o.onmessage = o.onclose = o.onerror = null; try { o.close(); } catch (e) { /* */ } }
@@ -535,8 +568,9 @@ function connect() {
   w.onmessage = (ev) => {
     lastMsgAt = Date.now();
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.type === "live") { onLiveBar(m.bars && m.bars[state.tf]); if (m.price != null) setPrice(m.price); }
-    else if (m.type === "snapshot") onSnapshot(m.data);
+    if (m.type === "live") { pend.live = m; schedule(); }
+    else if (m.type === "book") { pend.book = m.book; schedule(); }
+    else if (m.type === "snapshot") { pend.snap = m.data; schedule(); }
     else if (m.type === "alert") { toast(m.alert); loadAlerts(); if (m.alert.type === "asistente") { beep(m.alert.dir); loadAdvisor(); } }
   };
   w.onclose = () => { if (ws === w) scheduleRetry(); };

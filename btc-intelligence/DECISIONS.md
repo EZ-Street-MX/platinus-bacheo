@@ -65,3 +65,23 @@
     posición, SALIR persistente 5 min, resync del libro, velas planas tras corte, alertas repetidas, trailing stop).
     Pendientes de verificar con red real: si leer /fapi exige `enableFutures` y si las órdenes stop salen en
     `openOrders` o en el servicio Algo de Binance.
+28. **Contexto adicional (2026-12-09)** — `extras.py`, `feeds/extra.py`; flags `BTCI_EXTRA_FEEDS` (maestro) y `BTCI_FEED_FUTDATA|SPOT|COINBASE|DERIBIT`,
+    `BTCI_BOOK_BINS`, `BTCI_RECORD_BOOK_RAW`. Solo endpoints públicos sin clave; sin scraping. Todo se GRABA (tabla `ctx` (t,clave,valor),
+    única por (clave,t), con t = instante en que el dato ya era conocido; tabla `book_bins`) y `learn --from-db` lo lee con las MISMAS
+    funciones que el motor (`extras.candidate_evidence`). Evidencias `kind="contexto"` con peso 0 en `signals.MICRO_W` (claves ls, taker,
+    basis, spot, prem): NO entran al score ni a pro/contra (el asistente no las cita); aparecen como columnas `clave|contexto` en learn
+    y en la tarjeta experta "Contexto adicional". Las direcciones (contrarian/seguimiento) son hipótesis: learn estima el signo real.
+    Si el modelo aprendido se valida, las usa (vector d·s) aunque su peso de reglas siga en 0. Fuentes y formatos (docs oficiales,
+    escritos de memoria sin red a los exchanges desde la nube; NO verificados contra respuestas reales):
+    - Binance USD-M `GET /futures/data/{globalLongShortAccountRatio|topLongShortPositionRatio|takerlongshortRatio|basis}`
+      (developers.binance.com, USDⓈ-M Futures > Market Data). Params `symbol` (basis: `pair` + `contractType=PERPETUAL`), `period=5m`,
+      `limit<=500`; solo 30 días de historia. Campos: `longShortRatio`, `buySellRatio`, `basisRate`, `timestamp`. DUDA: si `timestamp`
+      es inicio o fin del periodo => t = min(timestamp+5 min, recepción), causal en ambos casos.
+    - Binance SPOT `<symbol>@aggTrade` (`T,p,q,m`). Va por `Engine.on_spot_trade` (NO por `on_trade`, que mezclaría spot en las velas).
+      Se agrega por minuto (4 claves `flow_*`) en vez de grabar cada operación.
+    - Coinbase Exchange `wss://ws-feed.exchange.coinbase.com`, `{"type":"subscribe","product_ids":["BTC-USD"],"channels":["ticker"]}`
+      (docs.cdp.coinbase.com Exchange WebSocket). DUDA: que `ticker` siga sin autenticación. La prima mezcla USD vs USDT (parte de la señal).
+    - Deribit `GET /api/v2/public/get_volatility_index_data?currency=BTC&start_timestamp&end_timestamp&resolution=60`
+      (docs.deribit.com). DUDA: valores admitidos de `resolution` y orden de columnas `[ts,open,high,low,close]`.
+    Libro agregado: `OrderBook.bins()` (±2 %, bins de 0.05 % por distancia al mid); `BinnedBook` reproduce `imbalance()` en vivo para
+    bandas múltiplos de 0.05 % (0.1 % y 0.5 % del detector). `learn` lo prefiere sobre `book_snap` si existe.
