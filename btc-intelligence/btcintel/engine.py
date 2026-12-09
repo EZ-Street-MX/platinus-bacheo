@@ -285,13 +285,21 @@ class Engine:
         b, a = self.book.binned(center, step, nbins)
         return {"lo": center - step * nbins / 2, "step": step, "bids": [round(x, 3) for x in b], "asks": [round(x, 3) for x in a]}
 
-    def volatility(self) -> dict:
+    def volatility(self, now: int | None = None) -> dict:
         out = {}
-        if self.volmodel and self.volmodel.get("usar") and self.cfg.mode != "sim":
-            from .volmodel import forecast
-            a1 = self.series[60_000].arrays(last=3000)
-            exp = {h: forecast(a1, self.volmodel, h) for h in ("5m", "15m", "1h")}
-            out["esperada"] = {h: v for h, v in exp.items() if v}
+        if (isinstance(self.volmodel, dict) and self.volmodel.get("usar") is True
+                and self.volmodel.get("datos_reales") is True and self.cfg.mode != "sim"):
+            from .volmodel import BLOCK_MS, MINUTE_MS, forecast
+            now = now_ms() if now is None else now
+            block_end = now - now % BLOCK_MS
+            a1 = self.series[MINUTE_MS].arrays(last=3000)
+            # Excluir el bloque abierto y las velas planas de un hueco sin operar.
+            closed = (a1["t"] < block_end) & (a1["v"] > 0)
+            a1 = {key: values[closed] for key, values in a1.items()}
+            out["esperada"] = {}
+            if len(a1["t"]) and a1["t"][-1] == block_end - MINUTE_MS:
+                exp = {h: forecast(a1, self.volmodel, h) for h in ("5m", "15m", "1h")}
+                out["esperada"] = {h: v for h, v in exp.items() if v}
         for name, tf in (("1m", 60_000), ("15m", 900_000)):
             arr = self.series[tf].arrays(last=400)
             if len(arr["c"]) < 40:
@@ -322,7 +330,7 @@ class Engine:
             "liquidations": list(self.liqs)[-30:],
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
-            "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
+            "signals": self.signals, "volatility": self.volatility(now), "advice": self.advice,
             "account": self.account_view(),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }

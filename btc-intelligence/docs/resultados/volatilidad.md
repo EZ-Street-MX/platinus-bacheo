@@ -33,3 +33,6 @@ y una hora se solapan. El informe queda como evidencia histórica y no se
 instaló como modelo en producción.
 
 [Informe JSON completo](volatilidad-btcusdt-2026-05-a-2026-11.json).
+
+Para calcular un pronóstico en vivo, el motor usa velas con operaciones
+del último bloque cerrado y se abstiene si falta cobertura continua.

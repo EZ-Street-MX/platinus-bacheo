@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from btcintel import volmodel as vm
+from btcintel.config import Settings
+from btcintel.engine import Engine
 
 
 def sim_har(n, beta, windows, seed=1, sd=0.25):
@@ -68,3 +70,21 @@ def test_forecast_skips_incomplete_or_gapped_input():
     assert vm.forecast(gapped, model, "5m") is None
     report = vm.evaluate(no_block, datos_reales=True)
     assert report["usar"] is False and report["n_bloques"] == 0
+
+
+def test_engine_only_forecasts_after_the_latest_block_closes(tmp_path, monkeypatch):
+    engine = Engine(Settings(mode="binance", db_path=tmp_path / "vol.sqlite"))
+    engine.volmodel = {"usar": True, "datos_reales": True}
+    for minute in range(10):
+        engine.series[vm.MINUTE_MS].add_trade(minute * vm.MINUTE_MS, 100 + minute, 1, False)
+
+    def capture_forecast(bars, model, horizon):
+        assert bars["t"].tolist() == list(np.arange(5) * vm.MINUTE_MS)
+        return {"horizonte": horizon}
+
+    monkeypatch.setattr(vm, "forecast", capture_forecast)
+    assert engine.volatility(9 * vm.MINUTE_MS)["esperada"]["5m"] == {"horizonte": "5m"}
+    assert engine.volatility(15 * vm.MINUTE_MS)["esperada"] == {}
+
+    engine.volmodel["datos_reales"] = False
+    assert "esperada" not in engine.volatility(9 * vm.MINUTE_MS)
