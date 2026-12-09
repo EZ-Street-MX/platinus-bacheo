@@ -1,0 +1,243 @@
+"""Botón "Analizar ahora": plan CONCRETO de scalping 1m/5m calculado en el momento (sin esperar cierre de 15 m ni dwell).
+
+Siempre devuelve un plan (nunca solo "esperar"):
+  - con inclinación (|puntaje| >= UMBRAL_INCL): plan direccional LONG/SHORT;
+  - sin inclinación: plan CONDICIONAL de dos lados con niveles concretos (rompe y cierra 5m / pierde).
+Niveles: zonas micro 1m/5m (micro_levels), ATR 5m, nivel clave y cuantil 50 % del rango 1h (rangecast, solo si está validado).
+La inclinación (puntaje = mezcla de sesgo y flujo) NO es una probabilidad y NO tiene ventaja comprobada
+(docs/research/confirmacion.md): el plan acota el riesgo, no predice. La única probabilidad mostrada es la calibrada de rangecast.
+Puro y determinista: mismas entradas -> mismo plan. Solo numpy-free (listas/dicts).
+"""
+from __future__ import annotations
+
+UMBRAL_INCL = 0.05          # |puntaje| por debajo: sin inclinación -> plan condicional de dos lados
+FUERZA = ((0.45, "fuerte"), (0.20, "media"), (0.0, "débil"))
+W_SESGO, W_FLUJO = 0.6, 0.4
+STOP_MIN_ATR, STOP_MAX_ATR, STOP_FALLBACK_ATR = 1.0, 3.0, 1.5
+STOP_MARGEN_ATR = 0.25      # el stop va un poco detrás del borde lejano de la zona
+LIMITE_MAX_ATR = 1.5        # una zona más lejos que esto: entrada a mercado
+TP1_MIN_R = 0.8             # recorrido mínimo del objetivo 1 (múltiplos del riesgo)
+TP_ATR_FALLBACK = 1.5       # sin zona/nivel: objetivo = entrada ± 1.5 × riesgo (se etiqueta como tal)
+AVISO = ("Las señales de dirección no tienen ventaja comprobada (docs/research/confirmacion.md): "
+         "este plan limita el riesgo, no predice.")
+
+
+def puntaje(direction: dict | None, flujo: dict | None) -> float:
+    """Mezcla de sesgo (bias.score, [-1,1]) y flujo (orderflow.score, [-1,1]); solo las fuentes disponibles."""
+    s = f = None
+    try:
+        s = float((direction or {}).get("score"))
+    except (TypeError, ValueError):
+        pass
+    try:
+        f = float((flujo or {}).get("score"))
+    except (TypeError, ValueError):
+        pass
+    if s is not None and s != s:
+        s = None
+    if f is not None and f != f:
+        f = None
+    if s is None and f is None:
+        return 0.0
+    if s is None:
+        return f
+    if f is None:
+        return s
+    return W_SESGO * s + W_FLUJO * f
+
+
+def fuerza_de(sc: float) -> str:
+    a = abs(sc)
+    return next(n for t, n in FUERZA if a >= t)
+
+
+def _zonas(micro: dict | None) -> list[dict]:
+    """Zonas 1m+5m en una sola lista (la 5m manda si se superponen)."""
+    out: list[dict] = []
+    for tf in ("5m", "1m"):
+        for z in (micro or {}).get(tf, []) or []:
+            if all(z["desde"] >= y["hasta"] or z["hasta"] <= y["desde"] for y in out):
+                out.append({**z, "tf": tf})
+    return out
+
+
+def _ref(z: dict) -> str:
+    return f"zona {z['tf']} {z['desde']:,.0f}-{z['hasta']:,.0f}" + (f" ({'+'.join(z['razones'][:2])})" if z.get("razones") else "")
+
+
+def lado(d: int, entry: float, zonas: list[dict], atr: float, costo_bps: float, ref: dict | None = None,
+         extras: list[tuple[float, str]] | None = None, tipo: str = "mercado") -> dict:
+    """Stop / objetivos de un lado (d=+1 LONG, -1 SHORT) desde `entry`.
+    ref: zona detrás de la cual va el stop (por defecto la zona a favor más cercana). extras: niveles (precio, etiqueta) para obj. 2."""
+    cost = entry * costo_bps / 1e4
+    # --- stop: detrás del borde lejano de la zona de soporte (LONG) / resistencia (SHORT), mínimo 1 ATR 5m, máximo 3 ATR
+    if ref is None:
+        pro = [z for z in zonas if (z["hasta"] <= entry + 1e-9 if d > 0 else z["desde"] >= entry - 1e-9)]
+        ref = min(pro, key=lambda z: abs(entry - (z["hasta"] if d > 0 else z["desde"])), default=None)
+    min_r = max(STOP_MIN_ATR * atr, 2 * cost)
+    stop_why = f"{STOP_MIN_ATR:g}×ATR 5m (ruido)"
+    stop = entry - d * min_r
+    if ref is not None:
+        far = (ref["desde"] - STOP_MARGEN_ATR * atr) if d > 0 else (ref["hasta"] + STOP_MARGEN_ATR * atr)
+        r = d * (entry - far)
+        if r > min_r:
+            if r <= STOP_MAX_ATR * atr:
+                stop, stop_why = far, f"detrás de {_ref(ref)}"
+            else:
+                stop, stop_why = entry - d * STOP_FALLBACK_ATR * atr, f"{STOP_FALLBACK_ATR:g}×ATR 5m (la zona queda muy lejos)"
+    risk = d * (entry - stop)
+    # --- objetivo 1: siguiente zona micro en contra del lado, con recorrido mínimo
+    tmin = max(TP1_MIN_R * risk, 2.5 * cost)
+    ahead = [z for z in zonas if d * ((z["desde"] if d > 0 else z["hasta"]) - entry) >= tmin]
+    ahead.sort(key=lambda z: d * ((z["desde"] if d > 0 else z["hasta"]) - entry))
+    if ahead:
+        z = ahead[0]
+        tp1, tp1_why = (z["desde"] if d > 0 else z["hasta"]), f"antes de {_ref(z)}"
+    else:
+        tp1, tp1_why = entry + d * max(TP_ATR_FALLBACK * risk, tmin), f"{TP_ATR_FALLBACK:g}× el riesgo (sin zona micro más adelante)"
+    # --- objetivo 2: nivel clave o cuantil 50 % del rango 1h más cercano más allá del objetivo 1
+    cand = sorted([(p, w) for p, w in (extras or []) if p and d * (p - tp1) >= 0.25 * risk], key=lambda x: d * (x[0] - tp1))
+    if cand:
+        tp2, tp2_why = cand[0]
+    else:
+        tp2, tp2_why = tp1 + d * max(risk, 0.5 * abs(tp1 - entry)), "extensión (sin nivel clave ni cuantil validado más allá)"
+    rr = lambda t: round((d * (t - entry) - cost) / (risk + cost), 2)          # noqa: E731 — R:R NETO (costos ida y vuelta)
+    return {"dir": d, "dir_name": "LONG" if d > 0 else "SHORT", "tipo": tipo, "entry": round(entry, 1), "stop": round(stop, 1),
+            "tp1": round(tp1, 1), "tp2": round(tp2, 1), "rr1": rr(tp1), "rr2": rr(tp2), "riesgo": round(risk, 1),
+            "riesgo_pct": round(risk / entry * 100, 3), "costo_pct": round(costo_bps / 100, 3),
+            "stop_reason": stop_why, "tp_reasons": [tp1_why, tp2_why]}
+
+
+def _entrada(d: int, px: float, zonas: list[dict], atr: float) -> tuple[float, str, dict | None]:
+    """Entrada a favor: límite en el borde de la zona micro (soporte LONG / resistencia SHORT) más cercana si está a <= 1.5 ATR; si no, mercado."""
+    pro = [z for z in zonas if (z["hasta"] <= px if d > 0 else z["desde"] >= px)]
+    if not pro:
+        dentro = [z for z in zonas if z["desde"] <= px <= z["hasta"]]
+        return px, "mercado", (dentro[0] if dentro else None)
+    z = min(pro, key=lambda z: abs(px - (z["hasta"] if d > 0 else z["desde"])))
+    edge = z["hasta"] if d > 0 else z["desde"]
+    dist = abs(px - edge)
+    if dist <= 0.25 * atr or dist > LIMITE_MAX_ATR * atr:
+        return px, "mercado", (z if dist <= 0.25 * atr else None)
+    return edge, "límite", z
+
+
+def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict | None, atr5: float | None, costo_bps: float,
+             extras_up: list[tuple[float, str]] | None = None, extras_dn: list[tuple[float, str]] | None = None,
+             size_fn=None, prob_fn=None, now_ms: int = 0) -> dict:
+    """extras_up/dn: niveles (precio, etiqueta) arriba/abajo del precio (nivel clave, cuantil 50 % del rango 1h...) para el obj. 2.
+    size_fn(entry, stop, tp1, tp2) -> dict (engine.auto_size). prob_fn(tp1, stop) -> {"p_obj1", "p_stop"} calibradas o None."""
+    if not px or px != px:
+        return {"disponible": False, "motivo": "Aún no hay precio."}
+    zonas = _zonas(micro)
+    atr_fb = not (atr5 and atr5 == atr5 and atr5 > 0)
+    atr = float(atr5) if not atr_fb else px * 0.001            # sin velas suficientes: 0.10 % del precio, avisado
+    sc = puntaje(direction, flujo)
+    inclin = abs(sc) >= UMBRAL_INCL
+    d = (1 if sc > 0 else -1) if inclin else 0
+    up = [(p, w) for p, w in (extras_up or []) if p and p > px]
+    dn = [(p, w) for p, w in (extras_dn or []) if p and p < px]
+    out = {"disponible": True, "t": int(now_ms), "price": round(px, 1), "puntaje": round(sc, 3), "atr5_pct": round(atr / px * 100, 3),
+           "n_zonas": len(zonas), "aviso": AVISO, "advertencias": []}
+    if atr_fb:
+        out["advertencias"].append("Sin velas suficientes para el ATR 5m: se usa 0.10 % del precio como ruido.")
+    if not zonas:
+        out["advertencias"].append("Sin zonas micro 1m/5m: stop y objetivos salen de ATR, no de niveles.")
+    escs: list[dict] = []
+    if d:
+        entry, tipo, zref = _entrada(d, px, zonas, atr)
+        e = lado(d, entry, zonas, atr, costo_bps, ref=zref, extras=up if d > 0 else dn, tipo=tipo)
+        e["condicion"] = None
+        escs.append(e)
+        out.update(modo="direccional", dir=d, dir_name=e["dir_name"], fuerza=fuerza_de(sc))
+        raz = list((direction or {}).get("reasons") or [])[:1]
+        raz += [r["texto"] for r in (flujo or {}).get("razones", []) if r.get("lado") == d][:1]
+        raz.append(("Entrada límite en " if tipo == "límite" else "Entrada a mercado; ") + (_ref(zref) if zref else "sin zona micro cercana a favor"))
+        out["razones"] = [r for r in raz if r][:3]
+        out["titular"] = f"{e['dir_name']} {'a mercado' if tipo == 'mercado' else 'con límite'} ({out['fuerza']})"
+    else:
+        res = [z for z in zonas if z["desde"] > px]
+        sup = [z for z in zonas if z["hasta"] < px]
+        zr = min(res, key=lambda z: z["desde"], default=None)
+        zs = max(sup, key=lambda z: z["hasta"], default=None)
+        X = zr["hasta"] if zr else px + 0.5 * atr
+        W = zs["desde"] if zs else px - 0.5 * atr
+        el = lado(1, X, zonas, atr, costo_bps, ref=zr, extras=up, tipo="si rompe")
+        es = lado(-1, W, zonas, atr, costo_bps, ref=zs, extras=dn, tipo="si rompe")
+        el["condicion"] = f"LONG si rompe y cierra 5m arriba de {X:,.0f}"
+        es["condicion"] = f"SHORT si pierde {W:,.0f} y cierra 5m abajo"
+        el["trigger"], es["trigger"] = round(X, 1), round(W, 1)
+        escs += [el, es]
+        out.update(modo="condicional", dir=0, dir_name="CONDICIONAL", fuerza="sin inclinación")
+        out["razones"] = ["Sin inclinación clara (puntaje ≈ 0): se esperan niveles, no se adivina el lado.",
+                          (f"Resistencia: {_ref(zr)}" if zr else "Sin resistencia micro: nivel a 0.5×ATR 5m"),
+                          (f"Soporte: {_ref(zs)}" if zs else "Sin soporte micro: nivel a 0.5×ATR 5m")]
+        out["titular"] = f"{el['condicion']} (stop {el['stop']:,.0f}, obj {el['tp1']:,.0f}) · {es['condicion']} (stop {es['stop']:,.0f}, obj {es['tp1']:,.0f})"
+    out["escenarios"] = escs
+    prin = escs[0]
+    if size_fn:
+        for e in escs:
+            try:
+                e["tamano"] = size_fn(e["entry"], e["stop"], e["tp1"], e["tp2"])
+            except Exception:  # noqa: BLE001 — el tamaño es accesorio
+                e["tamano"] = None
+        out["tamano"] = prin.get("tamano")
+    if prob_fn:
+        try:
+            for e in escs:
+                p = prob_fn(e["tp1"], e["stop"])
+                e["prob"] = p
+            out["prob"] = prin.get("prob")
+        except Exception:  # noqa: BLE001
+            out["prob"] = None
+    for e in escs:
+        if e["rr1"] < 1.0:
+            out["advertencias"].append(f"{e['dir_name']}: R:R neto {e['rr1']:.2f} (<1): los costos ({e['costo_pct']:.2f} % ida y vuelta) pesan mucho frente al recorrido.")
+    out["estado"] = "esperando" if out["modo"] == "condicional" or prin["tipo"] == "límite" else "abierto"
+    for e in escs:
+        e["estado"] = "esperando" if (out["modo"] == "condicional" or e["tipo"] == "límite") else "abierto"
+    return out
+
+
+def seguir(plan: dict | None, px: float, close5: float | None = None, now_ms: int = 0) -> dict | None:
+    """Actualiza `estado` de cada escenario con el precio en vivo: esperando -> abierto -> obj1 -> obj2 | stop.
+    Condicional: se dispara cuando un cierre 5m (posterior al análisis; close5, None si no hay) cruza el nivel; el lado contrario queda cancelado.
+    Plan fijo: no se recalcula, solo se anota cuál nivel tocó el precio (y cuándo)."""
+    if not plan or not plan.get("disponible") or not px or px != px:
+        return plan
+    escs = plan["escenarios"]
+    for e in escs:
+        if e.get("final"):
+            continue
+        d, st = e["dir"], e["estado"]
+        if st == "cancelado":
+            continue
+        if st == "esperando":
+            trig = e.get("trigger")
+            if trig is not None:                                   # condicional: cierre 5m más allá del nivel
+                if close5 is not None and d * (close5 - trig) > 0:      # solo cuenta un cierre 5m POSTERIOR al análisis (lo valida el motor)
+                    e["estado"], e["t_abierto"] = "abierto", now_ms
+                    for o in escs:
+                        if o is not e and o["estado"] == "esperando":
+                            o["estado"] = "cancelado"
+            elif d * (px - e["entry"]) <= 0:                       # límite alcanzado
+                e["estado"], e["t_abierto"] = "abierto", now_ms
+            if e["estado"] == "esperando":
+                continue
+            st = "abierto"
+        if st in ("abierto", "obj1"):
+            if d * (px - e["stop"]) <= 0:
+                if st == "obj1":
+                    e["final"], e["t_final"] = True, now_ms          # ya había tocado obj. 1: cierre posterior, se conserva obj1
+                else:
+                    e["estado"], e["final"], e["t_final"] = "stop", True, now_ms
+            elif d * (px - e["tp2"]) >= 0:
+                e["estado"], e["final"], e["t_final"] = "obj2", True, now_ms
+            elif st == "abierto" and d * (px - e["tp1"]) >= 0:
+                e["estado"], e["t_obj1"] = "obj1", now_ms
+    act = [e for e in escs if e["estado"] != "cancelado"]
+    fin = [e for e in act if e["estado"] in ("stop", "obj1", "obj2")]
+    plan["estado"] = (fin[0]["estado"] if fin else next((e["estado"] for e in act if e["estado"] == "abierto"), "esperando"))
+    plan["resultado"] = ({"estado": fin[0]["estado"], "dir_name": fin[0]["dir_name"], "t": fin[0].get("t_final") or fin[0].get("t_obj1")}
+                         if fin else None)
+    return plan

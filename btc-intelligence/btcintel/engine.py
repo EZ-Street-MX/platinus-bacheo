@@ -26,6 +26,7 @@ from . import tools as tl
 from .advisor import Advisor
 from . import setup as stp
 from .decision import DecisionEngine
+from . import analizar as az
 from .bias import DirectionBias, bias_stats, evaluate_changes, projection
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
@@ -115,6 +116,7 @@ class Engine:
         self.micro_tr = MicroTracker()
         self.micro: dict = {}
         self.decision: dict = self.decisor.view()
+        self.plan_boton: dict | None = None     # plan de "Analizar ahora" (fijo hasta nueva pulsación; seguir() anota stop/objetivo)
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
         self.regime_w = load_regime_weights(ROOT / "data" / "regime_weights.json")   # identidad si no validado
@@ -317,6 +319,7 @@ class Engine:
                                                 lambda: self._build_setup(now), self.auto_size_setup,
                                                 flujo=self.orderflow, usar_flujo=self.of_usar)
             self._track_decision(now)
+            self._plan_track(now)
         except Exception:  # noqa: BLE001 — la decisión nunca debe romper el ciclo
             logging.getLogger("btcintel.engine").exception("error en decisión")
         self._position_alerts(now)
@@ -472,6 +475,59 @@ class Engine:
         out["id"] = out["escenarios"][0]["row_id"]
         out["stats"] = self.predictions_stats(now)
         return out
+
+    # ---------- botón "Analizar ahora" (analizar.py) ----------
+    def _atr5(self, now: int) -> float | None:
+        from .micro_levels import _agg, _atr
+        a = self.series[60_000].arrays(last=400)
+        n = int((a["t"] + 60_000 <= now).sum())
+        v = _atr(_agg({k: x[:n] for k, x in a.items()}, 5)) if n >= 30 else float("nan")
+        return v if v == v and v > 0 else None
+
+    def _close5(self, now: int, since: int = 0) -> float | None:
+        """Cierre de la última vela 5m CERRADA que abrió en/después de `since` (None si aún no hay una)."""
+        a = self.series[300_000].arrays(last=3)
+        ok = (a["t"] + 300_000 <= now) & (a["t"] >= since)
+        return float(a["c"][ok][-1]) if ok.any() else None
+
+    def _prob_rango(self, now: int, tp1: float, stop: float) -> dict | None:
+        """Prob. calibrada (rangecast validado, real) de tocar obj. 1 y stop en 1 h; None si no hay validación vigente."""
+        if not self.rango(now):
+            return None
+        from .rangecast import forecast
+        r = forecast(self.series[60_000].arrays(last=3000), self.rangecast, self.cfg.symbol, float(self.price), {"obj1": tp1, "stop": stop})
+        t = ((r or {}).get("horizontes", {}).get("1h") or {}).get("toque") or {}
+        if "obj1" not in t or "stop" not in t:
+            return None
+        return {"p_obj1": round(t["obj1"]["prob"] * 100), "p_stop": round(t["stop"]["prob"] * 100), "horizonte": "1h", "calibrado": True}
+
+    def analizar(self, now: int | None = None) -> dict:
+        """Recalcula YA (sin esperar cierre de 15 m ni permanencia) y deja el plan fijo en self.plan_boton."""
+        now = now or now_ms()
+        if self.price != self.price:
+            return {"disponible": False, "motivo": "Aún no hay datos del mercado."}
+        self._bias_tick(now)
+        c, r = self.ctx or {}, self.rango(now) or {}
+        h1 = (r.get("horizontes") or {}).get("1h") or {}
+        up = [((c.get(k) or {}).get("precio"), f"{n}") for k, n in (("nivel_clave", "nivel clave"), ("resistencia", "resistencia"))]
+        dn = [((c.get(k) or {}).get("precio"), f"{n}") for k, n in (("nivel_clave", "nivel clave"), ("soporte", "soporte"))]
+        if h1.get("max"):
+            up.append((h1["max"][1], "cuantil 50 % del máximo 1h"))
+        if h1.get("min"):
+            dn.append((h1["min"][1], "cuantil 50 % del mínimo 1h"))
+        plan = az.analizar(float(self.price), self.direction, self.orderflow, self.micro, self._atr5(now),
+                           2 * (self.cfg.fee_bps + self.cfg.slippage_bps), up, dn, self.auto_size,
+                           (lambda tp1, st: self._prob_rango(now, tp1, st)), now)
+        if plan.get("disponible"):
+            plan["id"] = now
+            plan["asistente"] = {"accion": self.decision.get("accion"), "fase": self.decision.get("fase")}
+            az.seguir(plan, float(self.price), self._close5(now, now), now)
+        self.plan_boton = plan
+        return plan
+
+    def _plan_track(self, now: int) -> None:
+        if self.plan_boton and self.plan_boton.get("disponible"):
+            az.seguir(self.plan_boton, float(self.price), self._close5(now, int(self.plan_boton.get("t") or now)), now)
 
     def _track_decision(self, now: int) -> None:
         """Registra la decisión vigente y resuelve las abiertas con velas (track record)."""
@@ -726,7 +782,7 @@ class Engine:
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
-            "decision": self.decision, "orderflow": self.orderflow, "micro": self.micro,
+            "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
             "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }

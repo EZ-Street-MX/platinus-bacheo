@@ -46,15 +46,16 @@ const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit
 const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
-      ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
+      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
     ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Rango esperado (Predecir)"],
       ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
     ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k);
-  let st = null; try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true };       // capas encendidas por defecto aunque no estén guardadas
+  let st = null;
+  const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
     st = Object.assign({}, MIN);
     for (const [old, k] of [["showNk", "key"], ["showMicro", "micro"], ["showPos", "mypos"], ["showLvl", "lvl"]]) if (ls(old) != null) st[k] = ls(old) === "1" ? 1 : 0;
@@ -65,8 +66,8 @@ const LY = (() => {
   const save = () => { try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } };
   const emit = (k) => subs.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
   return {
-    G, KEYS, get: (k) => !!st[k],
-    set(k, on) { if (!!st[k] === !!on) return; st[k] = on ? 1 : 0; save(); emit(k); },
+    G, KEYS, get: (k) => cur(k),
+    set(k, on) { if (cur(k) === !!on) return; st[k] = on ? 1 : 0; save(); emit(k); },
     preset(n) { st = n === "full" ? Object.fromEntries(KEYS.map((k) => [k, 1])) : Object.assign({}, MIN); save(); emit(null); },
     on: (f) => subs.push(f),
   };
@@ -615,6 +616,68 @@ $("predBtn").onclick = predToggle; $("dirPredict").onclick = predToggle;
 $("predClear").onclick = () => { predClear(); try { chart.timeScale().scrollToRealTime(); } catch (e) { /* */ } };
 predPaint(); predStats();
 
+/* ---------------- "Analizar ahora": plan concreto 1m/5m calculado al pulsar (POST /api/analizar); queda fijo hasta nueva pulsación ---------------- */
+const plan = { data: null, sig: "", busy: false };
+const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Objetivo 1 alcanzado", obj2: "Objetivo 2 alcanzado",
+  stop: "Stop tocado: el plan falló", cancelado: "Cancelado (se activó el otro lado)" };
+const planSig = (p) => `${p.id}|${(p.escenarios || []).map((e) => e.estado).join(",")}`;
+function planBoxes(p) {
+  return (p.escenarios || []).filter((e) => e.estado !== "cancelado").map((e) => ({
+    side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: ct(p.t), dash: e.estado === "esperando", id: "plan", qty: e.tamano && e.tamano.ok ? e.tamano.qty_btc : 0,
+    head: e.condicion ? `${e.dir > 0 ? "Si rompe" : "Si pierde"} ${fmt(e.trigger, 0)} →` : e.tipo === "límite" ? "Entrada límite" : "Entrada",
+    rs: { stop: e.stop_reason, tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
+}
+function planEsc(e) {
+  const pc = (v) => `${v >= e.entry ? "+" : "−"}${Math.abs((v / e.entry - 1) * 100).toFixed(2)} %`, cls = e.dir > 0 ? "long" : "short";
+  const t = (c, lb, v) => `<div class="tile ${c}"><label>${lb}</label><b>$${fmt(v, 0)}</b><small>${pc(v)}</small></div>`;
+  const u = e.tamano && e.tamano.ok ? e.tamano : null, usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
+  return `<div class="pc-esc ${cls}${e.estado === "cancelado" ? " off" : ""}">
+    ${e.condicion ? `<div class="pc-cond"><b>${esc(e.condicion)}</b></div>` : ""}
+    <div class="plan">${t("", e.tipo === "límite" ? "Entrada (límite)" : e.condicion ? "Entrada (al romper)" : "Entrada (mercado)", e.entry)}${t("stop", "Stop", e.stop)}${t("tp", "Obj. 1", e.tp1)}${t("tp", "Obj. 2", e.tp2)}</div>
+    <p class="pc-rr">R:R neto <b>${e.rr1.toFixed(2)}</b> (obj.1) · <b>${e.rr2.toFixed(2)}</b> (obj.2) · riesgo ${e.riesgo_pct.toFixed(2)} % · costos ${e.costo_pct.toFixed(2)} %</p>
+    ${u ? `<p class="pc-size">Tamaño: <b>${u.qty_btc} BTC</b> · margen $${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} ×${fmt(u.apalancamiento, 0)} · pierdes −${usd(u.perdida_usdt)} · ganas +${usd(u.ganancia_usdt)}${u.sin_cuenta ? " <span class='muted'>(por cada 100 USDT)</span>" : ""}</p>` : ""}
+    ${e.prob ? `<p class="pc-prob">Prob. de tocar obj. 1 en 1 h: <b>${e.prob.p_obj1} %</b> · de tocar el stop en 1 h: <b>${e.prob.p_stop} %</b> <span class="muted">(calibrado)</span></p>` : ""}
+    <p class="muted small">Stop: ${esc(e.stop_reason)} · Obj. 1: ${esc(e.tp_reasons[0])} · Obj. 2: ${esc(e.tp_reasons[1])}</p></div>`;
+}
+function planRender() {
+  const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
+  btn.textContent = plan.busy ? "Analizando…" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
+  $("planHint").hidden = !!p;
+  if (!p) { el.hidden = true; return; }
+  const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2"].includes(e.estado));
+  const hora = new Date(p.t).toTimeString().slice(0, 8), fc = fin ? (fin.estado === "stop" ? "bad" : "good") : "";
+  el.hidden = false; el.className = `plancard ${cls}${fin ? " fin " + fc : ""}`;
+  el.innerHTML = `<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
+    <div class="pc-dir ${cls}">${p.modo === "condicional" ? "SIN LADO CLARO" : p.dir_name}<small>${p.modo === "condicional" ? "plan condicional de dos lados" : `inclinación ${esc(p.fuerza)} · ${esc(p.escenarios[0].tipo)}`}</small></div>
+    <div class="pc-state ${fc}">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
+    ${p.escenarios.map((e) => planEsc(e)).join("")}
+    <ul class="pc-why">${(p.razones || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+    ${(p.advertencias || []).map((w) => `<p class="pc-warn">${esc(w)}</p>`).join("")}
+    <p class="pc-aviso muted small">${esc(p.aviso)}</p>`;
+  planAge();
+}
+function planAge() {
+  const el = $("planAge"); if (!el || !plan.data) return;
+  const m = Math.floor((Date.now() - plan.data.t) / 60000); el.textContent = m < 1 ? "hace segundos" : `hace ${m} min`;
+}
+function planSet(p, fresh) {
+  plan.data = p; plan.sig = planSig(p); planRender();
+  if (typeof PosTool !== "undefined") PosTool.setSetup(planBoxes(p), "plan");
+  if (fresh) LY.set("analisis", true);
+}
+function planSync(p) { if (planSig(p) !== plan.sig && !plan.busy) planSet(p, false); }   // el servidor lleva el seguimiento de stop/objetivo
+async function analyze() {
+  if (plan.busy) return;
+  plan.busy = true; planRender();
+  try {
+    const p = await (await fetch("/api/analizar", { method: "POST" })).json();
+    if (!p.disponible) toast({ title: "Analizar ahora", text: p.motivo || "Aún no hay datos del mercado." }); else planSet(p, true);
+  } catch (e) { toast({ title: "Analizar ahora", text: "No se pudo conectar con el servidor." }); }
+  plan.busy = false; planRender();
+}
+$("analyzeBtn").onclick = analyze;
+setInterval(planAge, 20000);
+
 /* ---- tarjeta principal única: snapshot.decision si existe; si no, advice + direccion (modo anterior) ---- */
 const numv = (...v) => { for (const x of v) if (x != null && x !== "" && isFinite(+x)) return +x; return null; };
 const joinTxt = (v) => (Array.isArray(v) ? v.filter(Boolean).join(" · ") : v || "");
@@ -629,6 +692,7 @@ function normDecision(s) {
 }
 function hhmm(ms) { const t = new Date(ms); return `${p2(t.getHours())}:${p2(t.getMinutes())}`; }
 function renderHero(s) {
+  if (s.analisis && s.analisis.disponible) planSync(s.analisis);
   const a = s.advice, dr = s.direccion, dec = normDecision(s);
   if (!dec && !(a && a.action)) return;
   const prev = state.advice; if (a && a.action) state.advice = a;
@@ -650,6 +714,7 @@ function renderHero(s) {
   $("heroAction").className = `action ${cls}`;
   $("heroAction").innerHTML = `${word}${sinceTxt ? `<small>${esc(sinceTxt)}</small>` : ""}`;
   $("heroHead").textContent = (dec ? dec.head : a.headline) || ""; $("heroHead").hidden = !$("heroHead").textContent;
+  $("autoTxt").textContent = ($("heroHead").textContent || word) + (sinceTxt && dirn ? ` (${sinceTxt})` : "");
   if (a) {
     const v = a.validated || {};
     $("valBadge").className = `vbadge xp ${v.ok ? "ok" : ""}`; $("valBadge").textContent = v.ok ? "✓ Comprobado en histórico" : "En prueba · practica sin dinero"; $("valBadge").title = v.note || "";

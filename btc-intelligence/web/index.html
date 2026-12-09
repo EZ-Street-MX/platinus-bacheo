@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css?v=15">
+<link rel="stylesheet" href="/static/style.css?v=16">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -41,28 +41,33 @@
 <main class="grid">
   <section class="card hero" data-pane="assist" id="hero">
     <div class="hero-top"><span id="heroSince" class="muted small"></span><span id="valBadge" class="vbadge xp">—</span>
-      <button id="dirPredict" class="btn ghost" aria-pressed="false" title="Dibuja u oculta en la gráfica el plan de entrada, stop y objetivos">🔮 Predecir</button></div>
-    <p id="heroKey" class="hero-key" hidden></p>
-    <p id="heroMicro" class="hero-key micro" hidden></p>
-    <div id="heroPos" class="posbox" hidden></div>
-    <div id="heroAction" class="action wait">Conectando…</div>
-    <p id="heroHead" class="hero-head"></p>
-    <p id="heroFlow" class="hero-flow" hidden></p>
-    <div id="heroPnl" class="pnl" hidden></div>
-    <div id="heroPlan" class="plan" hidden></div>
-    <p id="heroDist" class="hero-dist" hidden></p>
-    <p id="heroChange" class="hero-change" hidden></p>
-    <p id="heroNext" class="hero-next muted small"></p>
+      <button id="dirPredict" class="btn ghost xp" aria-pressed="false" title="Dibuja u oculta en la gráfica el plan de entrada, stop y objetivos">🔮 Predecir</button></div>
+    <button id="analyzeBtn" class="analyze-btn" type="button">Analizar ahora</button>
+    <div id="planCard" class="plancard" hidden></div>
+    <p id="planHint" class="muted small plan-hint">Pulsa el botón: calcula en este instante un plan concreto de entrada, stop y objetivos para scalping 1m/5m.</p>
+    <p id="autoLine" class="auto-line muted small">Asistente automático: <span id="autoTxt">conectando…</span> · <span id="heroNext"></span></p>
     <div id="staleBanner" class="stale" role="alert" hidden></div>
-    <div id="autoSize" class="autosize" hidden></div>
-    <details id="sigHist" class="why sighist"><summary id="sigSum">Historial de señales</summary><div id="sigList"></div></details>
-    <details id="heroWhy" class="why" hidden><summary>Razones</summary><ul id="whyList"></ul></details>
+    <div class="adv" id="autoBlock">
+      <p id="heroKey" class="hero-key" hidden></p>
+      <p id="heroMicro" class="hero-key micro" hidden></p>
+      <div id="heroAction" class="action wait">Conectando…</div>
+      <p id="heroHead" class="hero-head"></p>
+      <p id="heroFlow" class="hero-flow" hidden></p>
+      <div id="heroPnl" class="pnl" hidden></div>
+      <div id="heroPlan" class="plan" hidden></div>
+      <p id="heroDist" class="hero-dist" hidden></p>
+      <p id="heroChange" class="hero-change" hidden></p>
+      <div id="autoSize" class="autosize" hidden></div>
+      <details id="sigHist" class="why sighist"><summary id="sigSum">Historial de señales</summary><div id="sigList"></div></details>
+      <details id="heroWhy" class="why" hidden><summary>Razones</summary><ul id="whyList"></ul></details>
+    </div>
+    <div id="heroPos" class="posbox" hidden></div>
     <div id="heroConf" class="conf xp" hidden></div>
     <div id="hzChips" class="hz-chips xp flexx"></div>
     <div id="ctxLine" class="ctx-line muted xp" hidden></div>
     <div id="help" class="help">
       <b>Cómo usarlo</b>
-      <ol><li><span class="g">Verde · COMPRAR (long)</span>: ganas si el precio sube. <span class="r">Rojo · VENDER (short)</span>: ganas si baja. <span class="y">Amarillo · ESPERAR</span>: no hagas nada.</li>
+      <ol><li><span class="g">Verde · LONG</span>: ganas si el precio sube. <span class="r">Rojo · SHORT</span>: ganas si baja. <b>Condicional</b>: dos planes con niveles; solo vale el que se active.</li>
       <li>Coloca SIEMPRE el stop ("salir si llega a"): es lo que te protege.</li>
       <li>Practica primero sin dinero real y revisa el historial del asistente.</li></ol>
       <button id="helpOk" class="btn">Entendido</button>
@@ -193,9 +198,9 @@
 </div>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js?v=15"></script>
-<script src="/static/js/prims.js?v=15"></script>
-<script src="/static/js/position.js?v=15"></script>
-<script src="/static/js/tools.js?v=15"></script>
+<script src="/static/app.js?v=16"></script>
+<script src="/static/js/prims.js?v=16"></script>
+<script src="/static/js/position.js?v=16"></script>
+<script src="/static/js/tools.js?v=16"></script>
 </body>
 </html>

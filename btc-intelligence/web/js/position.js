@@ -3,7 +3,8 @@
 "use strict";
 const PosTool = (() => {
   const KEY = "posTool", MMR = 0.004, FEE = 0.0004;   // comisión taker estimada por lado (4 pb, igual que el motor)
-  let P = null, active = false, drag = null, SB = [];   // SB: cajas del setup de Predecir (no se guardan)
+  let P = null, active = false, drag = null, SB = [], SBS = { pred: [], plan: [] };   // SB: cajas de Predecir ("pred") + "Analizar ahora" ("plan"); no se guardan
+  const layerOf = (b) => (b.src === "plan" ? "analisis" : "pred");
   try { P = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { P = null; }
   if (!P || !(P.entry > 0)) P = null;
   const save = () => localStorage.setItem(KEY, JSON.stringify(P));
@@ -27,7 +28,7 @@ const PosTool = (() => {
     const xe = ts.logicalToCoordinate((i0 < 0 ? 0 : i0) + Math.round(HRS * 3600 / barSec()));
     return { x0: Math.max(-2, xs == null ? 0 : xs), x1: Math.min(width, xe == null ? width : xe) };
   }
-  const money = (b) => { const q = calc.margin * calc.lev / b.entry; return { q, g1: q * (b.tp - b.entry) * b.side, g2: b.tp2 ? q * (b.tp2 - b.entry) * b.side : null, loss: q * (b.entry - b.sl) * b.side }; };
+  const money = (b) => { const q = b.qty > 0 ? b.qty : calc.margin * calc.lev / b.entry; return { q, g1: q * (b.tp - b.entry) * b.side, g2: b.tp2 ? q * (b.tp2 - b.entry) * b.side : null, loss: q * (b.entry - b.sl) * b.side }; };
   function drawZone(ctx, z, width) {
     const y = (p) => candles.priceToCoordinate(p), yA = y(z.zona.lo), yB = y(z.zona.hi); if (yA == null || yB == null) return;
     const ts = chart.timeScale(), i0 = idxOfSec(ct(z.zona.t)), xs = i0 < 0 ? 0 : ts.logicalToCoordinate(i0), r = xRange(z, width), xa = Math.max(0, xs == null ? 0 : xs);
@@ -79,7 +80,8 @@ const PosTool = (() => {
   class PosPrim extends Prim {
     constructor() { super("top"); }
     draw(ctx, { width, height }) {
-      if (LY.get("pred")) { for (const z of SB) if (z.zona) drawZone(ctx, z, width); for (const b of SB) drawSetup(ctx, b, width); }
+      for (const z of SB) if (z.zona && LY.get(layerOf(z))) drawZone(ctx, z, width);
+      for (const b of SB) if (LY.get(layerOf(b))) drawSetup(ctx, b, width);
       if (!P || !active) return;
       const ts = chart.timeScale(), y = (p) => candles.priceToCoordinate(p);
       const yE = y(P.entry), yT = y(P.tp), yS = y(P.sl); if (yE == null || yT == null || yS == null) return;
@@ -151,7 +153,7 @@ const PosTool = (() => {
 
   /* ---- arrastre: ratón y táctil, sin pelear con el desplazamiento de la gráfica ---- */
   const paneW = () => host().clientWidth - (chart.priceScale("right").width() || 0);
-  const boxes = () => (active && P ? [P] : []).concat(SB);
+  const boxes = () => (active && P ? [P] : []).concat(SB.filter((b) => LY.get(layerOf(b))));
   function pick(cx, cy, touch) {
     const all = boxes(); if (!all.length) return null;
     const r = host().getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
@@ -208,7 +210,7 @@ const PosTool = (() => {
   h.addEventListener("touchend", tend, { capture: true, passive: false }); h.addEventListener("touchcancel", tend, { capture: true, passive: false });
 
   /** Cajas del setup: lista de {side, entry, sl, tp, tp2, t, dash, head, tag, rs:{stop,tp1,tp2}, zona}. Reemplaza las anteriores. */
-  function setSetup(list) { SB = (list || []).map((b) => ({ ...b, t2: true })); attach(active); prim.update(); }
-  function clearSetup() { SB = []; attach(active); prim.update(); }
+  function setSetup(list, src) { SBS[src || "pred"] = (list || []).map((b) => ({ ...b, t2: true, src: src || "pred" })); SB = SBS.pred.concat(SBS.plan); attach(active); prim.update(); }
+  function clearSetup(src) { if (src) SBS[src] = []; else SBS.pred = []; SB = SBS.pred.concat(SBS.plan); attach(active); prim.update(); }
   return { setSetup, clearSetup, get SB() { return SB; }, setActive, remove, flip, get attached() { return attached; }, get P() { return P; }, metrics, prim, hud, create };
 })();

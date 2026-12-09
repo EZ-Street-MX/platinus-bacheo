@@ -1,0 +1,117 @@
+"""Botón "Analizar ahora": siempre plan, números coherentes, estable sin cambio de mercado, seguimiento de stop/objetivo."""
+import time
+
+import pytest
+from btcintel import analizar as az
+
+PX = 100_000.0
+Z = {"5m": [{"desde": 99_700.0, "hasta": 99_800.0, "tipo": "soporte", "fuerza": 0.6, "razones": ["VWAP", "H1"], "toques": 1, "roto": False},
+            {"desde": 100_450.0, "hasta": 100_550.0, "tipo": "resistencia", "fuerza": 0.6, "razones": ["1000"], "toques": 0, "roto": False}],
+     "1m": [{"desde": 100_900.0, "hasta": 101_000.0, "tipo": "resistencia", "fuerza": 0.5, "razones": ["sesion"], "toques": 0, "roto": False}]}
+ATR = 120.0
+COST = 10.0
+
+
+def run(sc, micro=Z, atr=ATR, flujo=0.0, **kw):
+    return az.analizar(PX, {"score": sc, "reasons": ["motivo"]}, {"score": flujo, "razones": []}, micro, atr, COST,
+                       extras_up=[(101_800.0, "nivel clave")], extras_dn=[(98_500.0, "nivel clave")], now_ms=1, **kw)
+
+
+def coherente(e):
+    d, c = e["dir"], e["entry"] * COST / 1e4
+    assert d * (e["entry"] - e["stop"]) > 0, "stop del lado correcto"
+    assert d * (e["tp1"] - e["entry"]) > 0 and d * (e["tp2"] - e["tp1"]) > 0, "objetivos más allá de la entrada y obj2 > obj1"
+    assert e["rr1"] > 0 and e["rr2"] > 0
+    assert d * (e["entry"] - e["stop"]) >= 0.99 * ATR - 0.1, "stop >= ~1 ATR 5m"
+
+
+@pytest.mark.parametrize("sc", [0.9, 0.3, 0.1, -0.1, -0.3, -0.9])
+def test_direccional_coherente(sc):
+    p = run(sc)
+    assert p["modo"] == "direccional" and p["dir"] == (1 if sc > 0 else -1) and len(p["escenarios"]) == 1
+    coherente(p["escenarios"][0])
+    assert p["fuerza"] in ("débil", "media", "fuerte") and len(p["razones"]) <= 3
+
+
+def test_fuerza_por_magnitud():
+    assert run(0.2)["fuerza"] == "débil" and run(0.5)["fuerza"] == "media" and run(1.0)["fuerza"] == "fuerte"
+
+
+@pytest.mark.parametrize("micro,atr", [(Z, ATR), ({"5m": [], "1m": []}, ATR), (None, None)])
+@pytest.mark.parametrize("sc", [0.0, 0.02, 0.5, -0.5])
+def test_siempre_hay_plan(sc, micro, atr):
+    p = run(sc, micro, atr)
+    assert p["disponible"] and p["escenarios"]
+    for e in p["escenarios"]:
+        coherente(e) if atr else (e["dir"] * (e["entry"] - e["stop"]) > 0 and e["rr1"] > 0)
+    if abs(sc) < az.UMBRAL_INCL:
+        assert p["modo"] == "condicional" and {e["dir"] for e in p["escenarios"]} == {1, -1}
+        assert all(e["condicion"] and e["trigger"] for e in p["escenarios"])
+        lg = next(e for e in p["escenarios"] if e["dir"] == 1)
+        if micro is Z:
+            assert lg["entry"] == 100_550.0 and "100,550" in lg["condicion"]   # rompe la resistencia micro más cercana
+
+
+def test_entrada_limite_en_zona_a_favor():
+    p = run(0.5)                                   # LONG: soporte 99.700-99.800 a 200 de distancia (1.7 ATR) -> mercado
+    assert p["escenarios"][0]["tipo"] == "mercado"
+    z = {"5m": [{**Z["5m"][0], "hasta": 99_900.0}], "1m": []}
+    e = run(0.5, z)["escenarios"][0]               # a 100 (0.83 ATR) -> límite en el borde
+    assert e["tipo"] == "límite" and e["entry"] == 99_900.0 and e["estado"] == "esperando"
+
+
+def test_estable_sin_cambio_de_mercado():
+    a, b = run(0.4), run(0.4)
+    assert a == b
+    a, b = run(0.0), run(0.0)
+    assert a == b
+
+
+def test_prob_solo_si_hay_funcion_y_costos_visibles():
+    assert "prob" not in run(0.5)
+    p = run(0.5, prob_fn=lambda tp1, st: {"p_obj1": 40, "p_stop": 55, "horizonte": "1h", "calibrado": True})
+    assert p["prob"]["p_obj1"] == 40
+    assert p["aviso"] and "ventaja" in p["aviso"]
+
+
+def test_seguimiento_stop_y_objetivo():
+    p = run(0.5)
+    e = p["escenarios"][0]
+    az.seguir(p, PX, now_ms=2)
+    assert p["estado"] == "abierto" and p["resultado"] is None
+    az.seguir(p, e["tp1"] + 1, now_ms=3)
+    assert p["estado"] == "obj1" and p["resultado"]["estado"] == "obj1"
+    az.seguir(p, e["stop"] - 1, now_ms=4)                       # tras obj1 el stop no lo convierte en "stop"
+    assert p["estado"] == "obj1"
+    q = run(-0.5)
+    az.seguir(q, PX + 1)
+    az.seguir(q, q["escenarios"][0]["stop"] + 1)
+    assert q["estado"] == "stop" and q["resultado"]["dir_name"] == "SHORT"
+
+
+def test_condicional_dispara_con_cierre_5m():
+    p = run(0.0)
+    az.seguir(p, PX, close5=PX)
+    assert p["estado"] == "esperando"
+    X = next(e for e in p["escenarios"] if e["dir"] == 1)["trigger"]
+    az.seguir(p, X + 5, close5=X - 1)                           # tocó pero no cerró 5m arriba: sigue esperando
+    assert p["estado"] == "esperando"
+    az.seguir(p, X + 5, close5=X + 2)
+    assert p["estado"] == "abierto" and any(e["estado"] == "cancelado" for e in p["escenarios"])
+
+
+def test_api_analizar_sim(tmp_path, monkeypatch):
+    monkeypatch.setenv("BTCI_MODE", "sim")
+    monkeypatch.setenv("BTCI_DB", str(tmp_path / "s.sqlite"))
+    from fastapi.testclient import TestClient
+    from btcintel.config import Settings
+    from btcintel.server import create_app
+    with TestClient(create_app(Settings())) as c:
+        time.sleep(3)
+        p = c.post("/api/analizar").json()
+        assert p["disponible"] and p["escenarios"] and p["modo"] in ("direccional", "condicional")
+        for e in p["escenarios"]:
+            assert e["dir"] * (e["entry"] - e["stop"]) > 0 and e["dir"] * (e["tp1"] - e["entry"]) > 0 and e["rr1"] > 0
+        assert p.get("prob") is None                            # sim: rangecast no aplica (no hay validación real)
+        assert c.get("/api/snapshot").json()["analisis"]["id"] == p["id"]    # queda fijo en el snapshot
+        assert c.post("/api/analizar").json()["modo"] in ("direccional", "condicional")

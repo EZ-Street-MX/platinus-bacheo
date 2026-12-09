@@ -233,6 +233,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def snapshot():
         return JSONResponse(clean(engine.snapshot(now_ms())))
 
+    @app.post("/api/analizar")
+    async def analizar():
+        """Botón "Analizar ahora": recalcula en este instante y devuelve SIEMPRE un plan (direccional o condicional)."""
+        return JSONResponse(clean(engine.analizar(now_ms())))
+
     @app.get("/api/rango")
     async def rango():
         r = engine.rango(now_ms())
