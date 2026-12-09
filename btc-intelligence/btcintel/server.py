@@ -130,6 +130,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             engine.account = BinanceAccount(cfg.spot_rest, cfg.fut_rest, cfg.symbol)
         tasks = [asyncio.create_task(feed), asyncio.create_task(ticker()),
                  asyncio.create_task(engine.account.run())]
+        from .autotrain import AutoTrainer
+        engine.automejora = AutoTrainer(on_cambio=engine.recargar_modelos, mode=cfg.mode)
+        if engine.automejora.activo:
+            tasks.append(asyncio.create_task(engine.automejora.run()))
         yield
         for t in tasks:
             t.cancel()
@@ -280,6 +284,20 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         engine.advisor.set_prefs(clean_p)
         engine.advisor._prefs_mtime = prefs_path.stat().st_mtime_ns
         return {**clean_p, "ok": True}
+
+    @app.get("/api/automejora")
+    async def automejora():
+        """Estado de la auto-mejora de modelos (btcintel/autotrain.py)."""
+        return JSONResponse(clean(engine.automejora_vista()))
+
+    @app.post("/api/automejora/ahora")
+    async def automejora_ahora(request: Request):
+        """Fuerza un ciclo de auto-mejora ahora. Solo desde la propia computadora (localhost)."""
+        if not is_local(request):
+            return JSONResponse({"detail": "solo localhost"}, status_code=403)
+        am = engine.automejora
+        ok = bool(am and am.forzar())
+        return JSONResponse(clean({"ok": ok, "motivo": None if ok else "desactivado o ya entrenando", "automejora": engine.automejora_vista()}))
 
     @app.get("/api/prediction")
     async def prediction():

@@ -137,6 +137,7 @@ class Engine:
                 self.rangecast = None
         except (OSError, ValueError):
             self.rangecast = None
+        self.automejora = None          # autotrain.AutoTrainer (lo asigna el servidor; None en sim/desactivado)
         self._rango: tuple[int, dict | None] = (0, None)
         self._sem: tuple[int, dict | None] = (0, None)
         self._sem_cfg: dict | None = None
@@ -790,6 +791,24 @@ class Engine:
                          "bbw_pctile": round(pct_rank(f.bbw, len(f) - 1, 300), 3)}
         return out
 
+    def recargar_modelos(self) -> None:
+        """Tras un reemplazo de autotrain: vuelve a leer data/rangecast.json y data/semaforo.json (data/ manda sobre validated/)."""
+        self._sem_cfg, self._sem, self._rango = None, (0, None), (0, None)
+        for p in (ROOT / "data" / "rangecast.json", Path(__file__).parent / "validated" / "rangecast.json"):
+            try:
+                d = json.loads(p.read_text())
+                if isinstance(d, dict):
+                    self.rangecast = d
+                    return
+            except (OSError, ValueError):
+                continue
+
+    def automejora_vista(self) -> dict | None:
+        try:
+            return self.automejora.vista() if self.automejora else {"estado": "apagado", "ultimo": None, "proximo": None, "modelos": {}}
+        except Exception:  # noqa: BLE001 — nunca tumba el snapshot
+            return None
+
     def semaforo(self, now: int) -> dict | None:
         """snapshot["semaforo"]: ¿hay recorrido a 15 min para cubrir comisiones? (btcintel/semaforo.py). None en sim o sin modelo."""
         if self.cfg.mode == "sim":
@@ -853,7 +872,7 @@ class Engine:
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
-            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now),
+            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now), "automejora": self.automejora_vista(),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 

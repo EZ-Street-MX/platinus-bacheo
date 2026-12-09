@@ -339,14 +339,16 @@ def _thin(iso: dict, k: int = 60) -> dict:
     return {"x": [iso["x"][i] for i in ix], "y": [iso["y"][i] for i in ix]}
 
 
-def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int = 3, thr: float = 0.0025, h: int = 15, lam: float = 10.0, out: Path | None = None) -> dict:
-    """Entrena el modelo FINAL del semáforo (Objetivo B, feats_B): logística P(rango_h >= thr) + ridge del log-rango, ventana móvil `months`.
+def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int = 3, thr: float = 0.0025, h: int = 15, lam: float = 10.0, out: Path | None = None,
+             data: dict | None = None, hasta_ms: int | None = None, escribir: bool = True, verbose: bool = True) -> dict:
+    """(autotrain: `data`={sym: arrays 1m} evita el caché en disco, `hasta_ms` corta el entrenamiento, `escribir=False` no toca archivos.)
+    Entrena el modelo FINAL del semáforo (Objetivo B, feats_B): logística P(rango_h >= thr) + ridge del log-rango, ventana móvil `months`.
     Calibración: isotónica sobre los últimos `cal_months` (OOS, ajuste con el resto + embargo); el modelo final se reajusta con toda la ventana."""
     res = {"version": 1, "fecha": time.strftime("%Y-%m-%d", time.gmtime()), "h_min": h, "umbral_rango_pct": thr * 100, "ventana_meses": months,
            "features": ["lrv15", "lrv60", "lrv1440", "lvolrel", "labs_r5", "labs_r30", "h_sin", "h_cos"] + [f"h{k}" for k in range(24)],
            "cortes": {"verde": 0.8, "ambar": 0.5}, "simbolos": {}}
     for s in symbols:
-        a = load_klines(s)
+        a = data[s] if data and s in data else load_klines(s)
         t = a["t"]
         XB, _ = feats_B(a)
         tg = build_targets(a, h)
@@ -354,6 +356,8 @@ def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int =
         ym = np.log(tg["range"] + 1e-6)
         yb = (tg["range"] >= thr).astype(float)
         end = t[-1] - h * 60_000
+        if hasta_ms is not None:
+            end = min(end, int(hasta_ms))
         ms = 30 * DAY * 60_000          # 30 días en ms
         t0, tc = end - months * ms, end - cal_months * ms
         win = idx[(t[idx] >= t0) & (t[idx] <= end)]
@@ -382,7 +386,10 @@ def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int =
                     "auc": auc(pte, yb[te].astype(int)), "base_rate": float(yb[te].mean()), "brier_calibrado": ece,
                     "verde": gp(verde, 2), "ambar": gp(ambar, verde), "rojo": gp(-1, ambar)},
             "n_entrenamiento": int(len(win)), "ult_vela_ms": int(t[-1])}
-        print(s, json.dumps(res["simbolos"][s]["oos"]), flush=True)
+        if verbose:
+            print(s, json.dumps(res["simbolos"][s]["oos"]), flush=True)
+    if not escribir:
+        return res
     for dst in (out or ROOT / "data" / "semaforo.json", Path(__file__).resolve().parents[1] / "validated" / "semaforo.json"):
         Path(dst).parent.mkdir(exist_ok=True)
         Path(dst).write_text(json.dumps(res, indent=1, default=float))
