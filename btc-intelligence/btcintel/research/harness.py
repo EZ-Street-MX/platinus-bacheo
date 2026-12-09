@@ -54,15 +54,20 @@ def synthetic_1m(days: int = 120, seed: int = 3, drift: float = 0.0) -> list[Bar
             for k in range(n)]
 
 
-def limit_fill(m: Market, t: int, d: int, limit_px: float, n_bars: int) -> int | None:
+def limit_fill(m: Market, t: int, d: int, limit_px: float, n_bars: int, tick: float = 0.0) -> int | None:
     """Entrada límite: índice 1m (en m.a1) de la primera vela con t_apertura >= t, dentro de `n_bars` velas, cuyo rango CRUZA el límite
-    (long: low < limit; short: high > limit; toque estricto, conservador). None si expira sin fill. El costo es maker (FEE_MAKER)."""
+    (long: low < limit; short: high > limit; toque estricto, conservador). None si expira sin fill. El costo es maker (FEE_MAKER).
+    tick > 0: trade-through, exige cruzar >= 1 tick adicional (long: low <= limit - tick; short: high >= limit + tick)."""
     a = m.a1
     j0 = int(np.searchsorted(a["t"], t, side="left"))
     j1 = min(j0 + n_bars, len(a["t"]))
     if j0 >= j1:
         return None
-    hit = (a["l"][j0:j1] < limit_px) if d > 0 else (a["h"][j0:j1] > limit_px)
+    if tick > 0:
+        eps = tick * 1e-9   # tolerancia de coma flotante
+        hit = (a["l"][j0:j1] <= limit_px - tick + eps) if d > 0 else (a["h"][j0:j1] >= limit_px + tick - eps)
+    else:
+        hit = (a["l"][j0:j1] < limit_px) if d > 0 else (a["h"][j0:j1] > limit_px)
     return j0 + int(np.argmax(hit)) if hit.any() else None
 
 

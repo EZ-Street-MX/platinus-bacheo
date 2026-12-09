@@ -37,6 +37,7 @@ class V:
     horizon_h: int = 48
     regime: bool = False
     hours: bool = False
+    tick: float = 0.0            # >0: fill límite solo con trade-through de >= 1 tick (0 = toque estricto, comportamiento previo)
     every_h: int = 1             # solo se evalúan señales en múltiplos de every_h (horas UTC)
 
 
@@ -75,7 +76,7 @@ def sim_v(m: Market, t: int, d: int, entry: float, sp: float, atr_abs: float, v:
         return None
     if v.limit:
         lim = entry - d * v.pb_atr * atr_abs
-        jf = limit_fill(m, t, d, lim, v.expire_min)
+        jf = limit_fill(m, t, d, lim, v.expire_min, v.tick)
         if jf is None:
             return {"unfilled": True, "t_end": int(t + v.expire_min * 60_000)}
         fill, s0, c_in = lim, jf, FEE_MAKER
@@ -118,7 +119,7 @@ def sim_v(m: Market, t: int, d: int, entry: float, sp: float, atr_abs: float, v:
         kind, k, px, c_out = "tp", i_t, tp, FEE_MAKER   # tp como orden límite en el libro
     net = d * (px / fill - 1) - c_in - c_out
     return {"unfilled": False, "t": int(t), "d": d, "fill": fill, "sp": sp, "kind": kind, "t_exit": int(a["t"][s0 + k]),
-            "net_pct": net, "net_r": net / sp, "gross_r": d * (px / fill - 1) / sp}
+            "entry": entry, "atr": atr_abs, "net_pct": net, "net_r": net / sp, "gross_r": d * (px / fill - 1) / sp}
 
 
 def run_v(m: Market, cand, v: V, warmup_h: int = 24 * 30, min_flip_h: int = 12) -> tuple[list[dict], int]:
