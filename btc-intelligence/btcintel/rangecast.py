@@ -1,0 +1,130 @@
+"""Predicción de RANGO (no de dirección): cuantiles del máximo/mínimo futuros y probabilidad de tocar un nivel.
+
+Método (docs/research/rango.md): HAR-RV (reutiliza volmodel) predice la vol por bloque de 5m; el máximo y el mínimo
+futuros (log respecto al cierre) se normalizan por sigma_h = sqrt(F*h) y sus cuantiles/supervivencia se toman de la
+distribución empírica de la ventana de calibración (posterior al ajuste HAR). Todo causal. Solo numpy.
+Horizontes: 1h=12, 4h=48, 24h=288 bloques de 5m. P(tocar nivel a distancia d sigmas) = S(d) = P(max_norm >= d).
+Solo se muestra si data/rangecast.json declara usar=true (range_bt.py) para ese símbolo y horizonte.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from . import volmodel as vm
+
+HORIZONS = {"1h": 12, "4h": 48, "24h": 288}
+QS = (0.10, 0.50, 0.90)
+GRID = np.round(np.arange(0.1, 4.01, 0.1), 2)
+STEP = 12                      # orígenes cada 1 h (menos autocorrelación y coste)
+MIN_FIT = 300
+
+
+def blocks(bars: dict) -> dict:
+    """Bloques de 5m (volmodel.block_arrays) + tiempo de inicio de bloque `t` (ms) si hay 't'."""
+    out = vm.block_arrays(bars)
+    if "t" in bars:
+        bid = np.asarray(bars["t"], np.int64) // vm.BLOCK_MS
+        u, _, cnt = np.unique(bid, return_index=True, return_counts=True)
+        out["t"] = u[cnt == vm.BLOCK] * vm.BLOCK_MS
+    return out
+
+
+def future_extremes(blk: dict, origins: np.ndarray, h: int) -> tuple[np.ndarray, np.ndarray]:
+    """(U, D): log(max alto futuro / c_t) >= 0 y -log(min bajo futuro / c_t) >= 0 sobre los bloques t+1..t+h."""
+    idx = origins[:, None] + np.arange(1, h + 1)[None, :]
+    c0 = blk["c"][origins]
+    U = np.log(blk["h"][idx].max(1) / c0)
+    D = -np.log(blk["l"][idx].min(1) / c0)
+    return np.maximum(U, 0), np.maximum(D, 0)
+
+
+def valid_origins(blk: dict, h: int, step: int = STEP) -> np.ndarray:
+    """Orígenes con features completas (ventana larga) y futuro completo (y contiguo si hay tiempos)."""
+    n = len(blk["c"])
+    o = np.arange(max(vm.WINDOWS) - 1, n - h, step)
+    if "t" in blk and len(o):
+        o = o[blk["t"][o + h] - blk["t"][o] == h * vm.BLOCK_MS]
+    return o
+
+
+def dataset(blk: dict, h: int, step: int = STEP) -> dict:
+    o = valid_origins(blk, h, step)
+    X = vm.har_features(blk["rv"])[o]
+    y = vm.fut_mean(blk["rv"], h)[o]
+    U, D = future_extremes(blk, o, h)
+    base = vm.rolling_mean(blk["rv"], 288)[o]            # baseline: vol histórica 24h
+    return {"o": o, "X": X, "y": y, "U": U, "D": D, "base": base, "h": h}
+
+
+def _dist(U: np.ndarray, D: np.ndarray, sig: np.ndarray) -> dict:
+    u, d = U / sig, D / sig
+    return {"q": {"U": [float(np.quantile(u, q)) for q in QS], "D": [float(np.quantile(d, q)) for q in QS]},
+            "surv": {"U": [float(np.mean(u >= g)) for g in GRID], "D": [float(np.mean(d >= g)) for g in GRID]}}
+
+
+def fit(ds: dict, cal_frac: float = 0.25) -> dict | None:
+    """HAR en el 75 % inicial; distribución normalizada (y la del baseline) en el 25 % final. None si faltan datos."""
+    h = ds["h"]
+    ok = np.isfinite(ds["X"]).all(1) & np.isfinite(ds["y"]) & np.isfinite(ds["base"]) & (ds["base"] > 0)
+    ix = np.where(ok)[0]
+    if len(ix) < MIN_FIT:
+        return None
+    nc = int(len(ix) * cal_frac)
+    gap = max(1, int(np.ceil(h / STEP)))                   # el objetivo del último de train no debe tocar calibración
+    tr, cal = ix[: len(ix) - nc - gap], ix[len(ix) - nc:]
+    m = vm.fit_har(ds["X"][tr], ds["y"][tr])
+    F = vm.har_pred(ds["X"][cal], m)
+    m.update(_dist(ds["U"][cal], ds["D"][cal], np.sqrt(F * h)))
+    m["base"] = _dist(ds["U"][cal], ds["D"][cal], np.sqrt(ds["base"][cal] * h))
+    m.update({"h": h, "n_cal": int(len(cal)), "n_train": int(len(tr)), "sigma_unc": float(np.sqrt(np.mean(ds["y"][tr]) * h))})
+    return m
+
+
+def surv(tab: list, d: np.ndarray | float) -> np.ndarray:
+    """S(d) interpolada en GRID (d <= 0.1 → extrapola hacia 1; d > 4 → último valor, cota superior)."""
+    g = np.concatenate([[0.0], GRID])
+    s = np.concatenate([[1.0], np.asarray(tab)])
+    return np.interp(d, g, s)
+
+
+def sigma_now(blk: dict, m: dict) -> float | None:
+    X = vm.har_features(blk["rv"])[-1:]
+    if not np.isfinite(X).all():
+        return None
+    return float(np.sqrt(vm.har_pred(X, m)[0] * m["h"]))
+
+
+def predict(m: dict, sigma: float, px: float, levels: dict | None = None) -> dict:
+    """Cuantiles de max/min futuros (precio) y prob. de tocar cada nivel {nombre: precio} antes del horizonte."""
+    q = m["q"]
+    out = {"sigma_pct": sigma * 100,
+           "max": [px * float(np.exp(sigma * v)) for v in q["U"]],
+           "min": [px * float(np.exp(-sigma * v)) for v in q["D"]],
+           "n_cal": m.get("n_cal"), "toque": {}}
+    for name, L in (levels or {}).items():
+        if not L or L <= 0:
+            continue
+        d = float(np.log(L / px)) / sigma
+        tab = m["surv"]["U"] if d >= 0 else m["surv"]["D"]
+        out["toque"][name] = {"precio": float(L), "dist_sigma": abs(d), "prob": float(surv(tab, abs(d)))}
+    return out
+
+
+def forecast(bars_1m: dict, model: dict | None, symbol: str, px: float, levels: dict | None = None) -> dict | None:
+    """Bloque snapshot["rango"]; None si no hay flag válido (usar=true) para el símbolo."""
+    if not model or not model.get("datos_reales"):
+        return None
+    sm = model.get("simbolos", {}).get(symbol)
+    if not sm:
+        return None
+    blk = blocks(bars_1m)
+    res = {}
+    for name in HORIZONS:
+        hm = sm.get(name)
+        if not hm or not hm.get("usar") or "modelo" not in hm:
+            continue
+        s = sigma_now(blk, hm["modelo"])
+        if s is None or not px or px != px:
+            continue
+        res[name] = predict(hm["modelo"], s, px, levels)
+    return {"horizontes": res, "generado": model.get("generado"), "calibrado": True} if res else None

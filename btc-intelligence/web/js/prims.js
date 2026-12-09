@@ -264,3 +264,39 @@ class Footprint extends Prim {
   }
 }
 const num = (v) => { const a = Math.abs(v); return a >= 100 ? String(Math.round(v)) : a >= 10 ? v.toFixed(0) : a >= 1 ? v.toFixed(1) : v.toFixed(2); };
+
+/* ---------- cono de rango esperado (🔮 Predecir): banda 10-90 % del máximo/mínimo a 4h y 24h + prob. calibrada de tocar niveles ----------
+   Solo dibuja si snapshot.rango existe (data/rangecast.json validado con datos reales); si no, no muestra nada ni probabilidades. */
+class RangeBand extends Prim {
+  constructor() { super("bottom"); }
+  draw(ctx, { width }) {
+    if (typeof pred === "undefined" || !pred.on) return;
+    const R = state.snap && state.snap.rango, H = R && R.horizontes; if (!H || !state.times.length) return;
+    const ts = chart.timeScale(), y = (p) => candles.priceToCoordinate(p), tf = (typeof TF_MS !== "undefined" && TF_MS[state.tf]) ? TF_MS[state.tf] / 1000 : 3600;
+    const i0 = idxOfSec(state.times[state.times.length - 1]), x0 = ts.logicalToCoordinate(i0); if (x0 == null) return;
+    const xe = (hrs) => Math.min(width, ts.logicalToCoordinate(i0 + Math.round(hrs * 3600 / tf)) ?? width);
+    const HR = { "1h": 1, "4h": 4, "24h": 24 };
+    for (const [name, a] of [["24h", 0.07], ["4h", 0.13]]) {
+      const r = H[name]; if (!r) continue;
+      const x1 = xe(HR[name]), yU1 = y(r.max[0]), yU2 = y(r.max[2]), yL1 = y(r.min[2]), yL2 = y(r.min[0]), yM1 = y(r.max[1]), yM2 = y(r.min[1]);
+      if ([yU1, yU2, yL1, yL2].some((v) => v == null) || x1 <= x0) continue;
+      ctx.fillStyle = `rgba(76,141,255,${a})`;
+      ctx.fillRect(x0, Math.min(yU1, yU2), x1 - x0, Math.abs(yU1 - yU2)); ctx.fillRect(x0, Math.min(yL1, yL2), x1 - x0, Math.abs(yL1 - yL2));
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(76,141,255,.55)"; ctx.lineWidth = 1;
+      for (const yy of [yM1, yM2]) if (yy != null) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); }
+      ctx.restore();
+      ctx.font = `600 9px ${FONT}`; ctx.fillStyle = "rgba(160,190,255,.9)"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+      ctx.fillText(`rango ${name} 10-90 %`, x1 - 3, Math.min(yU1, yU2) - 2);
+    }
+    const T = {}; for (const name of ["4h", "24h"]) for (const [k, v] of Object.entries((H[name] && H[name].toque) || {})) (T[v.precio] = T[v.precio] || { k, p: {}, n: H[name].n_cal }).p[name] = v.prob;
+    const x4 = xe(4);
+    for (const [price, t] of Object.entries(T)) {
+      const yy = y(+price); if (yy == null) continue;
+      ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = "rgba(245,184,11,.6)"; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x4, yy); ctx.stroke(); ctx.restore();
+      const pc = (v) => v == null ? "—" : `${Math.round(v * 100)} %`;
+      const txt = `Prob. de tocar ${fmt(+price, 0)} en 4h: ${pc(t.p["4h"])} · 24h: ${pc(t.p["24h"])} (calibrado, n=${t.n})`, f = `600 10px ${FONT}`;
+      ctx.font = f; const w = ctx.measureText(txt).width + 10;
+      pill(ctx, Math.max(2, Math.min(x4 + 4, width - w - 2)), yy, txt, "rgba(32,38,52,.92)", "#f5d36b", f);
+    }
+  }
+}

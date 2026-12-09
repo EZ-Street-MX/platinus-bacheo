@@ -304,6 +304,10 @@
     $("radar").innerHTML = html;
   }
 
+  /* cono de rango (prims.js RangeBand): visible solo con Predecir activo y snapshot.rango válido */
+  const rangeBand = new RangeBand(); candles.attachPrimitive(rangeBand); setInterval(() => rangeBand.update(), 2000);
+  document.addEventListener("click", () => setTimeout(() => rangeBand.update(), 300));
+
   paintBar(); renderNotes();
   window.__tools = { P, D, S, applied, isOn, setTool };   // depuración y pruebas
 })();

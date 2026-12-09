@@ -47,6 +47,8 @@ def bias_validated(path) -> bool:
     """El sesgo solo se llama "comprobado" con un backtest REAL (data/bias_report.json: datos_reales y comprobado)."""
     try:
         r = json.loads(Path(path).read_text())
+        if not isinstance(r, dict):
+            return False
     except (OSError, ValueError):
         return False
     return bool(r.get("datos_reales") and r.get("comprobado"))
@@ -116,8 +118,20 @@ class Engine:
         self.learned = load_learned()
         try:                                   # volatilidad esperada: solo si data/volmodel.json está validado (usar=true)
             self.volmodel = json.loads((ROOT / "data" / "volmodel.json").read_text())
+            if not isinstance(self.volmodel, dict):
+                self.volmodel = None
         except (OSError, ValueError):
             self.volmodel = None          # data/weights.json; build_signal lo usa solo si validado y fuente real
+        try:                                   # rango esperado: solo si data/rangecast.json está validado (usar=true, datos reales)
+            _rc = ROOT / "data" / "rangecast.json"          # local (regenerado) > validado versionado en el repo
+            if not _rc.exists():
+                _rc = Path(__file__).parent / "validated" / "rangecast.json"
+            self.rangecast = json.loads(_rc.read_text())
+            if not isinstance(self.rangecast, dict):
+                self.rangecast = None
+        except (OSError, ValueError):
+            self.rangecast = None
+        self._rango: tuple[int, dict | None] = (0, None)
         self.ctx_trades: deque[tuple[int, float, float, bool]] = deque(maxlen=20000)  # (t, precio, qty_btc, venta) para liqmap
         self.ctx: dict = {"niveles": [], "sesion": None, "next_funding_min": None, "liquidaciones_estimadas": None,
                           "icebergs": [], "estructura": None}
@@ -305,7 +319,11 @@ class Engine:
         self._detect_position_changes(now)
         self.alerts.track(now, self.price)
         if time.time() - self.store.last_flush >= 2:
-            self.store.flush()
+            try:
+                self.store.flush()
+            except Exception:  # noqa: BLE001 — SQLite bloqueada/disco lleno no debe congelar la UI
+                self.store.last_flush = time.time()
+                logging.getLogger("btcintel.engine").exception("error guardando en SQLite")
         return self.snapshot(now)
 
     # ---------- sesgo direccional (bias.py): LONG / SHORT / SIN VENTAJA persistente ----------
@@ -663,6 +681,23 @@ class Engine:
                          "bbw_pctile": round(pct_rank(f.bbw, len(f) - 1, 300), 3)}
         return out
 
+    def rango(self, now: int) -> dict | None:
+        """snapshot["rango"]: cuantiles de max/min y prob. calibrada de tocar nivel clave/soporte/resistencia. None sin flag válido."""
+        if not self.rangecast or self.cfg.mode == "sim" or not self.price or self.price != self.price:
+            return None
+        if now - self._rango[0] < 15_000:
+            return self._rango[1]
+        out = None
+        try:
+            from .rangecast import forecast
+            c = self.ctx
+            lv = {n: (c.get(k) or {}).get("precio") for n, k in (("nivel_clave", "nivel_clave"), ("soporte", "soporte"), ("resistencia", "resistencia"))}
+            out = forecast(self.series[60_000].arrays(last=3000), self.rangecast, self.cfg.symbol, float(self.price), lv)
+        except Exception:                      # nunca tumba el snapshot
+            out = None
+        self._rango = (now, out)
+        return out
+
     def snapshot(self, now: int) -> dict:
         b, a = self.book.top(25) if self.book.synced else ([], [])
         return {
@@ -682,7 +717,7 @@ class Engine:
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "decision": self.decision, "orderflow": self.orderflow,
-            "account": self.account_view(), "contexto": self.ctx,
+            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 

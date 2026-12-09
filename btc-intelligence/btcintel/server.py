@@ -233,6 +233,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def snapshot():
         return JSONResponse(clean(engine.snapshot(now_ms())))
 
+    @app.get("/api/rango")
+    async def rango():
+        r = engine.rango(now_ms())
+        return JSONResponse(clean({"disponible": bool(r), "rango": r, "motivo": None if r else "sin validación real vigente (data/rangecast.json)"}))
+
     @app.get("/api/alerts")
     async def alerts(limit: int = 100):
         return JSONResponse(clean(engine.store.recent_alerts(max(1, min(limit, 1000)))))
