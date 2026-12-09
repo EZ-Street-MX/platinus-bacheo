@@ -27,6 +27,7 @@ backtest/ ── data.binance.vision → mismos detectores (features.py) → wal
 | `alerts.py` | Reglas de alerta, enfriamiento/histéresis, Telegram, seguimiento +30s…+1h, paper trading |
 | `storage.py` | SQLite (WAL); impide mezclar datos reales y sintéticos |
 | `engine.py` | Estado central y ciclo de 1 s; vistas para la UI |
+| `extras.py` / `feeds/extra.py` | Contexto adicional (futures/data, CVD spot, prima Coinbase, DVOL): peso 0, grabado en `ctx` |
 | `feeds/binance.py` | WebSockets/REST reales con reconexión exponencial y vigilancia de inactividad (30 s) |
 | `feeds/sim.py` | Simulador sintético (solo demo/pruebas) |
 | `server.py` | FastAPI + WebSocket, token de acceso opcional, PWA |
