@@ -299,6 +299,28 @@ def ensure_token(cfg: Settings) -> str:
 
 
 def main() -> None:
+    try:
+        _main()
+    except KeyboardInterrupt:
+        pass
+    except BaseException as ex:                # que la ventana muestre un motivo claro y quede guardado
+        import traceback
+        msg = traceback.format_exc()
+        try:
+            (ROOT / "data").mkdir(exist_ok=True)
+            (ROOT / "data" / "ultimo_error.txt").write_text(msg, encoding="utf-8")
+        except OSError:
+            pass
+        hint = ""
+        if isinstance(ex, OSError) and getattr(ex, "errno", None) in (98, 48, 10048, 10013):
+            hint = ("\n  El puerto ya está en uso: probablemente BTC Intelligence YA está abierto en otra ventana."
+                    "\n  Ciérrala o abre http://127.0.0.1:8000 en el navegador.")
+        print("\n" + "=" * 70 + "\n  BTC Intelligence no pudo arrancar: " + str(ex)[:300] + hint +
+              "\n  Detalle guardado en data/ultimo_error.txt (no contiene claves)." + "\n" + "=" * 70, flush=True)
+        raise SystemExit(1) from None
+
+
+def _main() -> None:
     import os
 
     import uvicorn
@@ -319,6 +341,16 @@ def main() -> None:
               "\n  (también aparece como código QR en la app de la computadora: Ajustes → Abrir en iPhone/iPad)\n" + "=" * 70 + "\n",
               flush=True)
     local_url = f"http://127.0.0.1:{cfg.port}/"
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sk:      # ¿ya hay otra copia abierta en ese puerto?
+        busy = sk.connect_ex(("127.0.0.1", cfg.port)) == 0
+    if busy:
+        print(f"\n  BTC Intelligence ya está abierto en este puerto. Ábrelo en el navegador: {local_url}"
+              "\n  (si no responde, cierra la otra ventana negra y vuelve a iniciar)\n", flush=True)
+        if os.environ.get("BTCI_OPEN_BROWSER", "0") == "1":
+            import webbrowser
+            webbrowser.open(local_url)
+        return
     print(f"\n  BTC Intelligence en esta computadora: {local_url}\n  (deja esta ventana abierta; ciérrala para apagar)\n",
           flush=True)
     if os.environ.get("BTCI_OPEN_BROWSER", "0") == "1":

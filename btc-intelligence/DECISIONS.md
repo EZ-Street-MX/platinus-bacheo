@@ -92,3 +92,14 @@
     `data/volmodel.json` dice `usar: true` (supera a EWMA con Diebold-Mariano p<0.05 y cobertura ±3 pp, datos reales).
 31. **Tu operación real**: detección de apertura/cierre/cambio de stop con aviso único por cambio; lectura adicional de
     órdenes condicionales del servicio Algo (tolerante a que no exista); líneas de entrada/stop/objetivo/liquidación.
+32. **Sesgo direccional persistente** (`btcintel/bias.py`, `python -m btcintel.backtest.bias_bt`): LONG/SHORT/SIN VENTAJA
+    para movimientos de 1-5 %. Puntaje = régimen(×0.75 si lateral) × (0.40 momentum TS 24/72/168h escalado por vol
+    [Moskowitz-Ooi-Pedersen 2012] + 0.30 tendencia EMA/Supertrend 1h-4h + 0.20 estructura 1h/4h/1d + 0.10 CVD 4h).
+    Pesos/umbrales a priori, sin ajuste. Máquina de estados única (`_transition`) en vivo y backtest: 1 evaluación por
+    cierre de 15 m, entrar ±0.30, salir <0.10, invertir cruzando ∓0.30, permanencia 4 h salvo invalidación (cierre 15 m
+    tras swing 4h acotado a 1-3 ATR4h; arrastre por swing nuevo y chandelier 3 ATR4h). Niveles y funding/LS/basis solo
+    como "avisos" (sin 12 meses de historia gratis para validarlos). Proyección (`projection`): objetivo = nivel fuerte
+    o 2 ATR4h en [1,5] %; cono = cuantiles empíricos 8 semanas (volmodel no cubre 4h/24h) marcado "no validado".
+    "Comprobado" solo si data/bias_report.json tiene datos_reales y p<0.05 (permutación circular) y supera a siempre-long
+    y momentum 7d. Pendiente: correr con red a data.binance.vision (bloqueado desde la nube: proxy 403).
+    Conocido: en paseo aleatorio puro hace ~0.6 cambios/día y pasa ~65 % del tiempo con sesgo (indistinguible de tendencia).

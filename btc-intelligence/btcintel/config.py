@@ -12,10 +12,24 @@ def _load_dotenv(path: Path) -> None:
     """Carga ROOT/.env sin dependencias; las variables ya definidas en el entorno tienen prioridad."""
     if not path.exists():
         return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split(" #")[0].strip()
+    raw = path.read_bytes()
+    # El Bloc de notas de Windows puede guardar en UTF-8 con BOM, UTF-16 ("Unicode") o ANSI: nunca debe impedir arrancar.
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16", errors="replace")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", errors="replace")
+    for line in text.splitlines():
+        line = line.split(" #")[0].strip().lstrip("\ufeff")
+        if line.lower().startswith("export "):
+            line = line[7:].strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":   # quitar comillas: KEY="valor"
+                v = v[1:-1]
             os.environ.setdefault(k.strip(), v.strip())
 
 
