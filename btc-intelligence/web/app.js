@@ -199,7 +199,7 @@ function refreshMarkers() {
     time: ct(a.t - (a.t % tf)), position: a.dir > 0 ? "belowBar" : "aboveBar", color: a.dir > 0 ? C.up : C.down,
     shape: a.dir > 0 ? "arrowUp" : "arrowDown", text: a.type === "asistente" ? (a.dir > 0 ? "LONG" : "SHORT") : a.horizon || "",
   })).sort((x, y) => x.time - y.time);
-  markersApi.setMarkers(ms);
+  markersApi.setMarkers(ms.concat(state.decMk || []).sort((x, y) => x.time - y.time));
 }
 
 $("tfs").addEventListener("click", (e) => {
@@ -602,10 +602,61 @@ function renderHero(s) {
   const pl = $("heroPlan"), tile = (cl, lb, v) => (v == null ? "" : `<div class="tile ${cl}"><label>${lb}</label><b>$${fmt(v, 0)}</b></div>`);
   pl.hidden = !setup; pl.classList.toggle("dim", !!tent);
   if (setup) pl.innerHTML = tile("", "Entrada", setup.entry) + tile("stop", "Stop", setup.stop) + tile("tp", "Obj. 1", setup.tp1) + tile("tp", "Obj. 2", setup.tp2);
+  renderDist(setup, side, tent);
   $("heroChange").hidden = !cambia; $("heroChange").innerHTML = cambia ? `<b>Cambia si…</b> ${esc(cambia)}` : "";
   $("heroWhy").hidden = !why.length; $("whyList").innerHTML = why.map((w) => `<li${w.startsWith("⏸") ? ' class="block"' : ""}>${esc(w)}</li>`).join("");
   renderAutoSize(usdt);
   if (!prev || (a && (prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)))) setLevels(state.snap?.signals?.["15m"]);
+}
+/* distancia a stop/objetivos desde el precio actual y R:R del plan */
+function renderDist(setup, side, tent) {
+  const el = $("heroDist"), px = state.lastPrice, d = side === "long" ? 1 : side === "short" ? -1 : 0;
+  if (!setup || !d || !px || setup.stop == null || tent) { el.hidden = true; return; }
+  const pc = (v) => { const x = (v / px - 1) * 100; return `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`; };
+  const e = setup.entry ?? px, risk = Math.abs(e - setup.stop);
+  const rr = (t) => (risk > 0 ? (Math.abs(t - e) / risk).toFixed(1) : "—");
+  let h = `<span class="dn">Stop $${fmt(setup.stop, 0)} (${pc(setup.stop)})</span>`;
+  if (setup.tp1 != null) h += `<span class="up">Obj.1 $${fmt(setup.tp1, 0)} (${pc(setup.tp1)}) · R:R ${rr(setup.tp1)}</span>`;
+  if (setup.tp2 != null) h += `<span class="up">Obj.2 $${fmt(setup.tp2, 0)} (${pc(setup.tp2)}) · R:R ${rr(setup.tp2)}</span>`;
+  el.innerHTML = h; el.hidden = false;
+}
+/* cuenta regresiva al próximo cierre de vela de 15 m (la decisión solo se revisa ahí) + aviso de datos viejos */
+function tickNext() {
+  const t = Date.now(), left = 900000 - (t % 900000), m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+  const el = $("heroNext"); if (el) el.textContent = `se revisa en ${p2(m)}:${p2(s)}`;
+  const sb = $("staleBanner"); if (!sb) return;
+  const age = (t - lastMsgAt) / 1000, blk = ((state.snap && state.snap.advice && state.snap.advice.blocks) || []).find((b) => /retraso|sin datos|frescos/i.test(b));
+  let msg = "";
+  if (age > 10) msg = `Sin conexión con el servidor hace ${Math.floor(age)} s: los precios y la señal mostrados pueden estar desactualizados. No operes con ellos.`;
+  else if (blk) msg = `Datos del mercado atrasados: ${esc(blk)}`;
+  sb.hidden = !msg; sb.innerHTML = msg;
+}
+setInterval(tickNext, 1000);
+/* historial de señales (track record real) y flechas de entradas/salidas pasadas */
+function renderTrack(tr) {
+  state.track = tr;
+  const L = tr.ultimas || [], ico = (x) => (x.r > 0 ? "✓" : "✗");
+  const sg = L.slice(0, state.expert ? 15 : 5).map((x) => `<div class="sg"><span>${hhmm(x.desde_ms)} ${x.dir > 0 ? "LONG" : "SHORT"} @ $${fmt(x.entry, 0)}</span>` +
+    (x.status === "cerrada" ? `<b class="${x.r > 0 ? "ok" : "no"}">${ico(x)} ${x.result === "expiro" ? "expiró " : ""}${x.r >= 0 ? "+" : ""}${fmt(x.r, 1)} R</b>` : `<span class="muted">abierta</span>`) + `</div>`).join("");
+  const c = tr.conteos || {};
+  const sum = tr.muestra_suficiente ? `n=${tr.n}: ${tr.pct_tp}% llegó a objetivo · R esperado ${tr.exp_r >= 0 ? "+" : ""}${fmt(tr.exp_r, 2)}`
+    : `Muestra insuficiente (n=${tr.n} de ${tr.min_n} mínimos): aún no se calcula % de acierto.`;
+  $("sigList").innerHTML = (sg || '<div class="empty">Aún no hay señales registradas.</div>') +
+    `<div class="sgsum">${sum}<br>Cerradas: ${(c.tp1 || 0) + (c.tp2 || 0)} objetivo · ${c.stop || 0} stop · ${c.expiro || 0} expiró · ${tr.abiertas} abiertas</div>`;
+  $("sigSum").textContent = `Historial de señales (n=${tr.n})`;
+  refreshDecMarkers();
+}
+async function loadTrack() { try { renderTrack(await (await fetch("/api/track-record")).json()); } catch (e) { /* reintenta */ } }
+function refreshDecMarkers() {
+  if (!markersApi || !state.lastBar) return;
+  const tf = TF_MS[state.tf], out = [];
+  for (const x of (state.track && state.track.ultimas) || []) {
+    out.push({ time: ct(x.desde_ms - (x.desde_ms % tf)), position: x.dir > 0 ? "belowBar" : "aboveBar", color: x.dir > 0 ? C.up : C.down,
+      shape: x.dir > 0 ? "arrowUp" : "arrowDown", text: `${x.dir > 0 ? "L" : "S"} ${fmt(x.entry, 0)}` });
+    if (x.status === "cerrada" && x.result_t) out.push({ time: ct(x.result_t - (x.result_t % tf)), position: x.dir > 0 ? "aboveBar" : "belowBar",
+      color: x.r > 0 ? C.up : C.down, shape: x.dir > 0 ? "arrowDown" : "arrowUp", text: `${x.r > 0 ? "✓" : "✗"} ${x.r >= 0 ? "+" : ""}${fmt(x.r, 1)}R` });
+  }
+  state.decMk = out; refreshMarkers();
 }
 const renderAdvice = (a) => renderHero({ advice: a, direccion: state.snap && state.snap.direccion });
 
@@ -902,7 +953,7 @@ async function load24h() {
   connect();
   await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs();
   if (pred.on) predict(true).then(() => { if (!pred.data) predClear(); });
-  setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
+  setInterval(loadAlerts, 30000); loadTrack(); setInterval(loadTrack, 60000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
 
 // Versión instalada (para saber si tienes lo último)

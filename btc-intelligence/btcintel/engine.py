@@ -290,6 +290,7 @@ class Engine:
             self._bias_tick(now)
             self.decision = self.decisor.update(now, self.price, self.direction or {}, self.advice,
                                                 lambda: self._build_setup(now), self.auto_size_setup)
+            self._track_decision(now)
         except Exception:  # noqa: BLE001 — la decisión nunca debe romper el ciclo
             logging.getLogger("btcintel.engine").exception("error en decisión")
         self._position_alerts(now)
@@ -412,6 +413,15 @@ class Engine:
         out["id"] = out["escenarios"][0]["row_id"]
         out["stats"] = self.predictions_stats(now)
         return out
+
+    def _track_decision(self, now: int) -> None:
+        """Registra la decisión vigente y resuelve las abiertas con velas (track record)."""
+        from . import journal as jn
+        db = self.store.db
+        jn.dec_record(db, self.decision)
+        if now - getattr(self, "_dec_res_t", 0) >= 30_000:
+            self._dec_res_t = now
+            jn.dec_resolve(db, self.series[60_000].arrays(), self.series[900_000].arrays(), now)
 
     def evaluate_predictions(self, now: int | None = None) -> int:
         """Marca el resultado de predicciones operables abiertas con las velas guardadas (1m si cubren la hora; si no, 15m)."""

@@ -405,3 +405,11 @@ body.posdrag{overscroll-behavior:none}
   .hero .disclaimer{display:none}
   .chart{height:max(440px,calc(100vh - 230px))}
 }
+.hero-dist{font-size:13px;margin:4px 0;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:4px 12px}
+.hero-dist .dn{color:var(--down)}.hero-dist .up{color:var(--up)}
+.hero-next{margin:2px 0;font-variant-numeric:tabular-nums}
+.stale{background:rgba(240,70,90,.15);border:1px solid rgba(240,70,90,.6);color:#ffb3bd;border-radius:10px;padding:8px 10px;font-size:13px;margin:6px 0;line-height:1.35}
+.sighist .sg{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+.sighist .sg b.ok{color:var(--up)}.sighist .sg b.no{color:var(--down)}
+.sighist .sgsum{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.35}
+@media (max-width:720px){.hero-dist{font-size:12px}.sighist .sg{font-size:12px;flex-wrap:wrap}}

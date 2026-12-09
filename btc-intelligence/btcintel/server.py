@@ -277,6 +277,13 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         """Historial real: cuántos setups llegaron a tp1 antes que al stop (por escenario)."""
         return JSONResponse(clean(engine.predictions_stats()))
 
+    @app.get("/api/track-record")
+    async def track_record():
+        """Historial real de decisiones (LONG/SHORT) resueltas con velas; con n<30 no hay % ni R esperado."""
+        from . import journal as jn
+        engine._track_decision(now_ms())
+        return JSONResponse(clean(jn.track_record(engine.store.db)))
+
     @app.get("/api/journal")
     async def journal_api():
         """Diario automático (solo lectura): operaciones de la cuenta (en sim, la cuenta DEMO) + historial del asistente."""

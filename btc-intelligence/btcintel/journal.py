@@ -271,3 +271,106 @@ def journal(trades: list[dict], income: list[dict] | None = None, order_snapshot
             advice: list[dict] | None = None, balance: float | None = None) -> dict:
     trips = build_trips(trades, income, order_snapshots)
     return {"trips": trips, "stats": stats(trips, advice), "mistakes": mistakes(trips, balance)}
+
+
+# ---------------------------------------------------------------- registro de decisiones (track record)
+DEC_EXPIRA_MS = 72 * 3_600_000
+DEC_SCHEMA = """CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, desde_ms INTEGER UNIQUE, dir INTEGER,
+    entry REAL, stop REAL, tp1 REAL, tp2 REAL, status TEXT, result TEXT, r REAL, mfe_r REAL, mae_r REAL, tp1_t INTEGER,
+    result_t INTEGER)"""
+
+
+def dec_ensure(db) -> None:
+    db.execute(DEC_SCHEMA)
+
+
+def dec_record(db, dec: dict) -> bool:
+    """Guarda la decisión vigente (LONG/SHORT con setup) una sola vez por desde_ms. Devuelve True si insertó."""
+    su = (dec or {}).get("setup")
+    if dec.get("accion") not in ("LONG", "SHORT") or not su or not dec.get("desde_ms"):
+        return False
+    dec_ensure(db)
+    d = 1 if dec["accion"] == "LONG" else -1
+    entry = su.get("entry") or dec.get("precio_desde")
+    if not entry or not su.get("stop") or not su.get("tp1") or abs(entry - su["stop"]) <= 0:
+        return False
+    cur = db.execute("INSERT OR IGNORE INTO decisions(desde_ms, dir, entry, stop, tp1, tp2, status) VALUES(?,?,?,?,?,?,'abierta')",
+                     (int(dec["desde_ms"]), d, float(entry), float(su["stop"]), float(su["tp1"]),
+                      float(su["tp2"]) if su.get("tp2") else None))
+    db.commit()
+    return cur.rowcount > 0
+
+
+def dec_resolve_row(row: dict, a: dict, now: int) -> dict:
+    """Resuelve una decisión con velas (arrays t,h,l,c). Conservador: si en una vela caben stop y objetivo, gana el stop.
+    result: stop | tp1 | tp2 | expiro | None (abierta). r en múltiplos del riesgo (entrada-stop)."""
+    d, e, s, t1, t2 = row["dir"], row["entry"], row["stop"], row["tp1"], row["tp2"]
+    risk_ = abs(e - s)
+    mfe = mae = 0.0
+    tp1_t = None
+    res = rt = r = None
+    last_c = None
+    for t, h, lo, c in zip(a["t"], a["h"], a["l"], a["c"], strict=False):
+        if t < row["desde_ms"]:           # solo velas que abren desde la entrada
+            continue
+        fav, adv = (h - e, e - lo) if d > 0 else (e - lo, h - e)
+        mfe, mae = max(mfe, fav / risk_), max(mae, adv / risk_)
+        last_c = c
+        hit_stop = d * (lo if d > 0 else h) - d * s <= 0
+        hit1 = d * ((h if d > 0 else lo) - t1) >= 0
+        hit2 = t2 is not None and d * ((h if d > 0 else lo) - t2) >= 0
+        if hit_stop:
+            res, rt = ("tp1", int(t)) if tp1_t else ("stop", int(t))
+            r = abs(t1 - e) / risk_ if tp1_t else -1.0
+            break
+        if hit1 and tp1_t is None:
+            tp1_t = int(t)
+        if t2 is None and tp1_t is not None:
+            res, rt, r = "tp1", tp1_t, abs(t1 - e) / risk_
+            break
+        if hit2:
+            res, rt, r = "tp2", int(t), abs(t2 - e) / risk_
+            break
+        if t - row["desde_ms"] >= DEC_EXPIRA_MS:
+            break
+    if res is None and now - row["desde_ms"] >= DEC_EXPIRA_MS:
+        res, rt = ("tp1", tp1_t) if tp1_t else ("expiro", now)
+        r = abs(t1 - e) / risk_ if tp1_t else (d * (last_c - e) / risk_ if last_c is not None else 0.0)
+    return {"status": "abierta" if res is None else "cerrada", "result": res, "r": None if r is None else round(r, 2),
+            "mfe_r": round(mfe, 2), "mae_r": round(mae, 2), "tp1_t": tp1_t, "result_t": rt}
+
+
+def dec_resolve(db, a1: dict, a15: dict, now: int) -> int:
+    dec_ensure(db)
+    cols = ["id", "desde_ms", "dir", "entry", "stop", "tp1", "tp2"]
+    n = 0
+    for vals in db.execute(f"SELECT {','.join(cols)} FROM decisions WHERE status='abierta'").fetchall():
+        row = dict(zip(cols, vals, strict=True))
+        a = a1 if len(a1["t"]) and a1["t"][0] <= row["desde_ms"] else a15
+        r = dec_resolve_row(row, a, now)
+        db.execute("UPDATE decisions SET status=?, result=?, r=?, mfe_r=?, mae_r=?, tp1_t=?, result_t=? WHERE id=?",
+                   (r["status"], r["result"], r["r"], r["mfe_r"], r["mae_r"], r["tp1_t"], r["result_t"], row["id"]))
+        n += 1
+    db.commit()
+    return n
+
+
+def track_record(db, limit: int = 20) -> dict:
+    """Conteos reales de decisiones cerradas. Con n < 30 no se publica % ni R esperado."""
+    dec_ensure(db)
+    cols = ["id", "desde_ms", "dir", "entry", "stop", "tp1", "tp2", "status", "result", "r", "mfe_r", "mae_r", "result_t"]
+    rows = [dict(zip(cols, v, strict=True)) for v in db.execute(f"SELECT {','.join(cols)} FROM decisions ORDER BY desde_ms DESC")]
+    closed = [x for x in rows if x["status"] == "cerrada"]
+    n = len(closed)
+    cnt = {k: sum(1 for x in closed if x["result"] == k) for k in ("tp1", "tp2", "stop", "expiro")}
+    ok = n >= MIN_DEC_N
+    wins = cnt["tp1"] + cnt["tp2"]
+    rs = [x["r"] for x in closed if x["r"] is not None]
+    return {"n": n, "abiertas": len(rows) - n, "conteos": cnt, "min_n": MIN_DEC_N, "muestra_suficiente": ok,
+            "pct_tp": round(100 * wins / n, 1) if ok else None,
+            "exp_r": round(sum(rs) / len(rs), 2) if ok and rs else None,
+            "nota": None if ok else f"muestra insuficiente (n={n} < {MIN_DEC_N})",
+            "ultimas": rows[:limit]}
+
+
+MIN_DEC_N = 30
