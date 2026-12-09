@@ -18,6 +18,7 @@ from . import extras as ex
 from . import footprint as fpm
 from . import levels as lv
 from . import liqmap as lm
+from . import orderflow as of
 from . import market as mk
 from . import structure as stc
 from . import tools as tl
@@ -105,6 +106,9 @@ class Engine:
         self._bias_state: dict = {}  # (lado, entrada), stops: para detectar cuándo abres/cierras tu operación
         self.advice: dict = {}
         self.decisor = DecisionEngine()
+        self.of_usar = of.cargar_flag()          # data/orderflow.json {"usar","datos_reales"}: sin él el flujo solo da razones
+        self.orderflow: dict | None = None
+        self._of_min = 0
         self.decision: dict = self.decisor.view()
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
@@ -255,6 +259,7 @@ class Engine:
         try:
             self._context_tick(now)
             self._bias_tick(now)
+            self._orderflow_tick(now)
         except Exception:  # noqa: BLE001 — contexto informativo: nunca debe romper el ciclo
             import logging
             logging.getLogger("btcintel.engine").exception("error en contexto")
@@ -289,7 +294,8 @@ class Engine:
         try:
             self._bias_tick(now)
             self.decision = self.decisor.update(now, self.price, self.direction or {}, self.advice,
-                                                lambda: self._build_setup(now), self.auto_size_setup)
+                                                lambda: self._build_setup(now), self.auto_size_setup,
+                                                flujo=self.orderflow, usar_flujo=self.of_usar)
             self._track_decision(now)
         except Exception:  # noqa: BLE001 — la decisión nunca debe romper el ciclo
             logging.getLogger("btcintel.engine").exception("error en decisión")
@@ -348,13 +354,34 @@ class Engine:
                 self._bias_stats = {"por_horizonte": {}, "resumen": {"n": 0, "aciertos": 0, "cambios_totales": 0}}
         self.direction = {**out, "estadisticas": self._bias_stats, "validado": bias_validated(ROOT / "data" / "bias_report.json")}
 
+    def _orderflow_tick(self, now: int) -> None:
+        """Features de flujo al cerrar cada vela de 1m (barato); snapshot["orderflow"]."""
+        mn = now // 60_000
+        if mn == self._of_min:
+            return
+        self._of_min = mn
+        por_tf = {}
+        for tf in ("1m", "5m", "15m"):
+            a = self.series[fpm.TF_MS[tf]].arrays(last=240)
+            n = len(a["c"]) - (1 if len(a["t"]) and a["t"][-1] + fpm.TF_MS[tf] > now else 0)     # solo velas cerradas
+            a = {k: v[:n] for k, v in a.items()}
+            if n < 20:
+                continue
+            fb = self.fp.bars_tf(tf, 8) if self.fp.first_ms is not None else []
+            fb = [b for b in fb if b["t"] + fpm.TF_MS[tf] <= now]
+            por_tf[tf] = of.compute_tf(a, fp_bars=fb or None, big=list(self.big_trades), oi=list(self.oi_hist),
+                                       liq=list(self.liq_real), magnets=getattr(self, "_ctx_mag", None), now_ms=now,
+                                       tf_ms=fpm.TF_MS[tf], price=self.price)
+        self.orderflow = {**of.agregar(por_tf), "t": now, "usa_decision": self.of_usar} if por_tf else None
+
     def _build_setup(self, now: int, sb: dict | None = None) -> dict:
         """Setup de setup.py (el MISMO para /api/prediction y para la decisión)."""
         key_lv = lv.key_levels(self.series[60_000].arrays(), now)["levels"]
         if not hasattr(self, "_setup_cache"):
             self._setup_cache = {}
+        zf = (self.orderflow or {}).get("zonas") if self.of_usar else None
         return stp.build_setup_fijo(self._setup_cache, self.direction, sb or self._bias_series(), self.price, now, key_lv,
-                               getattr(self, "_ctx_mag", None), self.cfg.fee_bps, self.cfg.slippage_bps)
+                               getattr(self, "_ctx_mag", None), self.cfg.fee_bps, self.cfg.slippage_bps, zonas_flujo=zf)
 
     def auto_size(self, entry: float, stop: float, tp1: float, tp2: float | None = None) -> dict:
         """Tamaño automático: arriesga riesgo_pct % (prefs, 0.25-2) del saldo real; sin cuenta, por cada 100 USDT."""
@@ -638,7 +665,7 @@ class Engine:
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
-            "decision": self.decision,
+            "decision": self.decision, "orderflow": self.orderflow,
             "account": self.account_view(), "contexto": self.ctx,
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }

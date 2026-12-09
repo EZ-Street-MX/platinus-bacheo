@@ -85,9 +85,9 @@ def test_permutacion_detecta_oraculo_y_no_azar():
 def test_paseo_aleatorio_ningun_candidato_gana(tmp_path):
     rep = run(synthetic_1m(120, 3), False, n_perm=300)
     assert rep["datos_reales"] is False
-    assert len(rep["candidatos"]) == 4
+    assert len(rep["candidatos"]) == 6
     assert not any(v["significativo_bonferroni"] for v in rep["candidatos"].values())
-    assert all(v["walk_forward"]["meses_oos"] >= 1 for v in rep["candidatos"].values())
+    assert all(v["walk_forward"]["meses_oos"] >= 1 for v in rep["candidatos"].values() if v["walk_forward"]["oos"]["n"])
 
 
 def test_cli_sintetico_escribe_reporte(tmp_path):

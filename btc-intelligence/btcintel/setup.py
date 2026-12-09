@@ -343,7 +343,7 @@ def _texto(esc: list[dict], dir_name: str) -> list[str]:
 
 def build_setup(direction: dict, series: dict, price: float, now_ms: int, key_lv: list[dict] | None = None,
                 magnets: dict | None = None, fee_bps: float = FEE_BPS, slip_bps: float = SLIP_BPS,
-                prec: dict | None | str = "auto") -> dict:
+                prec: dict | None | str = "auto", zonas_flujo: list[dict] | None = None) -> dict:
     """series: {"1h": arrays} (se usan solo velas cerradas). direction: salida de DirectionBias.update."""
     c1 = _closed(series["1h"], H_MS, now_ms)
     if len(c1["c"]) < 60:
@@ -375,6 +375,10 @@ def build_setup(direction: dict, series: dict, price: float, now_ms: int, key_lv
         w = adv[1 if d > 0 else -1]
         return {"prec": prec, "atr15": atr15, "mecha": float(np.percentile(w, prec["mecha_pctl"])) if len(w) else 0.0}
     lv = _all_levels(c1, key_lv or [], magnets)
+    for z in zonas_flujo or []:                        # zonas de absorción (solo si el llamador las pasa: flag data/orderflow.json)
+        if _fin(z.get("precio")) and z.get("lado"):
+            lv.append({"price": float(z["precio"]), "label": f"zona de absorción {'compradora' if z['lado'] > 0 else 'vendedora'}",
+                       "strength": 0.4 + 0.2 * float(z.get("fuerza", 0)), "src": "flujo", "side": "L" if z["lado"] > 0 else "H"})
     dn = direction.get("dir") or "SIN VENTAJA"
     d = direction.get("dir_code")
     if d is None:

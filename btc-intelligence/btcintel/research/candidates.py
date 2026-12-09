@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from .. import indicators as ind
+from .. import orderflow as of
 from ..bias import score_series
 from ..setup import build_setup
 from .harness import SP_MAX, SP_MIN, Market
@@ -186,5 +187,59 @@ class D_SetupActual(Base):
         return {"dir": d, "entry": e["entry"], "stop": e["stop"], "tp": e["tp1"]}
 
 
+class E_SetupFlujo(D_SetupActual):
+    """D + confirmación de flujo de órdenes (orderflow.py) sobre velas 1h cerradas: solo opera si el score de flujo coincide con
+    la dirección (>= `umbral`). APROXIMACIÓN: el histórico no trae aggTrades ni footprint, el delta sale de taker_buy_volume de
+    klines (aprox=True, real=False, sin stacked imbalances/big trades/OI/liquidaciones). Hay que validarlo con el arnés real."""
+    nombre = "E_setup_actual_flujo"
+
+    def __init__(self, m: Market, umbral: float = 0.15, ventana: int = 500):
+        super().__init__(m, ventana=ventana)
+        self.umbral = umbral
+
+    def _flujo(self, i: int) -> dict:
+        lo = max(0, i - 240)
+        a = {kk: self.m.ah[kk][lo:i] for kk in ("t", "o", "h", "l", "c", "v", "bv")}
+        return of.compute_tf(a, tf_ms=3_600_000, aprox=True)
+
+    def _calc(self, t, i):
+        r = super()._calc(t, i)
+        if r is None:
+            return None
+        return self._filtra(r, self._flujo(i), i)
+
+    def _filtra(self, r: dict, fl: dict, i: int) -> dict | None:
+        return r if r["dir"] * fl["score"] >= self.umbral else None
+
+
+class F_SetupAbsorcion(E_SetupFlujo):
+    """D + absorción activa a favor en la zona de entrada: alguna de las últimas `vela_atras` velas 1h cerradas tuvo absorción del
+    lado de la entrada y su precio está a <= 1 ATR 1h de la entrada. Misma aproximación (taker_buy de klines) que E.
+    Nota empírica (2026-01..03): la absorción 1h sola dispara ~5 % de las velas y casi nunca coincide con la dirección de D."""
+    nombre = "F_setup_actual_absorcion"
+
+    def __init__(self, m: Market, vela_atras: int = 12, **kw):
+        super().__init__(m, **kw)
+        self.vela_atras = vela_atras
+        self._ab: dict[int, dict | None] = {}
+
+    def _absorcion(self, j: int) -> dict | None:
+        if j not in self._ab:
+            lo = max(0, j - 240)
+            a = {kk: self.m.ah[kk][lo:j] for kk in ("t", "o", "h", "l", "c", "v", "bv")}
+            self._ab[j] = of.absorcion(a, None, real=False)
+        return self._ab[j]
+
+    def _filtra(self, r, fl, i):
+        a = float(self.atr[i - 1])
+        if not a == a:
+            return None
+        for j in range(i, i - self.vela_atras, -1):
+            ab = self._absorcion(j)
+            if ab and ab["lado"] == r["dir"] and ab.get("precio") and abs(ab["precio"] - r["entry"]) <= a:
+                return r
+        return None
+
+
 def all_candidates(m: Market) -> list[Base]:
-    return [A_TendenciaRetroceso(m), B_RupturaRango24h(m), C_ReversionVA(m), D_SetupActual(m)]
+    return [A_TendenciaRetroceso(m), B_RupturaRango24h(m), C_ReversionVA(m), D_SetupActual(m), E_SetupFlujo(m), F_SetupAbsorcion(m)]

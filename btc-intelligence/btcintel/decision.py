@@ -8,6 +8,8 @@ Reemplaza la lectura de varias fuentes que se contradicen (asistente, sesgo "Aho
 """
 from __future__ import annotations
 
+from .orderflow import confirma
+
 STEP_MS = 900_000
 MIN_HOLD_MS = 30 * 60_000          # permanencia mínima entre entradas (y tras salir)
 SALIR_MS = 15 * 60_000             # la orden de salir se muestra hasta el siguiente cierre de 15 m
@@ -52,6 +54,11 @@ class DecisionEngine:
             return None                      # el asistente ve lo contrario: no hay consenso, se espera
         return esc
 
+    @staticmethod
+    def _razon_flujo(flujo: dict | None, d: int) -> list[str]:
+        """Razones de flujo a favor de la dirección d (+1/-1)."""
+        return [r["texto"] for r in (flujo or {}).get("razones", []) if r["lado"] == d]
+
     def _cambia_si(self, direction: dict, setup: dict | None) -> str:
         s = self.st
         if s["accion"] != "ESPERAR":
@@ -76,9 +83,12 @@ class DecisionEngine:
         return base + (". " + "; ".join(parts) if parts else ".")
 
     # ------------------------------------------------------------------ ciclo
-    def update(self, now: int, price: float, direction: dict, advice: dict | None, get_setup, usdt=None) -> dict:
+    def update(self, now: int, price: float, direction: dict, advice: dict | None, get_setup, usdt=None,
+               flujo: dict | None = None, usar_flujo: bool = False) -> dict:
         """get_setup(): callable perezoso -> build_setup(...) (solo se llama al cierre de vela de 15 m).
-        usdt: callable(setup_dict) -> dict con tamaño en USDT (opcional)."""
+        usdt: callable(setup_dict) -> dict con tamaño en USDT (opcional).
+        flujo: snapshot["orderflow"] (orderflow.agregar). Sin usar_flujo (data/orderflow.json) solo aporta razones;
+        con él además VETA entradas con flujo contrario (|score| >= UMBRAL) y las confirma si coincide."""
         s = self.st
         step = now // STEP_MS
         if price != price or not price:
@@ -114,6 +124,12 @@ class DecisionEngine:
             last = max(s["_entry_t"] or 0, s["_exit_t"] or 0)
             setup = get_setup()
             esc = self._pick(setup, direction, advice) if now - last >= MIN_HOLD_MS else None
+            conf = confirma(flujo, esc["dir"]) if esc is not None else 0
+            if esc is not None and usar_flujo and conf < 0:
+                s["_veto"] = self._razon_flujo(flujo, -esc["dir"]) or [f"score {flujo['score']:+.2f}"]
+                esc = None
+            else:
+                s.pop("_veto", None)
             if esc is not None:
                 d = esc["dir"]
                 su = {k: esc.get(k) for k in SETUP_KEYS}
@@ -122,6 +138,11 @@ class DecisionEngine:
                 if usdt:
                     su["usdt"] = usdt(su)
                 raz = list(direction.get("reasons") or [])[:2] or [esc.get("nota") or "Setup técnico sobre niveles reales"]
+                fr = self._razon_flujo(flujo, d)
+                if fr:
+                    raz = raz[:1] + fr[:1]
+                    if usar_flujo and conf > 0:
+                        raz[-1] += " (confirma)"
                 raz.append(f"R:R {esc['rr1']} hacia {su['tp_reasons'][0]}" if su["tp_reasons"] else f"R:R {esc['rr1']}")
                 s["_entry_t"] = now
                 inv = direction.get("invalidation") if direction.get("dir_code") == d else None
@@ -129,6 +150,10 @@ class DecisionEngine:
             if s["accion"] == "ESPERAR":
                 s["razones"] = (["Sin ventaja clara: " + (direction.get("reasons") or ["sin sesgo definido"])[0]]
                                 if not direction.get("dir_code") else ["Hay sesgo " + direction["dir"] + " pero aún sin entrada válida (R:R/niveles)"])
+                if s.get("_veto"):
+                    s["razones"] = ["Flujo de órdenes en contra: " + s["_veto"][0]] + s["razones"][:1]
+                elif flujo and flujo.get("razones"):
+                    s["razones"] = s["razones"][:1] + [flujo["razones"][0]["texto"]]
                 if s["desde_ms"] is None:
                     s["desde_ms"], s["precio_desde"] = now, price
             s["cambia_si"] = self._cambia_si(direction, setup)
