@@ -19,3 +19,12 @@
 - Pinball vs vol histórica 24h: mejora +2.4 % a +5.4 %. Brier de toque: +2.2 % a +5.7 %; ECE 0.001–0.008.
 - Gate pasado → `usar=true` en 1h/4h/24h. Mejora modesta. Las probabilidades de toque se validaron para distancias
   en sigmas, no para el nivel clave en sí. Modelo versionado en btcintel/validated/rangecast.json (fallback si no hay data/).
+
+## Extensión: horizontes cortos y abanico de precio de CIERRE (2026-12-09)
+- Mismo pre-registro y gate, más: cuantiles 10/25/50/75/90 de log(c_{t+h}/c_t) normalizados por sigma_h; gate adicional
+  cobertura 10-90 % del cierre = 0.80±0.03 y pinball de cierre < baseline vol 24h. Horizontes nuevos 5m, 15m, 30m (1/3/6 bloques de 5m).
+- Resultados (BTC / ETH, ~39.6k orígenes OOS, walk-forward 72 meses; cobertura cierre | mejora pinball cierre vs baseline):
+  5m 0.788/0.794 | +3.1/+2.7 %; 15m 0.793/0.797 | +2.6/+2.1 %; 30m 0.796/0.801 | +2.3/+1.8 %; 1h 0.799/0.801 | +1.9/+1.5 %;
+  4h 0.800/0.802 | +1.1/+0.9 %; 24h 0.803/0.802 | +1.3/+1.0 %. Máx/mín y Brier de toque siguen dentro del gate en todos (ECE <= 0.008).
+- Los 6 horizontes pasan en ambos símbolos (`usar=true`). Es un ABANICO de incertidumbre, no una predicción de dirección: la mediana
+  solo refleja el desvío estimado en calibración. La mejora sobre el baseline es modesta; lo valioso es la cobertura calibrada.

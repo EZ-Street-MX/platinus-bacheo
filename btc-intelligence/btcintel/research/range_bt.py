@@ -62,7 +62,7 @@ def walk_forward(blk: dict, h: int, start_months=START_MONTHS, refit_days=REFIT_
     s = int(start_months * 30 * per_day)
     step = refit_days * per_day
     gap = int(np.ceil(h / rc.STEP)) + 1
-    rec = {k: [] for k in ("idx", "sig", "sigb", "qU", "qD", "bqU", "bqD", "pu", "pd", "bpu", "bpd", "unc")}
+    rec = {k: [] for k in ("idx", "sig", "sigb", "qU", "qD", "qC", "bqC", "bqU", "bqD", "pu", "pd", "bpu", "bpd", "unc")}
     while s < len(o):
         e = min(s + step, len(o))
         sub = {k: (v[:s - gap] if isinstance(v, np.ndarray) else v) for k, v in ds.items()}
@@ -77,6 +77,7 @@ def walk_forward(blk: dict, h: int, start_months=START_MONTHS, refit_days=REFIT_
         sigb = np.sqrt(ds["base"][te] * h)
         rec["idx"].append(te); rec["sig"].append(sig); rec["sigb"].append(sigb)
         rec["qU"].append(np.outer(sig, m["q"]["U"])); rec["qD"].append(np.outer(sig, m["q"]["D"]))
+        rec["qC"].append(np.outer(sig, m["qc"])); rec["bqC"].append(np.outer(sigb, m["base"]["qc"]))
         rec["bqU"].append(np.outer(sigb, m["base"]["q"]["U"])); rec["bqD"].append(np.outer(sigb, m["base"]["q"]["D"]))
         # prob de toque para niveles a k*sigma_unc (log-distancia fija) arriba y abajo
         pu, pd, bpu, bpd, unc = [], [], [], [], []
@@ -102,6 +103,11 @@ def walk_forward(blk: dict, h: int, start_months=START_MONTHS, refit_days=REFIT_
     def pin(qU, qD):
         return float(np.mean([pinball(U, qU[:, j], q).mean() + pinball(D, qD[:, j], q).mean() for j, q in enumerate(rc.QS)]))
 
+    R = ds["R"][i]
+
+    def pinc(qC):
+        return float(np.mean([pinball(R, qC[:, j], q).mean() for j, q in enumerate(rc.QC)]))
+
     cu, cd = cover(cat["qU"], cat["qD"])
     out = {"n_oos": int(len(i)), "cobertura": {"max": cu, "min": cd},
            "pinball": {"har": pin(cat["qU"], cat["qD"]), "base_vol24h": pin(cat["bqU"], cat["bqD"])}}
@@ -110,6 +116,10 @@ def walk_forward(blk: dict, h: int, start_months=START_MONTHS, refit_days=REFIT_
     p = np.concatenate([cat["pu"], cat["pd"]])
     pb = np.concatenate([cat["bpu"], cat["bpd"]])
     clim = ev.mean(0)
+    out["cierre"] = {"cobertura_80": float(np.mean((R >= cat["qC"][:, 0]) & (R <= cat["qC"][:, 4]))),
+                     "cobertura_50": float(np.mean((R >= cat["qC"][:, 1]) & (R <= cat["qC"][:, 3]))),
+                     "pinball": pinc(cat["qC"]), "pinball_base": pinc(cat["bqC"])}
+    out["cierre"]["mejora_pct"] = 100 * (1 - out["cierre"]["pinball"] / out["cierre"]["pinball_base"])
     out["brier"] = {"har": float(np.mean((p - ev) ** 2)), "base_vol24h": float(np.mean((pb - ev) ** 2)),
                     "climatologia": float(np.mean((clim[None, :] - ev) ** 2))}
     out["brier"]["mejora_pct"] = 100 * (1 - out["brier"]["har"] / out["brier"]["base_vol24h"])
@@ -133,6 +143,14 @@ def decide(oos: dict | None, real: bool) -> tuple[bool, str]:
     for k, v in oos["cobertura"].items():
         if abs(v - 0.80) > TOL_COV:
             why.append(f"cobertura {k} {v:.3f} fuera de 0.80±{TOL_COV}")
+    c = oos.get("cierre")
+    if not c:
+        why.append("sin validación de cierre")
+    else:
+        if abs(c["cobertura_80"] - 0.80) > TOL_COV:
+            why.append(f"cobertura cierre {c['cobertura_80']:.3f} fuera de 0.80±{TOL_COV}")
+        if c["pinball"] >= c["pinball_base"]:
+            why.append("pinball de cierre no mejora al baseline")
     if oos["pinball"]["har"] >= oos["pinball"]["base_vol24h"]:
         why.append("pinball no mejora al baseline vol 24h")
     if oos["brier"]["har"] >= oos["brier"]["base_vol24h"]:
@@ -158,8 +176,8 @@ def evaluate(bars_by_symbol: dict, real: bool, **kw) -> dict:
             res["simbolos"][sym][name] = {"usar": ok, "motivo": why, "oos": oos, "modelo": m}
             if not ok:
                 razones.append(f"{sym} {name}: {why}")
-    res["usar"] = bool(res["simbolos"]) and not razones
-    res["motivo"] = "validado" if res["usar"] else " | ".join(razones)
+    res["usar"] = any(v["usar"] for d in res["simbolos"].values() for v in d.values())      # por horizonte manda `usar` de cada uno
+    res["motivo"] = " | ".join(razones) or "validado"
     return res
 
 
@@ -182,7 +200,7 @@ def main(argv=None) -> int:
             o = v["oos"]
             if o:
                 print(f"{s} {n}: n={o['n_oos']} cob max/min={o['cobertura']['max']:.3f}/{o['cobertura']['min']:.3f} "
-                      f"pin {o['pinball']['mejora_pct']:+.1f}% brier {o['brier']['mejora_pct']:+.1f}% ece={o['calibracion']['ece']:.3f} usar={v['usar']}")
+                      f"cierre cob={o['cierre']['cobertura_80']:.3f} pin {o['cierre']['mejora_pct']:+.1f}% | ext pin {o['pinball']['mejora_pct']:+.1f}% brier {o['brier']['mejora_pct']:+.1f}% ece={o['calibracion']['ece']:.3f} usar={v['usar']}")
     return 0
 
 

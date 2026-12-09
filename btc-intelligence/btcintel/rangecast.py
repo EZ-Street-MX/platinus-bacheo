@@ -3,7 +3,7 @@
 Método (docs/research/rango.md): HAR-RV (reutiliza volmodel) predice la vol por bloque de 5m; el máximo y el mínimo
 futuros (log respecto al cierre) se normalizan por sigma_h = sqrt(F*h) y sus cuantiles/supervivencia se toman de la
 distribución empírica de la ventana de calibración (posterior al ajuste HAR). Todo causal. Solo numpy.
-Horizontes: 1h=12, 4h=48, 24h=288 bloques de 5m. P(tocar nivel a distancia d sigmas) = S(d) = P(max_norm >= d).
+Horizontes (bloques 5m): 5m=1, 15m=3, 30m=6, 1h=12, 4h=48, 24h=288 bloques de 5m. P(tocar nivel a distancia d sigmas) = S(d) = P(max_norm >= d).
 Solo se muestra si data/rangecast.json declara usar=true (range_bt.py) para ese símbolo y horizonte.
 """
 from __future__ import annotations
@@ -12,8 +12,9 @@ import numpy as np
 
 from . import volmodel as vm
 
-HORIZONS = {"1h": 12, "4h": 48, "24h": 288}
+HORIZONS = {"5m": 1, "15m": 3, "30m": 6, "1h": 12, "4h": 48, "24h": 288}
 QS = (0.10, 0.50, 0.90)
+QC = (0.10, 0.25, 0.50, 0.75, 0.90)   # cuantiles del retorno log de CIERRE futuro (abanico)
 GRID = np.round(np.arange(0.1, 4.01, 0.1), 2)
 STEP = 12                      # orígenes cada 1 h (menos autocorrelación y coste)
 MIN_FIT = 300
@@ -52,13 +53,15 @@ def dataset(blk: dict, h: int, step: int = STEP) -> dict:
     X = vm.har_features(blk["rv"])[o]
     y = vm.fut_mean(blk["rv"], h)[o]
     U, D = future_extremes(blk, o, h)
+    R = np.log(blk["c"][o + h] / blk["c"][o])
     base = vm.rolling_mean(blk["rv"], 288)[o]            # baseline: vol histórica 24h
-    return {"o": o, "X": X, "y": y, "U": U, "D": D, "base": base, "h": h}
+    return {"o": o, "X": X, "y": y, "U": U, "D": D, "R": R, "base": base, "h": h}
 
 
-def _dist(U: np.ndarray, D: np.ndarray, sig: np.ndarray) -> dict:
+def _dist(U: np.ndarray, D: np.ndarray, sig: np.ndarray, R: np.ndarray | None = None) -> dict:
     u, d = U / sig, D / sig
-    return {"q": {"U": [float(np.quantile(u, q)) for q in QS], "D": [float(np.quantile(d, q)) for q in QS]},
+    extra = {"qc": [float(np.quantile(R / sig, q)) for q in QC]} if R is not None else {}
+    return {**extra, "q": {"U": [float(np.quantile(u, q)) for q in QS], "D": [float(np.quantile(d, q)) for q in QS]},
             "surv": {"U": [float(np.mean(u >= g)) for g in GRID], "D": [float(np.mean(d >= g)) for g in GRID]}}
 
 
@@ -74,8 +77,8 @@ def fit(ds: dict, cal_frac: float = 0.25) -> dict | None:
     tr, cal = ix[: len(ix) - nc - gap], ix[len(ix) - nc:]
     m = vm.fit_har(ds["X"][tr], ds["y"][tr])
     F = vm.har_pred(ds["X"][cal], m)
-    m.update(_dist(ds["U"][cal], ds["D"][cal], np.sqrt(F * h)))
-    m["base"] = _dist(ds["U"][cal], ds["D"][cal], np.sqrt(ds["base"][cal] * h))
+    m.update(_dist(ds["U"][cal], ds["D"][cal], np.sqrt(F * h), ds["R"][cal]))
+    m["base"] = _dist(ds["U"][cal], ds["D"][cal], np.sqrt(ds["base"][cal] * h), ds["R"][cal])
     m.update({"h": h, "n_cal": int(len(cal)), "n_train": int(len(tr)), "sigma_unc": float(np.sqrt(np.mean(ds["y"][tr]) * h))})
     return m
 
@@ -101,6 +104,8 @@ def predict(m: dict, sigma: float, px: float, levels: dict | None = None) -> dic
            "max": [px * float(np.exp(sigma * v)) for v in q["U"]],
            "min": [px * float(np.exp(-sigma * v)) for v in q["D"]],
            "n_cal": m.get("n_cal"), "toque": {}}
+    if m.get("qc"):
+        out["cierre"] = [px * float(np.exp(sigma * v)) for v in m["qc"]]      # precios para QC (10/25/50/75/90)
     for name, L in (levels or {}).items():
         if not L or L <= 0:
             continue

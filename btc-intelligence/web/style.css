@@ -478,3 +478,4 @@ body.posdrag{overscroll-behavior:none}
 .cvbtns button.on{color:var(--text);border-color:var(--accent)}
 .chart.mv{touch-action:none}
 .chip,.chip b,.chip small{text-transform:none;letter-spacing:0}
+.pc-proy{margin:6px 0;padding:6px 8px;border-radius:6px;background:rgba(76,141,255,.12);font-size:13px}

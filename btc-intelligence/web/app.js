@@ -47,13 +47,13 @@ const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles (como Binance)"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
       ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
-    ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Rango esperado (Predecir)"],
+    ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Proyección (abanico de precio)"],
       ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
     ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, range: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -537,7 +537,7 @@ function setPrice(p) {
   state.lastPrice = p;
 }
 
-function onSnapshot(s) { state.snap = s; onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
+function onSnapshot(s) { state.snap = s; if (window.RT) RT.tick(s); if (typeof projUpdate === "function") projUpdate(); onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
 function onSnapshotRender(s) {
   renderHeader(s);
   if (s.price === s.price && s.price != null) setPrice(s.price);
@@ -663,6 +663,28 @@ function planEsc(e) {
     ${e.prob ? `<p class="pc-prob">Probabilidad de llegar a ganancia 1 en 1 h: <b>${e.prob.p_obj1} %</b> · de tocar la salida por pérdida: <b>${e.prob.p_stop} %</b> <span class="muted">(calibrado)</span></p>` : ""}
     <p class="muted small">Salida: ${esc(e.stop_reason)} · Ganancia 1: ${esc(e.tp_reasons[0])} · Ganancia 2: ${esc(e.tp_reasons[1])}</p></div>`;
 }
+/* seguimiento honesto del abanico: guarda cada proyección mostrada (1 h) y, al cumplirse, anota si el precio cayó dentro; solo conteo real */
+const RT = (() => {
+  const KEY = "rangeLog1", HM = 36e5; let L = []; try { L = JSON.parse(localStorage.getItem(KEY) || "[]") || []; } catch (e) { L = []; }
+  return {
+    tick(s) {
+      const h = s.rango && s.rango.horizontes && s.rango.horizontes["1h"], px = s.price; if (!px) return;
+      const now = s.t || Date.now(); let ch = false;
+      for (const e of L) if (e.ok == null && now >= e.t + HM) { e.ok = now - (e.t + HM) < 3e5 ? (px >= e.lo && px <= e.hi ? 1 : 0) : -1; ch = true; }
+      const last = L[L.length - 1];
+      if (h && h.cierre && typeof fanOn === "function" && fanOn() && (!last || now - last.t >= 3e5)) { L.push({ t: now, lo: h.cierre[0], hi: h.cierre[4], ok: null }); ch = true; }
+      if (ch) { L = L.filter((e) => e.ok !== -1 && now - e.t < 7 * 864e5).slice(-300); try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) { /* */ } }
+    },
+    stats() { const d = L.filter((e) => e.ok === 1 || e.ok === 0).slice(-50); return { n: d.length, k: d.filter((e) => e.ok === 1).length }; },
+  };
+})();
+window.RT = RT;
+function projTxt() {   // línea de la tarjeta del plan
+  const s = state.snap, h = s && s.rango && s.rango.horizontes && s.rango.horizontes["1h"]; if (!h || !h.cierre) return "";
+  const st = RT.stats();
+  return `En 1 hora el precio probablemente estará entre <b>$${fmt(h.cierre[0], 0)}</b> y <b>$${fmt(h.cierre[4], 0)}</b> <span class="muted">(calibrado con 6 años; no indica dirección)</span>${st.n ? `<br><span class="muted small">Aciertos del rango (últimas ${st.n}): ${st.k}/${st.n}</span>` : ""}`;
+}
+function projUpdate() { const el = $("planProy"); if (!el) return; const t = projTxt(); el.innerHTML = t; el.hidden = !t; }
 const VALE = { "sí": ["ok", "Sí"], justo: ["mid", "Justo"], no: ["bad", "No"] };
 function planFrase(p) {   // frase llana del servidor; en condicional se parte en líneas
   const parts = String(p.frase || p.titular || "").split(/ (?=Si compras: |Si vendes: )/);
@@ -685,12 +707,13 @@ function planRender() {
       <span class="chip">Inclinación: <b>${esc(fz)}</b></span></div>
     <div class="pc-state ${fc}">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
     <p class="pc-fuertes">${fuTxt}</p>
+    <p class="pc-proy" id="planProy" hidden></p>
     <details class="pc-det"><summary>Ver detalles</summary>
       ${p.escenarios.map((e) => planEsc(e)).join("")}
       <ul class="pc-why">${(p.razones || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
       ${(p.advertencias || []).map((w) => `<p class="pc-warn">${esc(w)}</p>`).join("")}</details>
     <p class="pc-aviso muted small">Sin ventaja comprobada: el plan limita la pérdida, no predice.</p>`;
-  planAge();
+  projUpdate(); planAge();
 }
 function planAge() {
   const el = $("planAge"); if (!el || !plan.data) return;

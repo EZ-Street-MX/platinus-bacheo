@@ -320,8 +320,8 @@
   /* cono de rango (prims.js RangeBand): visible solo con Predecir activo y snapshot.rango válido */
   const microZ = new MicroZones(); candles.attachPrimitive(microZ); window.microRefresh = () => { microZ.zones = microShown(); microZ.update(); };
   const levelPrim = new LevelLines(); candles.attachPrimitive(levelPrim); window.levelPrim = levelPrim; rebuildLines();
-  const rangeBand = new RangeBand(); candles.attachPrimitive(rangeBand); window.rangeBand = rangeBand; setInterval(() => rangeBand.update(), 2000);
-  document.addEventListener("click", () => setTimeout(() => rangeBand.update(), 300));
+  const rangeBand = new RangeBand(); candles.attachPrimitive(rangeBand); window.rangeBand = rangeBand; const rbRefresh = () => { try { rangeBand.space(); } catch (e) { /* */ } rangeBand.update(); }; window.rbRefresh = rbRefresh; setInterval(rbRefresh, 2000);
+  document.addEventListener("click", () => setTimeout(rbRefresh, 300));
 
   paintBar(); renderNotes();
   window.__tools = { P, D, S, applied, isOn, setTool };   // depuración y pruebas

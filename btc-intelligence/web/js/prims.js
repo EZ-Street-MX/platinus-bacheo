@@ -265,38 +265,64 @@ class Footprint extends Prim {
 }
 const num = (v) => { const a = Math.abs(v); return a >= 100 ? String(Math.round(v)) : a >= 10 ? v.toFixed(0) : a >= 1 ? v.toFixed(1) : v.toFixed(2); };
 
-/* ---------- cono de rango esperado (🔮 Predecir): banda 10-90 % del máximo/mínimo a 4h y 24h + prob. calibrada de tocar niveles ----------
-   Solo dibuja si snapshot.rango existe (data/rangecast.json validado con datos reales); si no, no muestra nada ni probabilidades. */
+/* ---------- ABANICO de precio futuro (Predecir / Analizar): cuantiles 10/25/50/75/90 del CIERRE a 5m-1h (1m/5m) o 1h-24h (15m+) ----------
+   Solo dibuja si snapshot.rango existe (data/rangecast.json validado con datos reales, por horizonte). No es dirección: la mediana
+   punteada solo refleja el desvío estimado en calibración. Reserva espacio a la derecha de la última vela (rightOffset). */
+const FAN_H = { "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "24h": 86400 };
+const fanTf = () => (typeof TF_MS !== "undefined" && TF_MS[state.tf]) ? TF_MS[state.tf] / 1000 : 3600;
+function fanHorizons() {
+  const R = state.snap && state.snap.rango, H = R && R.horizontes; if (!H) return [];
+  const want = fanTf() <= 300 ? ["5m", "15m", "30m", "1h"] : ["1h", "4h", "24h"];
+  return want.filter((n) => H[n] && H[n].cierre && H[n].cierre.length === 5);
+}
+function fanOn() { return typeof pred !== "undefined" && typeof plan !== "undefined" && LY.get("range") && (pred.on || !!plan.data); }
 class RangeBand extends Prim {
   constructor() { super("bottom"); }
-  draw(ctx, { width }) {
-    if (typeof pred === "undefined" || !pred.on || !LY.get("range")) return;
-    const R = state.snap && state.snap.rango, H = R && R.horizontes; if (!H || !state.times.length) return;
-    const ts = chart.timeScale(), y = (p) => candles.priceToCoordinate(p), tf = (typeof TF_MS !== "undefined" && TF_MS[state.tf]) ? TF_MS[state.tf] / 1000 : 3600;
-    const i0 = idxOfSec(state.times[state.times.length - 1]), x0 = ts.logicalToCoordinate(i0); if (x0 == null) return;
-    const xe = (hrs) => Math.min(width, ts.logicalToCoordinate(i0 + Math.round(hrs * 3600 / tf)) ?? width);
-    const HR = { "1h": 1, "4h": 4, "24h": 24 };
-    for (const [name, a] of [["24h", 0.07], ["4h", 0.13]]) {
-      const r = H[name]; if (!r) continue;
-      const x1 = xe(HR[name]), yU1 = y(r.max[0]), yU2 = y(r.max[2]), yL1 = y(r.min[2]), yL2 = y(r.min[0]), yM1 = y(r.max[1]), yM2 = y(r.min[1]);
-      if ([yU1, yU2, yL1, yL2].some((v) => v == null) || x1 <= x0) continue;
-      ctx.fillStyle = `rgba(76,141,255,${a})`;
-      ctx.fillRect(x0, Math.min(yU1, yU2), x1 - x0, Math.abs(yU1 - yU2)); ctx.fillRect(x0, Math.min(yL1, yL2), x1 - x0, Math.abs(yL1 - yL2));
-      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(76,141,255,.55)"; ctx.lineWidth = 1;
-      for (const yy of [yM1, yM2]) if (yy != null) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); }
-      ctx.restore();
-      ctx.font = `600 9px ${FONT}`; ctx.fillStyle = "rgba(160,190,255,.9)"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
-      ctx.fillText(`rango ${name} 10-90 %`, x1 - 3, Math.min(yU1, yU2) - 2);
+  space() {   // reserva barras vacías a la derecha según el horizonte mostrado (máx. 40 % de lo visible)
+    const ts = chart.timeScale(), hs = fanOn() ? fanHorizons() : [], tf = fanTf();
+    let want = 6;
+    if (hs.length) {
+      const r = ts.getVisibleLogicalRange(), tot = r ? r.to - r.from : 100;
+      want = Math.max(6, Math.min(Math.ceil(FAN_H[hs[hs.length - 1]] / tf) + 2, Math.round(tot * 0.4)));
     }
+    if (Math.abs((ts.options().rightOffset || 0) - want) >= 1) ts.applyOptions({ rightOffset: want });
+  }
+  draw(ctx, { width, height }) {
+    if (!fanOn()) return;
+    const hs = fanHorizons(); if (!hs.length || !state.times.length || !state.snap.price) return;
+    const H = state.snap.rango.horizontes, ts = chart.timeScale(), y = (p) => candles.priceToCoordinate(p), tf = fanTf();
+    const i0 = idxOfSec(state.times[state.times.length - 1]), x0 = ts.logicalToCoordinate(i0), px = state.snap.price, y0 = y(px); if (x0 == null || y0 == null) return;
+    const P = hs.map((n) => ({ n, x: ts.logicalToCoordinate(i0 + FAN_H[n] / tf), c: H[n].cierre.map(y) })).filter((o) => o.x != null && o.c.every((v) => v != null));
+    if (!P.length) return;
+    const poly = (ia, ib, fill) => {
+      ctx.beginPath(); ctx.moveTo(x0, y0);
+      for (const o of P) ctx.lineTo(o.x, o.c[ia]);
+      for (let k = P.length - 1; k >= 0; k--) ctx.lineTo(P[k].x, P[k].c[ib]);
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    };
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, width, 4000); ctx.clip();
+    poly(0, 4, "rgba(76,141,255,.14)"); poly(1, 3, "rgba(76,141,255,.22)");
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(190,210,255,.85)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x0, y0);
+    for (const o of P) ctx.lineTo(o.x, o.c[2]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = `600 9px ${FONT}`; ctx.fillStyle = "rgba(190,210,255,.9)"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (const o of P) { if (o.x < width - 14) ctx.fillText(o.n, o.x, Math.max(o.c[0], o.c[4]) + 3); }
+    const ref = P.find((o) => o.n === "1h") || P[P.length - 1], c = H[ref.n].cierre, top = Math.min(...P.map((o) => o.c[4]));
+    const money = (v) => "$" + fmt(v, 0), f = `600 10px ${FONT}`, ty = (height || 400) - 80;
+    const lines = [`Rango probable · en ${ref.n}: ${money(c[0])}–${money(c[4])}`, "(8 de cada 10 veces el precio quedó dentro)"];
+    const st = window.RT && RT.stats(); if (st && st.n) lines.push(`Aciertos del rango (últimas ${st.n}): ${st.k}/${st.n}`);
+    lines.push("Línea punteada = centro estadístico, no dirección");
+    lines.forEach((t, k) => { ctx.font = f; const w = ctx.measureText(t).width + 10; pill(ctx, Math.max(2, width - w - 4), ty + k * 17, t, k === 0 ? "rgba(32,48,86,.94)" : "rgba(32,38,52,.88)", k === 0 ? "#cfe0ff" : "#a9b4c8", f); });
+    ctx.restore();
+    if (!pred.on) return;
     const T = {}; for (const name of ["4h", "24h"]) for (const [k, v] of Object.entries((H[name] && H[name].toque) || {})) (T[v.precio] = T[v.precio] || { k, p: {}, n: H[name].n_cal }).p[name] = v.prob;
-    const x4 = xe(4);
+    const x4 = Math.min(width, ts.logicalToCoordinate(i0 + 14400 / tf) ?? width);
     for (const [price, t] of Object.entries(T)) {
       const yy = y(+price); if (yy == null) continue;
       ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = "rgba(245,184,11,.6)"; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x4, yy); ctx.stroke(); ctx.restore();
       const pc = (v) => v == null ? "—" : `${Math.round(v * 100)} %`;
-      const txt = `Prob. de tocar ${fmt(+price, 0)} en 4h: ${pc(t.p["4h"])} · 24h: ${pc(t.p["24h"])} (calibrado, n=${t.n})`, f = `600 10px ${FONT}`;
-      ctx.font = f; const w = ctx.measureText(txt).width + 10;
-      pill(ctx, Math.max(2, Math.min(x4 + 4, width - w - 2)), yy, txt, "rgba(32,38,52,.92)", "#f5d36b", f);
+      const txt = `Prob. de tocar ${fmt(+price, 0)} en 4h: ${pc(t.p["4h"])} · 24h: ${pc(t.p["24h"])} (calibrado, n=${t.n})`, f2 = `600 10px ${FONT}`;
+      ctx.font = f2; const w = ctx.measureText(txt).width + 10;
+      pill(ctx, Math.max(2, Math.min(x4 + 4, width - w - 2)), yy, txt, "rgba(32,38,52,.92)", "#f5d36b", f2);
     }
   }
 }

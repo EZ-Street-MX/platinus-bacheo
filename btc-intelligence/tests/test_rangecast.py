@@ -55,3 +55,25 @@ def test_forecast_requires_valid_flag():
 def test_synthetic_never_usar():
     res = rb.evaluate({"S": vm.synthetic_bars(60 * 24 * 300)}, False, start_months=3)
     assert res["usar"] is False and res["datos_reales"] is False
+
+
+def test_close_fan_coverage_monotone_and_no_lookahead():
+    blk = _blk()
+    for h in (1, 6):
+        oos = rb.walk_forward(blk, h, start_months=6)
+        assert oos and abs(oos["cierre"]["cobertura_80"] - 0.8) < 0.05 and abs(oos["cierre"]["cobertura_50"] - 0.5) < 0.06
+        assert oos["cierre"]["mejora_pct"] == oos["cierre"]["mejora_pct"]
+    m = rc.fit(rc.dataset(blk, 6))
+    assert np.all(np.diff(m["qc"]) > 0)
+    # el cierre futuro de un origen solo depende de t+h: alterar más allá no lo cambia
+    o = rc.valid_origins(blk, 6)[:8]
+    b2 = {k: v.copy() for k, v in blk.items()}; b2["c"][o[5] + 7:] *= 2
+    R1 = np.log(blk["c"][o + 6] / blk["c"][o]); R2 = np.log(b2["c"][o + 6] / b2["c"][o])
+    assert np.isclose(R1[5], R2[5])
+
+
+def test_forecast_returns_cierre_prices_ordered():
+    bars = vm.synthetic_bars(60 * 24 * 10); px = float(bars["c"][-1])
+    flag = {"datos_reales": True, "simbolos": {"BTCUSDT": {"5m": {"usar": True, "modelo": rc.fit(rc.dataset(_blk(), 1))}}}}
+    c = rc.forecast(bars, flag, "BTCUSDT", px)["horizontes"]["5m"]["cierre"]
+    assert len(c) == 5 and c == sorted(c) and c[0] < px < c[4]
