@@ -449,8 +449,7 @@ function onSnapshot(s) { state.snap = s; onSnapshotRender(s); if (s.heat) { stat
 function onSnapshotRender(s) {
   renderHeader(s);
   if (s.price === s.price && s.price != null) setPrice(s.price);
-  if (s.advice) renderAdvice(s.advice);
-  if (s.direccion) renderDirection(s.direccion);
+  renderHero(s);
   renderAccount(s.account);
   syncPosLines((s.account && s.account.lines) || []);
   if (s.signals && Object.keys(s.signals).length) {
@@ -493,24 +492,17 @@ const ACT = { LONG: ["long", "COMPRAR", "long · ganas si sube"], SHORT: ["short
   ESPERAR: ["wait", "ESPERAR", "no hagas nada por ahora"], VIGILAR: ["watch", "ATENTO", "aún no entres"], SALIR: ["exit", "CERRAR", "sal de la operación"] };
 const pct = (a, b) => `${((a / b - 1) * 100).toFixed(2)}%`;
 
-function renderDirection(d) {
-  if (!d || !d.dir) return;
-  const bar = $("dirBar"), up = d.dir_code > 0, dn = d.dir_code < 0;
-  bar.className = `dirbar ${up ? "up" : dn ? "down" : "flat"}`;
-  $("dirNow").textContent = up ? "Ahora: LONG ▲" : dn ? "Ahora: SHORT ▼" : "Sin ventaja clara";
-  if (d.since_ms && d.dir_code) {
-    const t = new Date(d.since_ms), hh = `${p2(t.getHours())}:${p2(t.getMinutes())}`;
-    $("dirSince").textContent = `desde ${hh} a ${fmt(d.start_price, 0)}` + (d.invalidation ? ` · inválido si ${up ? "baja" : "sube"} de ${fmt(d.invalidation, 0)}` : "");
-  } else $("dirSince").textContent = (d.reasons && d.reasons[0]) || "";
-  const r = d.estadisticas && d.estadisticas.resumen;
-  $("dirStats").textContent = r && r.n > 0 ? `Cambios pasados: ${r.aciertos} de ${r.n} llegaron a ±1 % a favor en 24 h (no es una probabilidad)`
-    : "Aún sin historial de aciertos";
-  $("dirBar").title = (d.reasons || []).concat(d.avisos || []).join("\n");
-}
-
 /* ---------------- setup de trading dibujado en la gráfica (🔮 Predecir): cajas verde/roja de web/js/position.js ---------------- */
-const pred = { data: null };
-function predClear() { if (typeof PosTool !== "undefined") PosTool.clearSetup(); $("predClear").hidden = true; $("predPanel").hidden = true; }
+const pred = { data: null, on: localStorage.getItem("predOn") === "1", seq: 0 };
+function predPaint() {
+  ["predBtn", "dirPredict"].forEach((id) => { const b = $(id); b.setAttribute("aria-pressed", pred.on ? "true" : "false"); b.classList.toggle("on", pred.on); });
+  $("predClear").hidden = !pred.on;
+}
+function predClear() {
+  pred.seq++; pred.on = false; pred.data = null; localStorage.removeItem("predOn");
+  if (typeof PosTool !== "undefined") PosTool.clearSetup();
+  $("predPanel").hidden = true; $("predPanel").innerHTML = ""; predPaint();
+}
 function drawPred() { if (typeof PosTool !== "undefined") PosTool.prim.update(); }   // las cajas se anclan a la hora: sobreviven al cambio de temporalidad
 function predStatsTxt(st) { return st && st.n ? `${st.aciertos} de ${st.n} predicciones llegaron al objetivo` : "aún sin historial"; }
 async function predStats() {
@@ -532,126 +524,105 @@ function predPanel(p) {
     <p class="muted pp-st">Historial real: ${esc(predStatsTxt(st))}</p>`;
   el.hidden = false;
 }
-async function predict() {
-  if (document.body.classList.contains("expert") && !document.querySelector('.grid > .card[data-pane="chart"].show') && matchMedia("(max-width:720px)").matches) showTab("chart");
+async function predict(restore) {
+  const my = ++pred.seq;
+  if (!restore && document.body.classList.contains("expert") && !document.querySelector('.grid > .card[data-pane="chart"].show') && matchMedia("(max-width:720px)").matches) showTab("chart");
+  if (!restore && matchMedia("(max-width:720px)").matches && !state.expert) document.getElementById("chart").scrollIntoView({ block: "start", behavior: "smooth" });
   if (TF_MS[state.tf] < 36e5) await loadChart("1h");   // las cajas cubren ~36 h: se ven proporcionadas en 1h
   document.querySelectorAll("#tfs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === state.tf));
-  try { pred.data = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
-  const p = pred.data;
-  if (!p.disponible) { toast({ title: "Predicción", text: p.motivo || "Sin datos suficientes." }); return; }
+  let p;
+  try { p = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
+  if (my !== pred.seq) return;   // se pulsó Borrar/Predecir de nuevo mientras cargaba
+  if (!p.disponible) { if (!restore) toast({ title: "Predicción", text: p.motivo || "Sin datos suficientes." }); return; }
+  pred.data = p; pred.on = true; localStorage.setItem("predOn", "1");
   PosTool.setSetup(predBoxes(p));   // cada pulsación reemplaza la anterior
-  predPanel(p); $("predClear").hidden = false;
+  predPanel(p); predPaint();
   if (p.stats) $("predStats").textContent = predStatsTxt(p.stats);
   try {
     const i0 = idxOfSec(state.times[state.times.length - 1]), ahead = Math.round(36 * 3600 / (TF_MS[state.tf] / 1000));
     chart.timeScale().setVisibleLogicalRange({ from: i0 - Math.max(30, ahead), to: i0 + ahead + 3 });
   } catch (e) { /* */ }
 }
-$("predBtn").onclick = predict; $("dirPredict").onclick = predict;
-$("predClear").onclick = () => { pred.data = null; predClear(); try { chart.timeScale().scrollToRealTime(); } catch (e) { /* */ } };
-predStats();
+// Predecir alterna: primera pulsación dibuja, segunda quita todo
+const predToggle = () => (pred.on ? (predClear(), chart.timeScale().scrollToRealTime()) : predict());
+$("predBtn").onclick = predToggle; $("dirPredict").onclick = predToggle;
+$("predClear").onclick = () => { predClear(); try { chart.timeScale().scrollToRealTime(); } catch (e) { /* */ } };
+predPaint(); predStats();
 
-function renderAdvice(a) {
-  if (!a || !a.action) return;
-  const prev = state.advice; state.advice = a;
-  const [cls, word, sub] = ACT[a.action] || ACT.ESPERAR;
-  const el = $("heroAction");
-  el.className = `action ${cls}`;
-  el.innerHTML = `${word}<small>${sub}</small>`;
-  $("heroHead").textContent = a.headline || "";
-  $("heroReason").textContent = a.reason || "";
-  const v = a.validated || {};
-  $("valBadge").className = `vbadge ${v.ok ? "ok" : ""}`;
-  $("valBadge").textContent = v.ok ? "✓ Comprobado en histórico" : "En prueba · practica sin dinero";
-  $("valBadge").title = v.note || "";
-  // P/L en vivo
-  const pn = $("heroPnl");
-  if (a.state === "activa" && a.pnl_pct != null) { pn.hidden = false; pn.textContent = `${a.pnl_pct >= 0 ? "+" : ""}${a.pnl_pct.toFixed(2)}%`; pn.style.color = a.pnl_pct >= 0 ? C.up : C.down; }
-  else pn.hidden = true;
-  // plan
-  const p = a.plan, show = p && ["LONG", "SHORT", "VIGILAR"].includes(a.action);
-  const tent = a.action === "VIGILAR";   // en VIGILAR el plan NO es una orden: se atenúa y no dice "Entrar"
-  $("heroPlan").hidden = !show; $("heroPlan").classList.toggle("dim", tent);
-  if (show) {
-    const sideTxt = p.side > 0 ? "baja" : "sube";
-    $("heroPlan").innerHTML = (tent ? `<div class="plan-title">Plan si se confirma (todavía NO entres)</div>` : "") +
-      `<div class="tile"><label>${a.state === "activa" ? "Entraste en" : tent ? "Precio ahora" : "Entrar en"}</label><b>${fmt(p.entry, 0)}</b></div>
-      <div class="tile stop"><label>Salir si ${sideTxt} a (stop)</label><b>${fmt(p.stop, 0)}</b><small>${pct(p.stop, p.entry)}</small></div>
-      <div class="tile tp"><label>Objetivo 1 (asegura)</label><b>${fmt(p.tp1, 0)}</b><small>${pct(p.tp1, p.entry)}</small></div>
-      <div class="tile tp"><label>Objetivo 2 (final)</label><b>${fmt(p.tp2, 0)}</b><small>${pct(p.tp2, p.entry)}</small></div>`
-      + (p.tp2_nota ? `<div class="plan-title">Objetivo final en ${esc(p.tp2_nota)}</div>` : "");
+/* ---- tarjeta principal única: snapshot.decision si existe; si no, advice + direccion (modo anterior) ---- */
+const numv = (...v) => { for (const x of v) if (x != null && x !== "" && isFinite(+x)) return +x; return null; };
+const joinTxt = (v) => (Array.isArray(v) ? v.filter(Boolean).join(" · ") : v || "");
+function normDecision(s) {
+  const d = s.decision; if (!d || typeof d !== "object") return null;
+  const act = String(d.accion || d.action || "").toUpperCase(), map = { COMPRAR: "LONG", VENDER: "SHORT", ESPERA: "ESPERAR", ATENTO: "VIGILAR", CERRAR: "SALIR" };
+  const st = d.setup || {}, ob = st.objetivos || st.targets || [], since = numv(d.desde_ms, d.since_ms, st.desde_ms);
+  const hasSetup = numv(st.entrada, st.entry) != null || numv(st.stop) != null;
+  return { action: map[act] || act || "ESPERAR", since, sinceTxt: typeof d.desde === "string" ? d.desde : "", head: d.titular || d.headline || "",
+    setup: hasSetup ? { entry: numv(st.entrada, st.entry), stop: numv(st.stop), tp1: numv(st.tp1, st.objetivo1, ob[0] && (ob[0].precio || ob[0])), tp2: numv(st.tp2, st.objetivo2, ob[1] && (ob[1].precio || ob[1])) } : null,
+    cambia: joinTxt(d.cambia_si || d.cambia || d.invalidacion), razones: [].concat(d.razones || d.reasons || []), usdt: st.usdt || null, wait: d.estado === "vigilar" || !!d.tentativo };
+}
+function hhmm(ms) { const t = new Date(ms); return `${p2(t.getHours())}:${p2(t.getMinutes())}`; }
+function renderHero(s) {
+  const a = s.advice, dr = s.direccion, dec = normDecision(s);
+  if (!dec && !(a && a.action)) return;
+  const prev = state.advice; if (a && a.action) state.advice = a;
+  let act, since, setup, cambia, why, usdt, tent;
+  if (dec) {
+    act = dec.action; since = dec.since; setup = dec.setup; cambia = dec.cambia; usdt = dec.usdt; tent = act === "VIGILAR" || dec.wait; why = dec.razones.map(String);
+    if (a && a.action === act && a.plan && !setup) setup = { entry: a.plan.entry, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2 };
+  } else {
+    act = a.action; tent = act === "VIGILAR"; const p = a.plan;
+    setup = p && ["LONG", "SHORT", "VIGILAR"].includes(act) ? { entry: p.entry, stop: p.stop, tp1: p.tp1, tp2: p.tp2 } : null;
+    since = dr && dr.dir_code ? dr.since_ms : null;
+    cambia = dr && dr.invalidation ? `${dr.dir_code > 0 ? "baja" : "sube"} de $${fmt(dr.invalidation, 0)}` : "";
+    why = [a.reason].concat(a.why || []).filter(Boolean).map(String).concat((a.blocks || []).map((b) => "⏸ " + b));
   }
-  // confianza
-  const cf = a.confidence;
-  $("heroConf").hidden = !cf || a.action === "ESPERAR";
-  if (cf) $("heroConf").innerHTML = `<div class="lab"><span>Fuerza de la señal: <b>${cf.label}</b></span><span>${cf.score}/100</span></div>
-    <div class="bar"><i style="width:${cf.score}%"></i></div><div class="lab" style="margin-top:4px"><span>${esc(cf.note)}</span></div>`;
-  // por qué
-  const items = (a.why || []).map((w) => `<li>${esc(w)}</li>`).concat((a.blocks || []).map((b) => `<li class="block">⏸ ${esc(b)}</li>`));
-  $("heroWhy").hidden = !items.length; $("whyList").innerHTML = items.join("");
-  // temporalidades
-  const NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora", "4h": "4 horas", "1d": "1 día" };
-  $("hzChips").innerHTML = Object.entries(a.horizons || {}).map(([h, x]) => {
-    const c = x.bias === "alcista" ? "up" : x.bias === "bajista" ? "down" : "flat", ar = c === "up" ? "▲" : c === "down" ? "▼" : "■";
-    return `<div class="hzc ${c}" title="${x.bias} ${x.intensity}/100"><b>${ar}</b>${NAME[h] || h}</div>`;
-  }).join("");
-  if (!prev || prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)) setLevels(state.snap?.signals?.["15m"]);
+  const side = act === "LONG" ? "long" : act === "SHORT" ? "short" : null; if (side) calc.side = side;
+  const [cls, word] = { LONG: ["long", "LONG"], SHORT: ["short", "SHORT"], SALIR: ["exit", "CERRAR"] }[act] || [tent ? "watch" : "wait", "ESPERAR"];
+  const dirn = cls === "long" || cls === "short";
+  const sinceTxt = since && dirn ? `desde ${hhmm(since)}` : dec && dec.sinceTxt && dirn ? dec.sinceTxt : tent ? "atento: aún no entres" : "";
+  $("heroAction").className = `action ${cls}`;
+  $("heroAction").innerHTML = `${word}${sinceTxt ? `<small>${esc(sinceTxt)}</small>` : ""}`;
+  $("heroHead").textContent = (dec ? dec.head : a.headline) || ""; $("heroHead").hidden = !$("heroHead").textContent;
+  if (a) {
+    const v = a.validated || {};
+    $("valBadge").className = `vbadge xp ${v.ok ? "ok" : ""}`; $("valBadge").textContent = v.ok ? "✓ Comprobado en histórico" : "En prueba · practica sin dinero"; $("valBadge").title = v.note || "";
+    const pn = $("heroPnl");
+    if (a.state === "activa" && a.pnl_pct != null) { pn.hidden = false; pn.textContent = `${a.pnl_pct >= 0 ? "+" : ""}${a.pnl_pct.toFixed(2)}%`; pn.style.color = a.pnl_pct >= 0 ? C.up : C.down; } else pn.hidden = true;
+    const cf = a.confidence;
+    $("heroConf").hidden = !cf || a.action === "ESPERAR";
+    if (cf) $("heroConf").innerHTML = `<div class="lab"><span>Fuerza de la señal: <b>${cf.label}</b></span><span>${cf.score}/100</span></div>
+      <div class="bar"><i style="width:${cf.score}%"></i></div><div class="lab" style="margin-top:4px"><span>${esc(cf.note)}</span></div>`;
+    const NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora", "4h": "4 horas", "1d": "1 día" };
+    $("hzChips").innerHTML = Object.entries(a.horizons || {}).map(([h, x]) => {
+      const c = x.bias === "alcista" ? "up" : x.bias === "bajista" ? "down" : "flat", ar = c === "up" ? "▲" : c === "down" ? "▼" : "■";
+      return `<div class="hzc ${c}" title="${x.bias} ${x.intensity}/100"><b>${ar}</b>${NAME[h] || h}</div>`;
+    }).join("");
+  }
+  const pl = $("heroPlan"), tile = (cl, lb, v) => (v == null ? "" : `<div class="tile ${cl}"><label>${lb}</label><b>$${fmt(v, 0)}</b></div>`);
+  pl.hidden = !setup; pl.classList.toggle("dim", !!tent);
+  if (setup) pl.innerHTML = tile("", "Entrada", setup.entry) + tile("stop", "Stop", setup.stop) + tile("tp", "Obj. 1", setup.tp1) + tile("tp", "Obj. 2", setup.tp2);
+  $("heroChange").hidden = !cambia; $("heroChange").innerHTML = cambia ? `<b>Cambia si…</b> ${esc(cambia)}` : "";
+  $("heroWhy").hidden = !why.length; $("whyList").innerHTML = why.map((w) => `<li${w.startsWith("⏸") ? ' class="block"' : ""}>${esc(w)}</li>`).join("");
+  renderAutoSize(usdt);
+  if (!prev || (a && (prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)))) setLevels(state.snap?.signals?.["15m"]);
 }
+const renderAdvice = (a) => renderHero({ advice: a, direccion: state.snap && state.snap.direccion });
 
-/* ---------------- calculadora: monto + apalancamiento ---------------- */
-const calc = { manual: localStorage.getItem("cManual"), margin: +(localStorage.getItem("cMargin") || 100), lev: +(localStorage.getItem("cLev") || 5), side: localStorage.getItem("cSide") || "auto", t: null };
-$("cMargin").value = calc.margin; $("cLev").value = calc.lev; $("cLevTxt").textContent = `×${calc.lev}`;
-document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b.dataset.side === calc.side));
-function calcChanged() {
-  calc.margin = Math.max(1, +$("cMargin").value || 0); calc.lev = +$("cLev").value;
-  $("cLevTxt").textContent = `×${calc.lev}`;
-  localStorage.setItem("cMargin", calc.margin); localStorage.setItem("cLev", calc.lev); localStorage.setItem("cSide", calc.side);
-  clearTimeout(calc.t); calc.t = setTimeout(runCalc, 150);
+/* ---------------- tamaño recomendado automático (backend: snapshot.decision.setup.usdt; sin él la sección queda oculta, sin sondear /api/auto-size para no ensuciar la consola con 404) ---------------- */
+const calc = { margin: 100, lev: 5, side: "long" };   // solo para dibujar la caja de "Mi operación" (position.js); se rellena con el tamaño automático
+function renderAutoSize(u) {
+  const el = $("autoSize");
+  if (!u || !(u.margen_usdt > 0)) { el.hidden = true; return; }
+  calc.margin = u.margen_usdt; if (u.apalancamiento > 0) calc.lev = u.apalancamiento;
+  const usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
+  el.hidden = false;
+  el.innerHTML = `<div class="as-h"><b>Tamaño recomendado</b> <span class="muted">${u.sin_cuenta ? "" : "con tu saldo real"}</span></div>
+    <div class="as-g"><span>Margen <b class="amt">${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} USDT</b></span><span>Apalanc. <b>×${fmt(u.apalancamiento, 0)}</b></span><span>Tamaño <b class="amt">${u.qty_btc} BTC</b></span>
+      <span>Pierdes <b class="r amt">−${usd(u.perdida_usdt)}</b></span><span>Ganas <b class="g amt">+${usd(u.ganancia_usdt)}</b></span></div>
+    ${u.sin_cuenta ? `<div class="muted small">por cada 100 USDT de saldo · conecta tu Binance para usar tu saldo real</div>` : ""}`;
+  if (typeof PosTool !== "undefined") PosTool.prim.update();
 }
-$("cMargin").addEventListener("input", calcChanged); $("cLev").addEventListener("input", calcChanged);
-$("cSide").addEventListener("click", (e) => {
-  if (!e.target.dataset.side) return; calc.side = e.target.dataset.side;
-  if (calc.side !== "auto") { calc.manual = calc.side; localStorage.setItem("cManual", calc.manual); }
-  document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b === e.target)); calcChanged();
-});
-async function runCalc() {
-  let r;
-  // En "Lo que diga el asistente" solo se adopta LONG/SHORT con una entrada real (nueva/activa); en ATENTO/ESPERAR no cambia de lado.
-  const st = state.advice && state.advice.state, entry = st === "nueva" || st === "activa";
-  const side = calc.side === "auto" && !entry && calc.manual ? calc.manual : calc.side;
-  try { r = await (await fetch(`/api/plan?margin=${calc.margin}&leverage=${calc.lev}&side=${side}`)).json(); } catch (e) { return; }
-  const out = $("cOut");
-  runRisk(r);
-  if (!r.ok) { out.innerHTML = `<div class="empty">${esc(r.waiting ? "Esperando señal del asistente (aún no hay una entrada confirmada)." : r.msg || "Sin datos")}</div>`; return; }
-  const dir = r.side > 0 ? "LONG" : "SHORT", col = r.side > 0 ? C.up : C.down;
-  const verdict = { ok: "✓ Operación con riesgo controlado", riesgo: "⚠ Riesgosa: revisa los avisos", peligro: "⛔ Peligrosa: no la hagas así" }[r.level];
-  out.innerHTML = `<div class="grid2">
-      <div class="tile stop"><label>STOP LOSS (${dir})</label><b>${fmt(r.stop, 0)}</b><small>${r.side > 0 ? "−" : "+"}${r.stop_pct}%</small></div>
-      <div class="tile liq"><label>Te liquidan en</label><b>${r.liq ? fmt(r.liq, 0) : "—"}</b><small>${r.liq_pct}%</small></div>
-      <div class="tile"><label>Si toca el stop pierdes</label><b class="amt" style="color:${C.down}">−$${fmt(r.loss_usdt, 2)}</b><small>${r.loss_pct_margin}% del monto</small></div>
-      <div class="tile tp"><label>Objetivo 1 ${fmt(r.tp1, 0)}</label><b class="amt" style="color:${C.up}">+$${fmt(r.gain1_usdt, 2)}</b></div>
-      <div class="tile"><label>Tamaño de la posición</label><b class="amt">${r.qty_btc} BTC</b><small class="amt">$${fmt(r.notional, 0)}</small></div>
-      <div class="tile tp"><label>Objetivo 2 ${fmt(r.tp2, 0)}</label><b class="amt" style="color:${C.up}">+$${fmt(r.gain2_usdt, 2)}</b></div>
-    </div>
-    <div class="muted small" style="margin-top:6px">Entrada ≈ ${fmt(r.entry, 0)} · stop ${esc(r.stop_reason)} · comisiones ≈ $${fmt(r.fees_usdt, 2)} · liquidación ${esc(r.liq_note)}.
-      Apalancamiento recomendado: <b style="color:var(--text)">×${r.rec_leverage}</b> (si toca el stop pierdes ≤ 10% del monto; te liquidarían a partir de ×${r.max_safe_leverage})
-      ${calc.lev !== r.rec_leverage ? `<button class="btn uselev" onclick="document.getElementById('cLev').value=${r.rec_leverage};document.getElementById('cLev').dispatchEvent(new Event('input'))">Usar ×${r.rec_leverage}</button>` : ""}</div>
-    <div class="verdict ${r.level}"><b>${verdict}</b>${r.warnings.length ? `<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>
-    <div class="muted small" style="margin-top:6px">En Binance: coloca la orden <b style="color:${col}">${dir}</b> con ×${calc.lev} y añade un <b>Stop Market</b> en <b>${fmt(r.stop, 0)}</b> (marca "Reducir solo / Cerrar posición").</div>`;
-}
-state.risk1 = localStorage.getItem("cRisk") === "1"; $("cRisk").checked = state.risk1;
-$("cRisk").addEventListener("change", (e) => { state.risk1 = e.target.checked; localStorage.setItem("cRisk", state.risk1 ? "1" : "0"); runCalc(); });
-async function runRisk(r) {
-  const box = $("cRiskOut");
-  if (!state.risk1 || !r || !r.ok) { box.innerHTML = ""; $("cRiskNote").textContent = ""; return; }
-  let q;
-  try { q = await (await fetch(`/api/risk-size?risk_pct=1&entry=${r.entry}&stop=${r.stop}&balance=${calc.margin}`)).json(); } catch (e) { return; }
-  $("cRiskNote").textContent = q.balance_real ? "(con tu saldo real)" : "(con el monto escrito: cuenta no conectada)";
-  if (!q.ok) { box.innerHTML = `<div class="msg riesgo">${esc((q.warnings || ["No se pudo calcular."]).join(" "))}</div>`; return; }
-  box.innerHTML = `<div class="muted small">Para perder como máximo 1 % ($${fmt(q.loss_usdt, 2)}) si salta el stop en ${fmt(r.stop, 0)}: <b style="color:var(--text)">${q.qty} BTC</b> (≈ $${fmt(q.notional, 0)}), apalancamiento ×${q.leverage}, margen $${fmt(q.margin, 2)}.</div>
-    ${(q.warnings || []).map((w) => `<div class="msg riesgo">${esc(w)}</div>`).join("")}`;
-}
-setInterval(runCalc, 3000);
 
 /* ---------------- tu cuenta de Binance ---------------- */
 $("eyeBtn").onclick = () => { document.body.classList.toggle("hideamt"); localStorage.setItem("hideamt", document.body.classList.contains("hideamt") ? "1" : "0"); };
@@ -719,15 +690,19 @@ setInterval(() => { if ($("journal").open) loadJournal(); }, 30000);
 
 /* ---------------- preferencias: tipo de operación y frecuencia ---------------- */
 async function loadPrefs() {
-  try { const p = await (await fetch("/api/prefs")).json(); $("pStyle").value = p.estilo; $("pFreq").value = p.frecuencia; } catch (e) { /* opcional */ }
+  try { const p = await (await fetch("/api/prefs")).json(); $("pStyle").value = p.estilo; $("pFreq").value = p.frecuencia; if (p.riesgo_pct != null) $("pRisk").value = String(+p.riesgo_pct); } catch (e) { /* opcional */ }
 }
 async function savePrefs() {
   try {
     await fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ estilo: $("pStyle").value, frecuencia: $("pFreq").value }) });
   } catch (e) { return; }
-  setTimeout(() => { loadAdvisor(); runCalc(); }, 1200);   // el motor recalcula cada 1 s
+  setTimeout(() => { loadAdvisor(); }, 1200);   // el motor recalcula cada 1 s
 }
+async function saveRisk() {
+  try { await fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ riesgo_pct: +$("pRisk").value }) }); } catch (e) { return; }
+}
+$("pRisk").addEventListener("change", saveRisk);
 $("pStyle").addEventListener("change", savePrefs); $("pFreq").addEventListener("change", savePrefs);
 
 async function loadAdvisor() {
@@ -838,7 +813,7 @@ function scheduleRetry() {
 // Rellena huecos tras una reconexión o al volver a la app: velas, alertas, asistente y calculadora.
 function resync(force) {
   const now = Date.now(); if (!force && now - lastSync < 1500) return; lastSync = now;
-  loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); loadPrefs(); load24h(); runCalc();
+  loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); loadPrefs(); load24h();
 }
 function wake() { backoff = 1000; connect(); resync(true); }   // Safari mata el WebSocket en segundo plano
 document.addEventListener("visibilitychange", () => {
@@ -925,7 +900,8 @@ async function load24h() {
 }
 (async function init() {
   connect();
-  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs(); setTimeout(runCalc, 1500);
+  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs();
+  if (pred.on) predict(true).then(() => { if (!pred.data) predClear(); });
   setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
 

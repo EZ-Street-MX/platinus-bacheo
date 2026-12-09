@@ -1,5 +1,5 @@
 /* BTC Intelligence — herramienta de posición Long/Short (caja entrada / TP / SL arrastrable con ratón o dedo).
-   Usa monto y apalancamiento de la calculadora (calc) y la fórmula de liquidación de btcintel/risk.py (mmr 0,4 %). */
+   Usa el tamaño automático (calc: margen y apalancamiento recomendados) y la fórmula de liquidación de btcintel/risk.py (mmr 0,4 %). */
 "use strict";
 const PosTool = (() => {
   const KEY = "posTool", MMR = 0.004, FEE = 0.0004;   // comisión taker estimada por lado (4 pb, igual que el motor)
@@ -127,7 +127,7 @@ const PosTool = (() => {
       <span class="o">Liq ≈ <b>${fmt(m.liq, 0)}</b> (${m.liqPct >= 0 ? "+" : ""}${m.liqPct.toFixed(1)}%)</span>
       <span class="muted">$${fmt(m.margin, 0)} ×${m.lev} · comisión est. incluida</span></div>
       ${m.liqBeforeSl ? '<div class="msg peligro">Con este apalancamiento te liquidan ANTES de tocar el stop.</div>' : ""}
-      <div class="row-btns"><button class="btn" data-pos="flip">⇄ Invertir</button><button class="btn" data-pos="calc">Usar en calculadora</button><button class="btn ghost" data-pos="del">Borrar</button></div>`;
+      <div class="row-btns"><button class="btn" data-pos="flip">⇄ Invertir</button><button class="btn ghost" data-pos="del">Borrar</button></div>`;
   }
   let hudRaf = 0;
   const hudSoon = () => { if (!hudRaf) hudRaf = requestAnimationFrame(() => { hudRaf = 0; hud(); }); };
@@ -145,19 +145,10 @@ const PosTool = (() => {
   }
   function remove() { P = null; localStorage.removeItem(KEY); prim.update(); hud(); bus.emit("poschange"); }
   function flip() { if (!P) return; P.side = -P.side; P.tp = 2 * P.entry - P.tp; P.sl = 2 * P.entry - P.sl; save(); prim.update(); hud(); }
-  function useCalc() {
-    if (!P) return;
-    calc.side = P.side > 0 ? "long" : "short";
-    document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b.dataset.side === calc.side));
-    calcChanged(); showTab("assist");
-    const c = $("calc"); if (c && c.scrollIntoView) c.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-pos]"); if (!b) return;
-    const a = b.dataset.pos; if (a === "flip") flip(); else if (a === "calc") useCalc(); else if (a === "del") { remove(); bus.emit("posdeleted"); }
+    const a = b.dataset.pos; if (a === "flip") flip(); else if (a === "del") { remove(); bus.emit("posdeleted"); }
   });
-  // la calculadora cambió (monto/apalancamiento): refresca etiquetas
-  ["cMargin", "cLev"].forEach((id) => $(id).addEventListener("input", () => { prim.update(); hudSoon(); }));
 
   /* ---- arrastre: ratón y táctil, sin pelear con el desplazamiento de la gráfica ---- */
   const paneW = () => host().clientWidth - (chart.priceScale("right").width() || 0);
@@ -220,5 +211,5 @@ const PosTool = (() => {
   /** Cajas del setup: lista de {side, entry, sl, tp, tp2, t, dash, head, tag, rs:{stop,tp1,tp2}, zona}. Reemplaza las anteriores. */
   function setSetup(list) { SB = (list || []).map((b) => ({ ...b, t2: true })); attach(active); prim.update(); }
   function clearSetup() { SB = []; attach(active); prim.update(); }
-  return { setSetup, clearSetup, get SB() { return SB; }, setActive, remove, flip, useCalc, get P() { return P; }, metrics, prim, hud, create };
+  return { setSetup, clearSetup, get SB() { return SB; }, setActive, remove, flip, get attached() { return attached; }, get P() { return P; }, metrics, prim, hud, create };
 })();

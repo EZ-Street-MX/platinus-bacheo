@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css?v=8">
+<link rel="stylesheet" href="/static/style.css?v=9">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -40,38 +40,19 @@
 
 <main class="grid">
   <section class="card hero" data-pane="assist" id="hero">
-    <div id="dirBar" class="dirbar flat"><div class="dir-main"><span id="dirNow">Dirección: calculando…</span>
-      <button id="dirPredict" class="btn ghost" title="Dibuja en la gráfica hacia dónde podría ir el precio">🔮 Predecir</button></div>
-      <div id="dirSince" class="muted small"></div><div id="dirStats" class="muted small"></div></div>
-    <div class="hero-top"><span class="eyebrow">¿Qué hago ahora?</span><span id="valBadge" class="vbadge">—</span></div>
+    <div class="hero-top"><span id="heroSince" class="muted small"></span><span id="valBadge" class="vbadge xp">—</span>
+      <button id="dirPredict" class="btn ghost" aria-pressed="false" title="Dibuja u oculta en la gráfica el plan de entrada, stop y objetivos">🔮 Predecir</button></div>
     <div id="heroPos" class="posbox" hidden></div>
     <div id="heroAction" class="action wait">Conectando…</div>
     <p id="heroHead" class="hero-head"></p>
-    <p id="heroReason" class="hero-reason">Estoy reuniendo datos del mercado.</p>
     <div id="heroPnl" class="pnl" hidden></div>
     <div id="heroPlan" class="plan" hidden></div>
-    <div id="prefs" class="prefs">
-      <label>Tipo de operación
-        <select id="pStyle"><option value="swing">Larga (1–5 %, horas a días)</option><option value="intradia">Normal (0.3–1 %)</option><option value="scalp">Rápida (&lt;0.3 %)</option></select></label>
-      <label>Frecuencia
-        <select id="pFreq"><option value="conservador">Pocas y seguras</option><option value="normal">Normal</option><option value="activo">Muchas</option></select></label>
-      <p class="muted small" id="pNote">Más operaciones = más señales falsas. Las operaciones largas buscan movimientos grandes (1–5 %) y tardan más.</p>
-    </div>
-    <div id="calc" class="calc">
-      <div class="calc-h">Tu operación <small class="muted">pon tu monto y apalancamiento</small></div>
-      <div class="calc-in">
-        <label>Monto (USDT)<input id="cMargin" type="number" min="1" step="10" inputmode="decimal"></label>
-        <label>Apalancamiento <b id="cLevTxt">×5</b><input id="cLev" type="range" min="1" max="50" step="1"></label>
-      </div>
-      <div class="seg" id="cSide"><button data-side="auto" class="on">Lo que diga el asistente</button><button data-side="long">LONG</button><button data-side="short">SHORT</button></div>
-      <label class="cRiskL"><input id="cRisk" type="checkbox"> Arriesgar 1 % de mi saldo <small class="muted" id="cRiskNote"></small></label>
-      <div id="cRiskOut" class="calc-out"></div>
-      <div id="cOut" class="calc-out"></div>
-    </div>
-    <div id="heroConf" class="conf" hidden></div>
-    <details id="heroWhy" class="why" hidden><summary>¿Por qué?</summary><ul id="whyList"></ul></details>
-    <div id="hzChips" class="hz-chips"></div>
-    <div id="ctxLine" class="ctx-line muted" hidden></div>
+    <p id="heroChange" class="hero-change" hidden></p>
+    <div id="autoSize" class="autosize" hidden></div>
+    <details id="heroWhy" class="why" hidden><summary>Razones</summary><ul id="whyList"></ul></details>
+    <div id="heroConf" class="conf xp" hidden></div>
+    <div id="hzChips" class="hz-chips xp flexx"></div>
+    <div id="ctxLine" class="ctx-line muted xp" hidden></div>
     <div id="help" class="help">
       <b>Cómo usarlo</b>
       <ol><li><span class="g">Verde · COMPRAR (long)</span>: ganas si el precio sube. <span class="r">Rojo · VENDER (short)</span>: ganas si baja. <span class="y">Amarillo · ESPERAR</span>: no hagas nada.</li>
@@ -100,7 +81,7 @@
         <button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="1m">1m</button>
         <button data-tf="5m" class="on">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button>
       </div>
-      <div class="predbtns"><button id="predBtn" class="btn ghost" title="Dibuja un plan de entrada, stop y objetivos en la gráfica">🔮 Predecir</button><button id="predClear" class="btn ghost" hidden>Borrar predicción</button><span id="predStats" class="predstats muted">aún sin historial</span></div>
+      <div class="predbtns"><button id="predBtn" class="btn ghost" aria-pressed="false" title="Dibuja u oculta el plan de entrada, stop y objetivos en la gráfica">🔮 Predecir</button><button id="predClear" class="btn ghost" hidden>Borrar predicción</button><span id="predStats" class="predstats muted">aún sin historial</span></div>
       <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span><button id="lvlToggle" class="btn ghost adv-inline" aria-pressed="false" title="Mostrar/ocultar niveles clave (POC, VWAP, máx/mín...)">Niveles clave</button><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button></div>
     </div>
     <div id="toolbar" class="toolbar" role="toolbar" aria-label="Herramientas de la gráfica"></div>
@@ -109,7 +90,7 @@
     <div id="posHud" class="poshud" hidden></div>
     <div class="chartwrap"><div id="chart" class="chart"></div><div id="chartTip" class="ctip" hidden></div></div>
     <div id="predPanel" class="predpanel" hidden></div>
-    <div id="radar" class="radar"></div>
+    <div id="radar" class="radar xp flexx"></div>
   </section>
 
   <section class="card heat-card adv" data-pane="chart">
@@ -187,6 +168,14 @@
 <div id="settings" class="modal" hidden>
   <div class="modal-box">
     <h3>Ajustes</h3>
+    <div class="prefs">
+      <label>Tipo de operación
+        <select id="pStyle"><option value="swing">Larga (1–5 %, horas a días)</option><option value="intradia">Normal (0.3–1 %)</option><option value="scalp">Rápida (&lt;0.3 %)</option></select></label>
+      <label>Frecuencia
+        <select id="pFreq"><option value="conservador">Pocas y seguras</option><option value="normal">Normal</option><option value="activo">Muchas</option></select></label>
+      <label>Riesgo por operación
+        <select id="pRisk"><option value="0.25">0.25 %</option><option value="0.5">0.5 %</option><option value="1">1 %</option><option value="2">2 %</option></select></label>
+    </div>
     <div class="row-btns"><button id="notifBtn" class="btn">🔔 Activar notificaciones</button><button id="testBtn" class="btn ghost">Probar alerta</button></div>
     <div class="row-btns"><button id="lanBtn" class="btn">📲 Abrir en iPhone/iPad</button></div>
     <div id="lanOut" class="lan-out" hidden></div>
@@ -197,9 +186,9 @@
 </div>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js?v=8"></script>
-<script src="/static/js/prims.js?v=8"></script>
-<script src="/static/js/position.js?v=8"></script>
-<script src="/static/js/tools.js?v=8"></script>
+<script src="/static/app.js?v=9"></script>
+<script src="/static/js/prims.js?v=9"></script>
+<script src="/static/js/position.js?v=9"></script>
+<script src="/static/js/tools.js?v=9"></script>
 </body>
 </html>
