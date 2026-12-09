@@ -1,10 +1,10 @@
 # TODO (prioridad descendente)
 
 ## P1 — Verificación con datos reales (usuario/Claude local)
-- [ ] Ejecutar `./iniciar.sh` en la computadora del usuario y confirmar las 4 conexiones verdes (binance_mercado, binance_libro, binance_oi, bybit_liq).
+- [ ] Ejecutar `./iniciar.sh` en la computadora del usuario y comprobar la actividad de los cuatro feeds con `python -m btcintel.check_feeds` (ver README).
 - [ ] Correr backtest real (6+ meses) y registrar en TEST_RESULTS.md, incluso si sale negativo.
 - [ ] Dejar grabando ≥ 2 semanas para validar los detectores de microestructura (libro, muros, liquidaciones) con `signals.fwd_ret`.
-- [ ] Script de evaluación de señales en vivo (`signals` con fwd_ret/mfe/mae) por detector y horizonte.
+- [x] Script de evaluación de señales en vivo (`signals` con fwd_ret/mfe/mae) por detector y horizonte.
 
 ## P1 — Asistente
 - [ ] **Backtest de la regla completa del asistente** (velas 5m/15m/1h alineadas, stop/objetivos simulados con velas de 1m,

@@ -51,3 +51,34 @@ Documentos para revisión: `PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `DECISIONS.m
 `TEST_RESULTS.md`, `TODO.md`, `CHATGPT_REVIEW.md`.
 
 Créditos: gráficas con TradingView Lightweight Charts™ (Apache-2.0, `web/vendor/`), https://www.tradingview.com.
+
+## Verificar conexiones y evaluar señales grabadas
+
+Con BTC Intelligence en modo real, abre una segunda terminal en `btc-intelligence/`
+y ejecuta el diagnóstico desde la misma computadora que ejecuta el servidor.
+
+```sh
+python -m btcintel.check_feeds --wait 90
+```
+
+El diagnóstico consulta la API por loopback y comprueba la frescura de cada
+fuente según su frecuencia, además de la sincronización del libro. La actividad
+de Bybit puede consistir en respuestas a pings. Si el servidor exige token,
+configura `BTCI_ACCESS_TOKEN` en el `.env` local antes de ejecutarlo.
+
+El motor guarda resultados de las nuevas señales cuando se cumple su horizonte
+y hay cobertura de precios de la ejecución en curso. Las excursiones se calculan
+sobre muestras del último precio negociado, tomadas aproximadamente cada segundo.
+Las ventanas con huecos quedan marcadas como no disponibles. Los resultados que
+quedaron pendientes antes de reiniciar conservan ese estado.
+
+```sh
+python -m btcintel.evaluate_live
+python -m btcintel.evaluate_live --db data/btcintel.sqlite --phase anticipacion
+```
+
+El informe JSON muestra cobertura, aciertos, pérdidas, empates y medias de
+retorno y excursiones en puntos base, alineados a la dirección de cada detector.
+Descarta ventanas solapadas dentro de cada detector y horizonte. Los resultados
+son descriptivos, antes de costos, y los detectores pueden coincidir en una misma
+señal. El informe solo acepta bases identificadas como Binance.
