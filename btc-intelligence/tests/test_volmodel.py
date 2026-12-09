@@ -1,4 +1,6 @@
 import numpy as np
+import pytest
+
 from btcintel import volmodel as vm
 
 
@@ -48,3 +50,21 @@ def test_conformal_coverage_and_usar_false_synthetic():
     assert fc["band80"][0] < fc["move_pct"] * 1.5 and fc["band95"][1] > fc["band80"][1]
     st = vm.stop_from_vol(fc, 100_000, "long", k=2)
     assert abs(st["dist_pct"] - 2 * fc["move_pct"]) < 1e-12 and st["stop"] < 100_000
+
+
+@pytest.mark.parametrize("second_block_minutes", [range(60, 65), (5, 6, 7, 7, 9), (5, 6, 8, 7, 9)])
+def test_gap_duplicate_or_disordered_candle_rejected(second_block_minutes):
+    minutes = [*range(5), *second_block_minutes]
+    bars = {"t": np.array(minutes) * vm.MINUTE_MS, "c": [100] * 5 + [130] * 5}
+    with pytest.raises(ValueError, match="alineadas, ordenadas y contiguas"):
+        vm.evaluate(bars, datos_reales=True)
+
+
+def test_forecast_skips_incomplete_or_gapped_input():
+    model = {"usar": True, "horizontes": {"5m": {"usar": True, "modelo": {}, "h_bloques": 1}}}
+    no_block = {"t": np.arange(4) * vm.MINUTE_MS, "c": np.full(4, 100)}
+    gapped = {"t": np.array([0, 1, 2, 3, 5]) * vm.MINUTE_MS, "c": np.full(5, 100)}
+    assert vm.forecast(no_block, model, "5m") is None
+    assert vm.forecast(gapped, model, "5m") is None
+    report = vm.evaluate(no_block, datos_reales=True)
+    assert report["usar"] is False and report["n_bloques"] == 0
