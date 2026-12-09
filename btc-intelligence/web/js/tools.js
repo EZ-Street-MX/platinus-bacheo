@@ -5,30 +5,39 @@
   const TOOLS = [
     { k: "cvd", ic: "∿", lb: "CVD" }, { k: "oi", ic: "◔", lb: "Open Interest" }, { k: "macd", ic: "≋", lb: "MACD" },
     { k: "vp", ic: "▤", lb: "Volume Profile" }, { k: "fp", ic: "▦", lb: "Footprint" }, { k: "bub", ic: "●", lb: "Burbujas" },
-    { k: "liqE", ic: "▒", lb: "Liquidaciones (est.)" }, { k: "liqR", ic: "◆", lb: "Liquidaciones reales" }, { k: "pos", ic: "⇅", lb: "Posición L/S" },
+    { k: "liqE", ic: "▒", lb: "Liquidaciones (est.)" }, { k: "liqR", ic: "◆", lb: "Liquidaciones reales" }, { k: "abs", ic: "◇", lb: "Absorción" }, { k: "pos", ic: "⇅", lb: "Posición L/S" },
   ];
-  const DEF = { simple: { bub: 1, liqR: 1 }, expert: { cvd: 1, bub: 1, liqR: 1 } };
+  const DEF = { simple: { abs: 1 }, expert: { abs: 1 } };   // capas de análisis apagadas por defecto; solo el marcador de absorción (aparece si el motor la detecta)
   let store = {}; try { store = JSON.parse(localStorage.getItem("tools2") || "{}") || {}; } catch (e) { store = {}; }
   const mode = () => (state.expert ? "expert" : "simple");
   const cur = () => Object.assign({}, DEF[mode()], store[mode()] || {});
   const isOn = (k) => !!cur()[k];
   const applied = {}, S = {};   // S[k]: "ok" | "nodata" (endpoint sin datos)
-  const D = { bub: [], bubKeys: new Set(), liq: [], liqKeys: new Set(), oi: [], supuestos: null, vp: null, macd: [], bigMin: null };
-  const P = { bub: new Bubbles(), liqR: new LiqReal(), heat: new LiqHeat(), vp: new VProfile(), fp: new Footprint() };
+  const D = { bub: [], bubKeys: new Set(), abs: [], liq: [], liqKeys: new Set(), oi: [], supuestos: null, vp: null, macd: [], bigMin: null };
+  const P = { bub: new Bubbles(), liqR: new LiqReal(), heat: new LiqHeat(), vp: new VProfile(), fp: new Footprint(), abs: new Absorb() };
   const jget = async (u) => { try { const r = await fetch(u); if (!r.ok) return null; return await r.json(); } catch (e) { return null; } };
   const alignTime = (t) => { const i = idxOfMs(t); return i < 0 ? null : state.times[i]; };
 
   /* ---------- barra de herramientas ---------- */
   const bar = $("toolbar");
-  bar.innerHTML = TOOLS.map((t) => `<button type="button" data-k="${t.k}" aria-pressed="false"><i>${t.ic}</i><span>${t.lb}</span></button>`).join("")
+  const btn = (t) => `<button type="button" data-k="${t.k}" aria-pressed="false"><i>${t.ic}</i><span>${t.lb}</span></button>`;
+  bar.innerHTML = TOOLS.filter((t) => t.k === "pos").map(btn).join("")
+    + `<button type="button" id="layersBtn" aria-expanded="false" title="Capas de análisis para expertos (apagadas por defecto)"><i>☰</i><span>Capas (experto)</span></button>`;
+  const lay = document.createElement("div"); lay.id = "layers"; lay.className = "toolbar layers"; lay.hidden = true;
+  lay.innerHTML = TOOLS.filter((t) => t.k !== "pos").map(btn).join("")
     + `<button type="button" id="paneH" title="Altura de los paneles inferiores"><i>↕</i><span>Alto paneles</span></button>`;
+  bar.after(lay);
+  function paintLayers() { const o = localStorage.getItem("layersOpen") === "1"; lay.hidden = !o; $("layersBtn").setAttribute("aria-expanded", o ? "true" : "false"); $("layersBtn").classList.toggle("open", o); }
+  $("layersBtn").onclick = () => { localStorage.setItem("layersOpen", localStorage.getItem("layersOpen") === "1" ? "0" : "1"); paintLayers(); };
+  paintLayers();
   const pb = document.querySelector(".predbtns"); if (pb) { pb.classList.add("inbar"); bar.appendChild(pb); }   // 🔮 Predecir / Borrar dibujo (app.js)
-  function paintBar() { bar.querySelectorAll("button[data-k]").forEach((b) => b.setAttribute("aria-pressed", isOn(b.dataset.k) ? "true" : "false")); }
-  bar.addEventListener("click", (e) => {
+  function paintBar() { document.querySelectorAll("#toolbar button[data-k], #layers button[data-k]").forEach((b) => b.setAttribute("aria-pressed", isOn(b.dataset.k) ? "true" : "false")); }
+  const onBarClick = (e) => {
     const b = e.target.closest("button"); if (!b || (!b.dataset.k && b.id !== "paneH")) return;
     if (b.id === "paneH") { phi = (phi + 1) % PH.length; localStorage.setItem("paneH", phi); layoutPanes(); return; }
     setTool(b.dataset.k, !isOn(b.dataset.k));
-  });
+  };
+  bar.addEventListener("click", onBarClick); lay.addEventListener("click", onBarClick);
   function setTool(k, on) {
     const m = mode(); store[m] = Object.assign({}, cur(), { [k]: on ? 1 : 0 }); localStorage.setItem("tools2", JSON.stringify(store));
     apply(k); paintBar(); renderNotes();
@@ -151,6 +160,7 @@
     else if (k === "bub") { attach(P.bub, on); if (on) { P.bub.items = D.bub; load("bub"); } }
     else if (k === "liqR") { attach(P.liqR, on); if (on) { P.liqR.items = D.liq; load("liqR"); } }
     else if (k === "liqE") { attach(P.heat, on); if (on) load("liqE"); }
+    else if (k === "abs") { attach(P.abs, on); P.abs.items = D.abs; }
     else if (k === "pos") PosTool.setActive(on);
     layoutHeatSides();
   }
@@ -191,8 +201,44 @@
   bus.on("snap", (s) => {
     if (applied.bub && S.bub === "nodata" && s.big_trades) { s.big_trades.forEach(addBub); P.bub.items = D.bub; P.bub.update(); }
     if (applied.liqR && S.liqR === "nodata" && s.liquidations) { s.liquidations.forEach(addLiq); P.liqR.items = D.liq; P.liqR.update(); }
-    renderRadar(s);
+    renderRadar(s); renderFlow(s);
   });
+
+  /* ---------- flujo del motor (snapshot.orderflow; tolerante a ausencia) ---------- */
+  const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+  const pick = (o, ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };
+  const sideOf = (v) => { const x = String(v == null ? "" : v).toLowerCase(); return /^(b|buy|compra|bid|alcista|long|up)/.test(x) ? "buy" : /^(s|sell|venta|ask|bajista|short|down)/.test(x) ? "sell" : null; };
+  function absItems(of) {
+    let a = pick(of, ["absorcion", "absorption", "absorciones"]); if (!a) return [];
+    if (!Array.isArray(a)) a = [a];
+    return a.map((x) => ({ price: num(pick(x, ["precio", "price", "px"])), side: sideOf(pick(x, ["lado", "side"])), t: num(pick(x, ["t", "ts", "t_ms"])) })).filter((x) => x.price != null);
+  }
+  function flowParts(of) {
+    const p = [], ab = absItems(of), a0 = pick(of, ["absorcion", "absorption"]);
+    if (ab.length) { const sd = ab[ab.length - 1].side; p.push(sd === "buy" ? "Absorción compradora" : sd === "sell" ? "Absorción vendedora" : "Absorción"); }
+    else if (a0 === true || (a0 && typeof a0 === "object" && !Array.isArray(a0) && sideOf(pick(a0, ["lado", "side"])))) { const sd = sideOf(pick(a0, ["lado", "side"])); p.push(sd === "buy" ? "Absorción compradora" : sd === "sell" ? "Absorción vendedora" : "Absorción"); }
+    const cv = pick(of, ["cvd_slope", "cvd_pendiente", "cvd_trend", "cvd_dir"]), cn = num(cv);
+    const cs = cn != null ? (cn > 0 ? 1 : cn < 0 ? -1 : 0) : (sideOf(cv) === "buy" ? 1 : sideOf(cv) === "sell" ? -1 : /sub|rise|up/i.test(String(cv)) ? 1 : /baj|fall|down/i.test(String(cv)) ? -1 : null);
+    if (cs) p.push(cs > 0 ? "CVD sube" : "CVD baja");
+    const dv = pick(of, ["divergencia", "divergence"]), ds = typeof dv === "object" && dv ? pick(dv, ["tipo", "type", "lado", "side"]) : dv;
+    if (ds && ds !== true && !/^(none|ninguna|no|false|0)$/i.test(String(ds))) p.push("Divergencia " + String(ds).replace(/_/g, " "));
+    else if (ds === true) p.push("Divergencia");
+    const oi = num(pick(of, ["oi_delta", "oi_change", "oi_pct", "oi_cambio"])); if (oi) p.push(oi > 0 ? "OI ↑" : "OI ↓");
+    const dl = num(pick(of, ["delta"])); if (dl && !p.length) p.push(dl > 0 ? "Delta comprador" : "Delta vendedor");
+    return p;
+  }
+  function renderFlow(s) {
+    const el = $("heroFlow"); if (!el) return;
+    const of = s && s.orderflow;
+    let parts = []; try { if (of && typeof of === "object") parts = flowParts(of); } catch (e) { parts = []; }
+    el.hidden = !parts.length;
+    if (parts.length) {
+      const sc = num(pick(of, ["score"])), tag = sc == null ? "" : ` <span class="fl-s ${sc > 0.15 ? "up" : sc < -0.15 ? "down" : ""}" title="Puntaje de flujo [-1, 1]">${sc >= 0 ? "+" : ""}${sc.toFixed(2)}</span>`;
+      el.innerHTML = `<b>Flujo:</b> ${parts.map(esc).join(" · ")}${tag}`;
+    }
+    try { D.abs = of && typeof of === "object" ? absItems(of) : []; } catch (e) { D.abs = []; }
+    P.abs.items = D.abs; P.abs.update();
+  }
 
   /* ---------- leyendas fijas ---------- */
   const hm = (ms) => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };

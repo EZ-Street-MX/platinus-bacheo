@@ -70,6 +70,24 @@ class Bubbles extends Prim {
   }
 }
 
+/* ---------- absorción detectada por el motor (snapshot.orderflow): marcador discreto ---------- */
+class Absorb extends Prim {
+  constructor() { super("normal"); this.items = []; }
+  draw(ctx, { width }) {
+    const ts = chart.timeScale(); if (!state.times.length) return;
+    for (const it of this.items) {
+      const y = candles.priceToCoordinate(it.price); if (y == null) continue;
+      const i = it.t != null ? idxOfMs(it.t) : state.times.length - 1;
+      const x = i < 0 ? null : ts.logicalToCoordinate(i); if (x == null || x < -10 || x > width + 10) continue;
+      const c = it.side === "sell" ? COL.sell : it.side === "buy" ? COL.buy : COL.poc;
+      ctx.strokeStyle = `rgba(${c},.45)`; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(Math.min(width - 4, x + 60), y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath();
+      ctx.fillStyle = `rgba(${c},.25)`; ctx.fill(); ctx.strokeStyle = `rgba(${c},.9)`; ctx.stroke();
+      ctx.font = `600 9px ${FONT}`; ctx.fillStyle = `rgba(${c},.9)`; ctx.textBaseline = "middle"; ctx.fillText("abs", x + 8, y - 8);
+    }
+  }
+}
+
 /* ---------- liquidaciones REALES: triángulos por lado liquidado ---------- */
 class LiqReal extends Prim {
   constructor() { super("normal"); this.items = []; }

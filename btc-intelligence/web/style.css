@@ -413,3 +413,10 @@ body.posdrag{overscroll-behavior:none}
 .sighist .sg b.ok{color:var(--up)}.sighist .sg b.no{color:var(--down)}
 .sighist .sgsum{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.35}
 @media (max-width:720px){.hero-dist{font-size:12px}.sighist .sg{font-size:12px;flex-wrap:wrap}}
+
+/* ===== barra simplificada + capas (experto) + línea Flujo ===== */
+.toolbar.layers{padding:0 0 8px;border-bottom:1px dashed var(--line);margin-bottom:6px;flex-wrap:wrap;overflow:visible}
+.toolbar.layers[hidden]{display:none}
+.toolbar #layersBtn.open{color:var(--text);border-color:var(--accent)}
+.hero-flow{margin:4px 0 0;font-size:12px;color:var(--muted)}.hero-flow b{color:var(--text)}
+.hero-flow .fl-s{font-weight:700}.hero-flow .fl-s.up{color:var(--up,#16c784)}.hero-flow .fl-s.down{color:var(--down,#f0465a)}
