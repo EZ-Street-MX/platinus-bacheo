@@ -46,8 +46,8 @@ def test_server_sim_smoke(tmp_path, monkeypatch):
         assert set(s["signals"]) == {"30s", "1m", "5m", "15m", "1h"}
         with c.websocket_connect("/ws") as ws:
             assert ws.receive_json()["type"] == "snapshot"
-            types = {ws.receive_json()["type"] for _ in range(6)}
-            assert "live" in types
+            types = {ws.receive_json()["type"] for _ in range(12)}
+            assert "live" in types and "book" in types
         assert c.get("/").status_code == 200
 
 

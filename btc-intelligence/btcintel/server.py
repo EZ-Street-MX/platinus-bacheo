@@ -1,7 +1,8 @@
 """Servidor web privado (FastAPI). Por defecto escucha solo en 127.0.0.1.
 
 WebSocket /ws:
-  {"type":"live"}      cada 250 ms: precio y vela en formación de cada temporalidad (gráficas en tiempo real)
+  {"type":"live"}      hasta 10/s (100 ms, solo si cambió): precio y vela en formación de cada temporalidad
+  {"type":"book"}      cada 200 ms (si cambió): libro top-14 y desequilibrio
   {"type":"snapshot"}  cada 1 s: señales, libro, mapa de liquidez, presión, liquidaciones, conexiones...
   {"type":"alert"}     al instante cuando se dispara una alerta
 """
@@ -46,40 +47,45 @@ def dumps(x) -> str:
 def create_app(cfg: Settings | None = None) -> FastAPI:
     cfg = cfg or Settings()
     engine = Engine(cfg)
-    clients: set[WebSocket] = set()
-    queue: asyncio.Queue[str] = asyncio.Queue(maxsize=1000)
+    clients: dict[WebSocket, asyncio.Queue[str]] = {}   # cola acotada por cliente: si se llena, se descartan los mensajes viejos
+    CLIENT_QUEUE = 64
 
     def push(msg: dict) -> None:
-        with contextlib.suppress(asyncio.QueueFull):
-            queue.put_nowait(dumps(msg))
+        text = dumps(msg)
+        for q in clients.values():
+            while True:
+                try:
+                    q.put_nowait(text)
+                    break
+                except asyncio.QueueFull:   # cliente lento: tirar lo más viejo, nunca crecer sin límite
+                    with contextlib.suppress(asyncio.QueueEmpty):
+                        q.get_nowait()
 
     engine.alerts.listeners.append(lambda a: push({"type": "alert", "alert": {k: v for k, v in a.items() if k != "snapshot"}}))
 
-    async def broadcaster() -> None:
-        while True:
-            msg = await queue.get()
-            dead = []
-            for ws in list(clients):
-                try:
-                    await asyncio.wait_for(ws.send_text(msg), timeout=2)
-                except Exception:  # noqa: BLE001 — cliente lento o cerrado
-                    dead.append(ws)
-            for ws in dead:
-                clients.discard(ws)
-
     async def ticker() -> None:
         k = 0
+        last_live = last_book = None
         while True:
-            await asyncio.sleep(0.25)
+            await asyncio.sleep(0.1)   # máx. ~10 mensajes/s de precio/vela (coalescing: solo el último estado)
             k += 1
             try:
-                if k % 4 == 0:
-                    snap = engine.tick()
-                    push({"type": "snapshot", "data": snap})
+                if k % 10 == 0:
+                    push({"type": "snapshot", "data": engine.tick()})
                 if engine.price == engine.price:
                     bars = {name: (engine.series[tf].bars[-1].as_dict() if engine.series[tf].bars else None)
                             for name, tf in CHART_TFS.items()}
-                    push({"type": "live", "t": now_ms(), "price": engine.price, "bars": bars})
+                    live = (engine.price, bars)
+                    if live != last_live:   # sin cambios no hay nada que enviar
+                        last_live = live
+                        push({"type": "live", "t": now_ms(), "price": engine.price, "bars": bars})
+                if k % 2 == 0 and engine.book.synced:   # libro top-N cada 200 ms
+                    b, a = engine.book.top(14)
+                    bk = {"synced": True, "bids": b, "asks": a, "imb_01": round(engine.book.imbalance(0.001), 3),
+                          "imb_05": round(engine.book.imbalance(0.005), 3)}
+                    if bk != last_book:
+                        last_book = bk
+                        push({"type": "book", "book": bk})
             except Exception:  # noqa: BLE001 — el ciclo nunca debe morir
                 log.exception("error en ciclo del motor")
 
@@ -94,7 +100,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             from .feeds.binance import BinanceFeeds
             feed = BinanceFeeds(engine).run()
             engine.account = BinanceAccount(cfg.spot_rest, cfg.fut_rest, cfg.symbol)
-        tasks = [asyncio.create_task(feed), asyncio.create_task(ticker()), asyncio.create_task(broadcaster()),
+        tasks = [asyncio.create_task(feed), asyncio.create_task(ticker()),
                  asyncio.create_task(engine.account.run())]
         yield
         for t in tasks:
@@ -205,15 +211,27 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                 await ws.close(code=4401)
                 return
         await ws.accept()
-        clients.add(ws)
+        q: asyncio.Queue[str] = asyncio.Queue(maxsize=CLIENT_QUEUE)
+
+        async def sender() -> None:
+            try:
+                while True:
+                    await asyncio.wait_for(ws.send_text(await q.get()), timeout=2)
+            except Exception:  # noqa: BLE001 — cliente lento o cerrado
+                with contextlib.suppress(Exception):
+                    await ws.close()
+
+        send_task = asyncio.create_task(sender())
         try:
             await ws.send_text(dumps({"type": "snapshot", "data": engine.snapshot(now_ms())}))
+            clients[ws] = q
             while True:
                 await ws.receive_text()   # el cliente solo envía pings
         except WebSocketDisconnect:
             pass
         finally:
-            clients.discard(ws)
+            clients.pop(ws, None)
+            send_task.cancel()
 
     return app
 
