@@ -26,6 +26,15 @@ conserva los puntos de entrada y salida y cambia la dirección. El estudio
 cubre las evidencias disponibles en velas. La contribución histórica del
 libro, el interés abierto y las liquidaciones queda sin medir.
 
+El simulador ejecuta cada entrada a la apertura de la vela siguiente, pero
+el plan y el stop a punto de equilibrio usan el precio del cierre en el que
+se tomó la decisión. Cuando la apertura difiere de ese cierre, cambia la
+relación entre la entrada ejecutada y los niveles del plan. La regla que
+da prioridad al stop si una vela toca ambos niveles también puede elegirlo
+cuando la apertura ya cruzó el objetivo. La referencia aleatoria conserva
+salidas que dependieron de la dirección original. Su p-valor corresponde
+a esa comparación condicional.
+
 ## Asistente y señales de horizonte fijo
 
 El asistente cerró 1 036 operaciones simuladas. El neto medio fue de
@@ -33,6 +42,8 @@ El asistente cerró 1 036 operaciones simuladas. El neto medio fue de
 neto positivo. La referencia aleatoria obtuvo −10,051 bps por operación
 y la prueba unilateral produjo `p = 0,7331`. El asistente tuvo cero bloques
 netos positivos de seis; bajo los criterios del proyecto queda «En prueba».
+El promedio bruto fue de aproximadamente −0,994 bps por operación, antes
+de restar el costo modelado de 10 bps.
 
 | Señal de horizonte fijo | Operaciones fuera de muestra | Neto medio (bps) | p frente al azar |
 |---|---:|---:|---:|
