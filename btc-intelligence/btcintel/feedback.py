@@ -15,9 +15,10 @@ import os
 import numpy as np
 
 ALPHA = 0.20                  # abanico 10-90 -> cobertura nominal 80 %
-GAMMA = 0.03                  # paso del conformal adaptativo
+GAMMA = 0.01                  # paso del conformal adaptativo (0.03 oscilaba 0.81-1.44 con modelo perfecto; auditoría)
 F_MIN, F_MAX = 0.7, 1.5
-N_MIN_RANGO = 20              # proyecciones resueltas mínimas para mover el factor
+N_MIN_RANGO = 100             # proyecciones resueltas mínimas para mover el factor
+VENTANA = 2000                # proyecciones recientes con que se rehace el factor (simulado: cobertura 0.786-0.787 con abanico estrecho; modelo perfecto f p5-p95 0.91-1.12)
 N_MIN_PLAN = 30               # planes resueltos mínimos para ajustar pesos
 PRIOR_N = 30                  # fuerza del prior (en trades)
 W0 = (0.6, 0.4)               # pesos actuales (sesgo, flujo)
@@ -83,8 +84,9 @@ def rango_resolver(db, a1: dict, now: int) -> int:
     for h, hm in HORIZ_MS.items():
         rows = db.execute("SELECT id,t,lo,hi FROM fb_rango WHERE h=? AND real IS NULL AND t+?<=?", (h, hm, now)).fetchall()
         for rid, t0, lo, hi in rows:
-            i = int(np.searchsorted(t, t0 + hm - 60_000))
-            if i >= len(t) or t[i] != t0 + hm - 60_000:
+            ti = (t0 + hm) // 60_000 * 60_000 - 60_000      # última vela 1m cerrada en t0+h (t0 no está alineado al minuto)
+            i = int(np.searchsorted(t, ti))
+            if i >= len(t) or t[i] != ti:
                 if t0 + hm < now - 2 * 86400_000 or (len(t) and t[0] > t0 + hm):
                     db.execute("UPDATE fb_rango SET real=-1, dentro=NULL, t_res=? WHERE id=?", (now, rid))   # hueco: no cuenta
                 continue
@@ -95,7 +97,7 @@ def rango_resolver(db, a1: dict, now: int) -> int:
     return n
 
 
-def rango_estado(db, h: str, ultimas: int = 400) -> dict:
+def rango_estado(db, h: str, ultimas: int = VENTANA) -> dict:
     rows = db.execute("SELECT dentro FROM fb_rango WHERE h=? AND dentro IS NOT NULL ORDER BY t DESC LIMIT ?", (h, ultimas)).fetchall()
     d = [r[0] for r in rows][::-1]
     n = len(d)
@@ -336,13 +338,13 @@ def backtest_rango(symbol: str = "BTCUSDT", horizontes=("15m", "1h")) -> dict:
         errs_raw = (R < q[:, 0]) | (R > q[:, 4])
         f, fs, errs_adj = 1.0, [], []
         hist: list[int] = []
-        for i in range(len(R)):                            # online: el factor usa solo errores ya resueltos (ventana 400, como en vivo)
+        for i in range(len(R)):                            # online: el factor usa solo errores ya resueltos (misma ventana que en vivo)
             fs.append(f)
             lo, hi = f * q[i, 0], f * q[i, 4]
             e = int(R[i] < lo or R[i] > hi)
             errs_adj.append(e)
             hist.append(e)
-            f = aci_factor(hist[-400:])
+            f = aci_factor(hist[-VENTANA:])
         ea, fs = np.array(errs_adj, bool), np.array(fs)
         por = {int(y): {"n": int((yr == y).sum()), "cob_sin": round(1 - float(errs_raw[yr == y].mean()), 3),
                         "cob_con": round(1 - float(ea[yr == y].mean()), 3), "factor_medio": round(float(fs[yr == y].mean()), 3)}

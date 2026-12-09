@@ -17,7 +17,7 @@ def test_aci_acota_y_converge():
     for x in z:
         e = int(abs(x) > 0.95 * f)                                           # nominal 80 % necesitaría 1.28
         errs.append(e)
-        f = fb.aci_factor(errs[-400:]) if len(errs) > 40 else 1.0
+        f = fb.aci_factor(errs[-fb.VENTANA:])
     assert 1.2 < f <= 1.5 and 0.76 < 1 - np.mean(errs[-5000:]) < 0.84
 
 
@@ -80,3 +80,14 @@ def test_resolver_stop_primero():
     a["h"][3] = e["tp1"] + 1
     r = fb.resolver_lado(e, a, 0, 10 * 3_600_000)
     assert r["resultado"] == "stop" and r["r_net"] == -1.0
+
+
+def test_rango_resuelve_con_t0_no_alineado(tmp_path):
+    """En vivo t0=now_ms() no cae en el minuto: antes nunca se resolvía (auditoría)."""
+    db = sqlite3.connect(tmp_path / "u.sqlite")
+    fb.ensure(db)
+    t0 = 60_000 * 10 + 37_123
+    rg = {"horizontes": {"15m": {"cierre": [99, 99.5, 100, 100.5, 101], "px": 100}}}
+    assert fb.rango_registrar(db, t0, rg) == 1
+    assert fb.rango_resolver(db, _bars(t0=0), t0 + 3_600_000) == 1
+    assert fb.rango_estado(db, "15m")["n"] == 1

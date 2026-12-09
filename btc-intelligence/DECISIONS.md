@@ -103,3 +103,8 @@
     "Comprobado" solo si data/bias_report.json tiene datos_reales y p<0.05 (permutación circular) y supera a siempre-long
     y momentum 7d. Pendiente: correr con red a data.binance.vision (bloqueado desde la nube: proxy 403).
     Conocido: en paseo aleatorio puro hace ~0.6 cambios/día y pasa ~65 % del tiempo con sesgo (indistinguible de tendencia).
+33. **Rango v2: rangecast NO cambia** (docs/research/rango_v2.md, `btcintel/research/range_v2.py`) — 8 candidatas + combinación
+    pre-registradas (multi-escala, estacionalidad hora-de-semana, Parkinson, régimen, OI/funding, apalancamiento, asimetría por
+    tendencia, mezcla ETH), walk-forward con embargo, bootstrap por bloques de días, Bonferroni, últimos 12 meses intocables.
+    La combinación ganó en pinball (−0.4 %) pero falló la cobertura 0.78–0.82 (ETH 5m 0.777) en la prueba final → se queda C0.
+    Un v3 (estacionalidad + escalas) requiere nuevo pre-registro y datos posteriores a 2026-11; no relajar el gate a posteriori.
