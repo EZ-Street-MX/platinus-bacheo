@@ -1,0 +1,1110 @@
+{
+ "generado": 1796775922655,
+ "fuente": "Binance USD-M klines (data.binance.vision)",
+ "periodo": [
+  "2026-05",
+  "2026-06",
+  "2026-07",
+  "2026-08",
+  "2026-09",
+  "2026-10",
+  "2026-11"
+ ],
+ "costo_ida_y_vuelta_bps": 10.0,
+ "horizontes": {
+  "5m": {
+   "usar": false,
+   "motivo": "mejora de log-loss no significativa (p=0.4908); retorno neto no supera a la base ni es positivo (0.0 vs 0.0 bps/muestra)",
+   "h": 5,
+   "n_velas": 308160,
+   "modelo": {
+    "columnas": [
+     "flujo_agresivo|anticipa",
+     "flujo_agresivo|confirma",
+     "volumen_anormal|confirma",
+     "absorcion|anticipa",
+     "divergencia_cvd|anticipa",
+     "ruptura|confirma",
+     "trampa|anticipa",
+     "tendencia|confirma",
+     "rsi_extremo|contexto"
+    ],
+    "media": [
+     -0.005035061829176536,
+     -0.012046776243595984,
+     -0.0008383314358370226,
+     9.229804680135953e-05,
+     -0.00021835551006482468,
+     -0.0037453677348044637,
+     0.001204854510893414,
+     -0.004454842325876103,
+     -0.0001793232245697712
+    ],
+    "escala": [
+     0.26596063204660914,
+     0.5549613908365911,
+     0.20746124728341306,
+     0.08537692520214928,
+     0.06871932139747994,
+     0.24186930030243772,
+     0.15296555361763992,
+     0.6082376364621339,
+     0.06952889323651729
+    ],
+    "pesos": [
+     -0.00490542685119421,
+     -0.035480261200187,
+     -0.019438317396053385,
+     -0.003983200842733125,
+     0.006542369668650245,
+     -0.021694024265028228,
+     0.0024098417386776328,
+     -0.04066421066732243,
+     0.007302012763959989
+    ],
+    "intercepto": -0.02711138738988943,
+    "lambda": 10000.0,
+    "pesos_originales": [
+     -0.018444184063807392,
+     -0.06393284611511685,
+     -0.09369613675125878,
+     -0.04665430188897048,
+     0.09520422401741245,
+     -0.08969316998023986,
+     0.015754146483863873,
+     -0.06685579488939435,
+     0.10502127136010411
+    ],
+    "umbral": 0.12
+   },
+   "walk_forward": {
+    "bloques": [
+     {
+      "bloque": 1,
+      "n_entreno": 43960,
+      "lambda": 1000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.1798,
+      "n_prueba": 8793
+     },
+     {
+      "bloque": 2,
+      "n_entreno": 87925,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.1626,
+      "n_prueba": 8793
+     },
+     {
+      "bloque": 3,
+      "n_entreno": 131890,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.1763,
+      "n_prueba": 8793
+     },
+     {
+      "bloque": 4,
+      "n_entreno": 175855,
+      "lambda": 0.1,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.181,
+      "n_prueba": 8793
+     },
+     {
+      "bloque": 5,
+      "n_entreno": 219820,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.1765,
+      "n_prueba": 8793
+     },
+     {
+      "bloque": 6,
+      "n_entreno": 263785,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.186,
+      "n_prueba": 8793
+     }
+    ],
+    "n_oos": 52758,
+    "modelo": {
+     "n": 52758,
+     "logloss": 0.69239,
+     "brier": 0.24962,
+     "auc": 0.5218,
+     "calibracion": [
+      {
+       "n": 5276,
+       "p_media": 0.4516,
+       "frec_obs": 0.4519
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4745,
+       "frec_obs": 0.4738
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4839,
+       "frec_obs": 0.4917
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4906,
+       "frec_obs": 0.4797
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4934,
+       "frec_obs": 0.4956
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4951,
+       "frec_obs": 0.4846
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4993,
+       "frec_obs": 0.4981
+      },
+      {
+       "n": 5276,
+       "p_media": 0.5062,
+       "frec_obs": 0.5057
+      },
+      {
+       "n": 5275,
+       "p_media": 0.5148,
+       "frec_obs": 0.5128
+      },
+      {
+       "n": 5275,
+       "p_media": 0.5385,
+       "frec_obs": 0.5293
+      }
+     ],
+     "acierto_por_decil_confianza": [
+      {
+       "n": 5276,
+       "conf_media": 0.0016,
+       "acierto": 0.5004
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0041,
+       "acierto": 0.5138
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0061,
+       "acierto": 0.5102
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0072,
+       "acierto": 0.5042
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0095,
+       "acierto": 0.5178
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.013,
+       "acierto": 0.5121
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0181,
+       "acierto": 0.5161
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0236,
+       "acierto": 0.5184
+      },
+      {
+       "n": 5275,
+       "conf_media": 0.0311,
+       "acierto": 0.5374
+      },
+      {
+       "n": 5275,
+       "conf_media": 0.0577,
+       "acierto": 0.5429
+      }
+     ],
+     "trading": {
+      "n_ops": 0,
+      "neto_medio_bps": 0.0,
+      "neto_total_pct": 0.0,
+      "neto_por_muestra_bps": 0.0
+     },
+     "referencia_logloss_azar": 0.69315
+    },
+    "base": {
+     "n": 52758,
+     "logloss": 0.6924,
+     "brier": 0.24962,
+     "auc": 0.5224,
+     "calibracion": [
+      {
+       "n": 5276,
+       "p_media": 0.4676,
+       "frec_obs": 0.4475
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4776,
+       "frec_obs": 0.4797
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4849,
+       "frec_obs": 0.4852
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4915,
+       "frec_obs": 0.4778
+      },
+      {
+       "n": 5276,
+       "p_media": 0.4985,
+       "frec_obs": 0.4881
+      },
+      {
+       "n": 5276,
+       "p_media": 0.5033,
+       "frec_obs": 0.5015
+      },
+      {
+       "n": 5276,
+       "p_media": 0.5104,
+       "frec_obs": 0.5004
+      },
+      {
+       "n": 5276,
+       "p_media": 0.5167,
+       "frec_obs": 0.5063
+      },
+      {
+       "n": 5275,
+       "p_media": 0.5233,
+       "frec_obs": 0.5058
+      },
+      {
+       "n": 5275,
+       "p_media": 0.533,
+       "frec_obs": 0.531
+      }
+     ],
+     "acierto_por_decil_confianza": [
+      {
+       "n": 5276,
+       "conf_media": 0.0001,
+       "acierto": 0.5011
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0046,
+       "acierto": 0.5064
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0078,
+       "acierto": 0.5174
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0112,
+       "acierto": 0.5013
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0141,
+       "acierto": 0.5083
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0177,
+       "acierto": 0.5142
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0214,
+       "acierto": 0.5167
+      },
+      {
+       "n": 5276,
+       "conf_media": 0.0243,
+       "acierto": 0.5102
+      },
+      {
+       "n": 5275,
+       "conf_media": 0.0291,
+       "acierto": 0.5365
+      },
+      {
+       "n": 5275,
+       "conf_media": 0.0363,
+       "acierto": 0.5452
+      }
+     ],
+     "trading": {
+      "n_ops": 0,
+      "neto_medio_bps": 0.0,
+      "neto_total_pct": 0.0,
+      "neto_por_muestra_bps": 0.0
+     }
+    },
+    "significancia": {
+     "p_logloss_vs_base": 0.4908,
+     "p_neto_vs_base": 1.0,
+     "p_neto_vs_azar": 1.0
+    }
+   },
+   "segundos": 33.1
+  },
+  "15m": {
+   "usar": false,
+   "motivo": "log-loss no mejora (0.69209 vs base 0.69193); retorno neto no supera a la base ni es positivo (-0.018 vs 0.0 bps/muestra)",
+   "h": 3,
+   "n_velas": 61632,
+   "modelo": {
+    "columnas": [
+     "flujo_agresivo|anticipa",
+     "flujo_agresivo|confirma",
+     "volumen_anormal|confirma",
+     "absorcion|anticipa",
+     "divergencia_cvd|anticipa",
+     "ruptura|confirma",
+     "trampa|anticipa",
+     "tendencia|confirma",
+     "rsi_extremo|contexto"
+    ],
+    "media": [
+     -0.0066713582460549686,
+     -0.0060059254610232825,
+     0.0004885724649261052,
+     -8.331169953603256e-05,
+     -5.716245569909683e-05,
+     -0.0047038396385431815,
+     0.001528687386695844,
+     -0.0002776462133956132,
+     0.0005260467701157757
+    ],
+    "escala": [
+     0.16087648986634326,
+     0.36631062429537303,
+     0.21549800977009764,
+     0.04359662631808694,
+     0.03990667548455453,
+     0.24687530248114956,
+     0.16487807716775912,
+     0.6610587951668812,
+     0.0621475382708133
+    ],
+    "pesos": [
+     -0.0024871372551218606,
+     -0.026769454430904043,
+     -0.013933376526307023,
+     0.0001289494651538239,
+     -0.004522183600732203,
+     -0.02564586804198129,
+     0.003161166887650593,
+     -0.03494986411883836,
+     0.0037435107105147965
+    ],
+    "intercepto": -0.02875645207120806,
+    "lambda": 10000.0,
+    "pesos_originales": [
+     -0.01545991746331725,
+     -0.073078564080409,
+     -0.06465663669549308,
+     0.0029577854078201146,
+     -0.11331897598141111,
+     -0.10388186985184356,
+     0.019172754449545096,
+     -0.05286952442712064,
+     0.06023586476108069
+    ],
+    "umbral": 1.0
+   },
+   "walk_forward": {
+    "bloques": [
+     {
+      "bloque": 1,
+      "n_entreno": 8744,
+      "lambda": 100.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.103,
+      "n_prueba": 2916
+     },
+     {
+      "bloque": 2,
+      "n_entreno": 17491,
+      "lambda": 1000.0,
+      "umbral": 0.08,
+      "umbral_base": 1.0,
+      "a_base": -0.1704,
+      "n_prueba": 2916
+     },
+     {
+      "bloque": 3,
+      "n_entreno": 26238,
+      "lambda": 0.1,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2116,
+      "n_prueba": 2916
+     },
+     {
+      "bloque": 4,
+      "n_entreno": 34985,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.225,
+      "n_prueba": 2916
+     },
+     {
+      "bloque": 5,
+      "n_entreno": 43732,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2451,
+      "n_prueba": 2916
+     },
+     {
+      "bloque": 6,
+      "n_entreno": 52479,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.244,
+      "n_prueba": 2916
+     }
+    ],
+    "n_oos": 17496,
+    "modelo": {
+     "n": 17496,
+     "logloss": 0.69209,
+     "brier": 0.24946,
+     "auc": 0.5268,
+     "calibracion": [
+      {
+       "n": 1750,
+       "p_media": 0.4583,
+       "frec_obs": 0.4491
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4791,
+       "frec_obs": 0.4549
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4868,
+       "frec_obs": 0.5034
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4898,
+       "frec_obs": 0.4971
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4931,
+       "frec_obs": 0.4829
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4954,
+       "frec_obs": 0.4629
+      },
+      {
+       "n": 1749,
+       "p_media": 0.4972,
+       "frec_obs": 0.5037
+      },
+      {
+       "n": 1749,
+       "p_media": 0.5028,
+       "frec_obs": 0.4923
+      },
+      {
+       "n": 1749,
+       "p_media": 0.5095,
+       "frec_obs": 0.5334
+      },
+      {
+       "n": 1749,
+       "p_media": 0.5284,
+       "frec_obs": 0.5369
+      }
+     ],
+     "acierto_por_decil_confianza": [
+      {
+       "n": 1750,
+       "conf_media": 0.0015,
+       "acierto": 0.4897
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0037,
+       "acierto": 0.5
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.005,
+       "acierto": 0.5377
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0067,
+       "acierto": 0.508
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0087,
+       "acierto": 0.532
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0109,
+       "acierto": 0.5
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0133,
+       "acierto": 0.5134
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0177,
+       "acierto": 0.5094
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0251,
+       "acierto": 0.5597
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0483,
+       "acierto": 0.5569
+      }
+     ],
+     "trading": {
+      "n_ops": 40,
+      "acierto_dir": 0.625,
+      "neto_medio_bps": -8.04,
+      "neto_total_pct": -3.216,
+      "neto_por_muestra_bps": -0.018,
+      "precision_mov_fuerte": 0.1
+     },
+     "referencia_logloss_azar": 0.69315
+    },
+    "base": {
+     "n": 17496,
+     "logloss": 0.69193,
+     "brier": 0.24939,
+     "auc": 0.5281,
+     "calibracion": [
+      {
+       "n": 1750,
+       "p_media": 0.4651,
+       "frec_obs": 0.4451
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4804,
+       "frec_obs": 0.472
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4883,
+       "frec_obs": 0.488
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4945,
+       "frec_obs": 0.4817
+      },
+      {
+       "n": 1750,
+       "p_media": 0.4999,
+       "frec_obs": 0.4794
+      },
+      {
+       "n": 1750,
+       "p_media": 0.5013,
+       "frec_obs": 0.4754
+      },
+      {
+       "n": 1749,
+       "p_media": 0.5073,
+       "frec_obs": 0.5049
+      },
+      {
+       "n": 1749,
+       "p_media": 0.513,
+       "frec_obs": 0.4969
+      },
+      {
+       "n": 1749,
+       "p_media": 0.5208,
+       "frec_obs": 0.5289
+      },
+      {
+       "n": 1749,
+       "p_media": 0.5357,
+       "frec_obs": 0.5443
+      }
+     ],
+     "acierto_por_decil_confianza": [
+      {
+       "n": 1750,
+       "conf_media": 0.0,
+       "acierto": 0.476
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.001,
+       "acierto": 0.4954
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0052,
+       "acierto": 0.5074
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0078,
+       "acierto": 0.5114
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.0108,
+       "acierto": 0.5137
+      },
+      {
+       "n": 1750,
+       "conf_media": 0.014,
+       "acierto": 0.492
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0178,
+       "acierto": 0.5289
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0226,
+       "acierto": 0.5289
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0291,
+       "acierto": 0.5266
+      },
+      {
+       "n": 1749,
+       "conf_media": 0.0416,
+       "acierto": 0.5706
+      }
+     ],
+     "trading": {
+      "n_ops": 0,
+      "neto_medio_bps": 0.0,
+      "neto_total_pct": 0.0,
+      "neto_por_muestra_bps": 0.0
+     }
+    },
+    "significancia": {
+     "p_logloss_vs_base": 0.7531,
+     "p_neto_vs_base": 0.95,
+     "p_neto_vs_azar": 0.2834
+    }
+   },
+   "segundos": 6.3
+  },
+  "1h": {
+   "usar": false,
+   "motivo": "log-loss no mejora (0.69306 vs base 0.692); retorno neto no supera a la base ni es positivo (0.0 vs 0.0 bps/muestra)",
+   "h": 4,
+   "n_velas": 20544,
+   "modelo": {
+    "columnas": [
+     "flujo_agresivo|anticipa",
+     "flujo_agresivo|confirma",
+     "volumen_anormal|confirma",
+     "absorcion|anticipa",
+     "divergencia_cvd|anticipa",
+     "ruptura|confirma",
+     "trampa|anticipa",
+     "tendencia|confirma",
+     "rsi_extremo|contexto"
+    ],
+    "media": [
+     -0.0041413062897837395,
+     -0.006339027934062984,
+     -0.000249407751483964,
+     -0.0002467013550979669,
+     0.0001737835153922542,
+     -0.006158360493186505,
+     -0.0005362462760675269,
+     -0.003624627606752731,
+     0.0008137613025214385
+    ],
+    "escala": [
+     0.10809192437061219,
+     0.23980756582322957,
+     0.22037408070672956,
+     0.017656759522934454,
+     0.02365486670545244,
+     0.25126556568162217,
+     0.16709359217867056,
+     0.6909377722153353,
+     0.06997179386399457
+    ],
+    "pesos": [
+     0.007131083540260155,
+     -0.01729570923219895,
+     -0.007301792481284545,
+     -0.002120722573828159,
+     -0.0015508632783032144,
+     -0.003820652251591082,
+     0.0056014347209275795,
+     -0.021620020015590997,
+     0.012838209104095043
+    ],
+    "intercepto": -0.02742464775063326,
+    "lambda": 10000.0,
+    "pesos_originales": [
+     0.06597239878725797,
+     -0.07212328423761331,
+     -0.03313362650393382,
+     -0.12010825491923031,
+     -0.06556212290749205,
+     -0.015205634091669444,
+     0.03352273805292338,
+     -0.03129083527489213,
+     0.1834769182715095
+    ],
+    "umbral": 1.0
+   },
+   "walk_forward": {
+    "bloques": [
+     {
+      "bloque": 1,
+      "n_entreno": 2873,
+      "lambda": 1000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2197,
+      "n_prueba": 720
+     },
+     {
+      "bloque": 2,
+      "n_entreno": 5750,
+      "lambda": 1000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.3172,
+      "n_prueba": 720
+     },
+     {
+      "bloque": 3,
+      "n_entreno": 8627,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2611,
+      "n_prueba": 720
+     },
+     {
+      "bloque": 4,
+      "n_entreno": 11504,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2449,
+      "n_prueba": 720
+     },
+     {
+      "bloque": 5,
+      "n_entreno": 14381,
+      "lambda": 10000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2536,
+      "n_prueba": 720
+     },
+     {
+      "bloque": 6,
+      "n_entreno": 17258,
+      "lambda": 1000.0,
+      "umbral": 1.0,
+      "umbral_base": 1.0,
+      "a_base": -0.2473,
+      "n_prueba": 720
+     }
+    ],
+    "n_oos": 4320,
+    "modelo": {
+     "n": 4320,
+     "logloss": 0.69306,
+     "brier": 0.24996,
+     "auc": 0.5146,
+     "calibracion": [
+      {
+       "n": 432,
+       "p_media": 0.449,
+       "frec_obs": 0.4583
+      },
+      {
+       "n": 432,
+       "p_media": 0.4696,
+       "frec_obs": 0.5116
+      },
+      {
+       "n": 432,
+       "p_media": 0.4809,
+       "frec_obs": 0.4838
+      },
+      {
+       "n": 432,
+       "p_media": 0.4855,
+       "frec_obs": 0.5139
+      },
+      {
+       "n": 432,
+       "p_media": 0.491,
+       "frec_obs": 0.456
+      },
+      {
+       "n": 432,
+       "p_media": 0.4946,
+       "frec_obs": 0.5
+      },
+      {
+       "n": 432,
+       "p_media": 0.4978,
+       "frec_obs": 0.5023
+      },
+      {
+       "n": 432,
+       "p_media": 0.5009,
+       "frec_obs": 0.4838
+      },
+      {
+       "n": 432,
+       "p_media": 0.5074,
+       "frec_obs": 0.537
+      },
+      {
+       "n": 432,
+       "p_media": 0.5226,
+       "frec_obs": 0.5162
+      }
+     ],
+     "acierto_por_decil_confianza": [
+      {
+       "n": 432,
+       "conf_media": 0.0013,
+       "acierto": 0.5208
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0026,
+       "acierto": 0.5023
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0046,
+       "acierto": 0.4907
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0072,
+       "acierto": 0.5255
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0099,
+       "acierto": 0.5324
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0139,
+       "acierto": 0.5093
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0171,
+       "acierto": 0.5116
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0221,
+       "acierto": 0.5162
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0321,
+       "acierto": 0.4954
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0524,
+       "acierto": 0.5417
+      }
+     ],
+     "trading": {
+      "n_ops": 0,
+      "neto_medio_bps": 0.0,
+      "neto_total_pct": 0.0,
+      "neto_por_muestra_bps": 0.0
+     },
+     "referencia_logloss_azar": 0.69315
+    },
+    "base": {
+     "n": 4320,
+     "logloss": 0.692,
+     "brier": 0.24943,
+     "auc": 0.5293,
+     "calibracion": [
+      {
+       "n": 432,
+       "p_media": 0.4613,
+       "frec_obs": 0.4583
+      },
+      {
+       "n": 432,
+       "p_media": 0.4778,
+       "frec_obs": 0.4468
+      },
+      {
+       "n": 432,
+       "p_media": 0.4866,
+       "frec_obs": 0.463
+      },
+      {
+       "n": 432,
+       "p_media": 0.4958,
+       "frec_obs": 0.5208
+      },
+      {
+       "n": 432,
+       "p_media": 0.5,
+       "frec_obs": 0.4907
+      },
+      {
+       "n": 432,
+       "p_media": 0.5001,
+       "frec_obs": 0.5069
+      },
+      {
+       "n": 432,
+       "p_media": 0.5071,
+       "frec_obs": 0.5116
+      },
+      {
+       "n": 432,
+       "p_media": 0.5151,
+       "frec_obs": 0.5
+      },
+      {
+       "n": 432,
+       "p_media": 0.5238,
+       "frec_obs": 0.5324
+      },
+      {
+       "n": 432,
+       "p_media": 0.5409,
+       "frec_obs": 0.5324
+      }
+     ],
+     "acierto_por_decil_confianza": [
+      {
+       "n": 432,
+       "conf_media": 0.0,
+       "acierto": 0.5278
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0,
+       "acierto": 0.4745
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0034,
+       "acierto": 0.5231
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0079,
+       "acierto": 0.4931
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0117,
+       "acierto": 0.5208
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0169,
+       "acierto": 0.5324
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0202,
+       "acierto": 0.5301
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0257,
+       "acierto": 0.5231
+      },
+      {
+       "n": 432,
+       "conf_media": 0.032,
+       "acierto": 0.544
+      },
+      {
+       "n": 432,
+       "conf_media": 0.0476,
+       "acierto": 0.544
+      }
+     ],
+     "trading": {
+      "n_ops": 0,
+      "neto_medio_bps": 0.0,
+      "neto_total_pct": 0.0,
+      "neto_por_muestra_bps": 0.0
+     }
+    },
+    "significancia": {
+     "p_logloss_vs_base": 0.9515,
+     "p_neto_vs_base": 1.0,
+     "p_neto_vs_azar": 1.0
+    }
+   },
+   "segundos": 2.0
+  }
+ }
+}
