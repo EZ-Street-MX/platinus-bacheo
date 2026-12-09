@@ -65,3 +65,16 @@
     posición, SALIR persistente 5 min, resync del libro, velas planas tras corte, alertas repetidas, trailing stop).
     Pendientes de verificar con red real: si leer /fapi exige `enableFutures` y si las órdenes stop salen en
     `openOrders` o en el servicio Algo de Binance.
+28. **Cuenta Binance y órdenes condicionales USDⓈ-M** (consulta de documentación oficial: 2026-12-09).
+    - [Account Information V3](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Account-Information-V3)
+      y [Position Information V2](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Position-Information-V2)
+      describen GET firmados de tipo `USER_DATA`. Esas fichas no establecen si Binance exige `enableFutures` para
+      una clave real. La [ficha de permisos de API](https://developers.binance.com/docs/wallet/account/api-key-permission)
+      enumera lectura y futuros por separado y describe restricciones de elegibilidad para futuros. La compatibilidad
+      con una clave de solo lectura sigue pendiente de prueba en Binance.
+      Se mantiene el rechazo de claves con permiso de operar futuros, retirar o transferir. El cliente usa HTTP GET.
+    - El [registro oficial de cambios](https://developers.binance.com/docs/derivatives/change-log) anunció que
+      STOP, TAKE_PROFIT y sus versiones MARKET, junto con TRAILING_STOP_MARKET, migraron a Algo Service el
+      2025-12-09. Se consultan tanto [órdenes abiertas](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Current-All-Open-Orders)
+      como [órdenes Algo abiertas](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Current-All-Algo-Open-Orders),
+      filtradas por símbolo. Un trailing stop se identifica sin asumir un precio fijo de ejecución.

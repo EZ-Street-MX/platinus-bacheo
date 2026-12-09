@@ -116,22 +116,28 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
     s15, s5 = sigs.get("15m", {}), sigs.get("5m", {})
     stop_sug, why = technical_stop(price, side, s15, s5)
     # ¿existe una orden de stop que cierre esta posición?
-    stop_types = {"STOP_MARKET", "STOP", "TRAILING_STOP_MARKET"}
-    stops = [o for o in open_orders if o.get("type") in stop_types and o.get("side") == ("SELL" if side > 0 else "BUY")
-             and float(o.get("stopPrice") or 0) > 0]      # TRAILING_STOP_MARKET trae stopPrice 0
-    stops.sort(key=lambda o: abs(float(o["stopPrice"]) - price))   # el stop más cercano es el que salta primero
-    has_stop = bool(stops)
+    closing_side = "SELL" if side > 0 else "BUY"
+    position_side = pos.get("positionSide") or ("LONG" if side > 0 else "SHORT")
+    closing_orders = [o for o in open_orders if o.get("side") == closing_side
+                      and (o.get("positionSide") or "BOTH") in ("BOTH", position_side)]
+    stops = [o for o in closing_orders if o.get("type") in ("STOP_MARKET", "STOP")
+             and float(o.get("stopPrice") or 0) > 0]
+    stops.sort(key=lambda o: abs(float(o["stopPrice"]) - price))
+    has_trailing = any(o.get("type") == "TRAILING_STOP_MARKET" for o in closing_orders)
+    has_stop = bool(stops) or has_trailing
     msgs = []
     lev_note = ""
     if not has_stop:
         msgs.append(("peligro", f"No tienes stop loss. Colócalo en {stop_sug:,.0f} ({why})." if stop_sug else
                      "No tienes stop loss. Coloca uno cuanto antes."))
-    else:
+    elif stops:
         sp = float(stops[0]["stopPrice"])
         if pos.get("liq") and ((side > 0 and pos["liq"] >= sp) or (side < 0 and pos["liq"] <= sp)):
             msgs.append(("peligro", f"Tu liquidación ({pos['liq']:,.0f}) está antes que tu stop ({sp:,.0f}): te liquidarían primero."))
         else:
             msgs.append(("ok", f"Tienes stop en {sp:,.0f}. Bien."))
+    else:
+        msgs.append(("info", "Hay una orden trailing stop con precio de disparo variable."))
     against = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("bajista" if side > 0 else "alcista")
                   and sigs[h].get("intensity", 0) >= 35)
     favor = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("alcista" if side > 0 else "bajista"))

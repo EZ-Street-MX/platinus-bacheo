@@ -94,14 +94,28 @@ class BinanceAccount:
             pr = await self._get(self.fut, "/fapi/v2/positionRisk", {"symbol": self.symbol})
         except RuntimeError:
             pr = await self._get(self.fut, "/fapi/v3/positionRisk", {"symbol": self.symbol})
-        oo = await self._get(self.fut, "/fapi/v1/openOrders", {"symbol": self.symbol})
+        params = {"symbol": self.symbol}
+        orders = await self._get(self.fut, "/fapi/v1/openOrders", params)
+        algo_orders = await self._get(self.fut, "/fapi/v1/openAlgoOrders", params)
+        open_orders = [
+            {"type": o.get("type"), "side": o.get("side"), "positionSide": o.get("positionSide"),
+             "price": float(o.get("price") or 0), "stopPrice": float(o.get("stopPrice") or 0),
+             "qty": float(o.get("origQty") or 0), "reduceOnly": o.get("reduceOnly"),
+             "closePosition": o.get("closePosition")} for o in orders
+        ]
+        open_orders.extend(
+            {"type": o.get("orderType"), "side": o.get("side"), "positionSide": o.get("positionSide"),
+             "price": float(o.get("price") or 0), "stopPrice": float(o.get("triggerPrice") or 0),
+             "qty": float(o.get("quantity") or 0), "reduceOnly": o.get("reduceOnly"),
+             "closePosition": o.get("closePosition")} for o in algo_orders
+        )
         positions = []
         for p in pr:
             amt = float(p.get("positionAmt", 0))
             if amt == 0:
                 continue
             liq = float(p.get("liquidationPrice") or 0)
-            positions.append({"symbol": p["symbol"], "amt": amt, "entry": float(p.get("entryPrice", 0)),
+            positions.append({"symbol": p["symbol"], "positionSide": p.get("positionSide"), "amt": amt, "entry": float(p.get("entryPrice", 0)),
                               "mark": float(p.get("markPrice", 0)), "pnl": float(p.get("unRealizedProfit", 0)),
                               "liq": liq or None, "notional": abs(float(p.get("notional", 0))),
                               "leverage": float(p.get("leverage") or 0) or None,
@@ -120,9 +134,7 @@ class BinanceAccount:
             "wallet": float(acc.get("totalWalletBalance", 0)), "available": float(acc.get("availableBalance", 0)),
             "unrealized": float(acc.get("totalUnrealizedProfit", 0)), "margin_balance": float(acc.get("totalMarginBalance", 0)),
             "positions": positions,
-            "open_orders": [{"type": o.get("type"), "side": o.get("side"), "price": float(o.get("price") or 0),
-                             "stopPrice": float(o.get("stopPrice") or 0), "qty": float(o.get("origQty") or 0),
-                             "reduceOnly": o.get("reduceOnly"), "closePosition": o.get("closePosition")} for o in oo],
+            "open_orders": open_orders,
             "trades": self.trades[::-1][:30], "income": sorted(self.income, key=lambda x: -x["t"])[:30],
         }
 

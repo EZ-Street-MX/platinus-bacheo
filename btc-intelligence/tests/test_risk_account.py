@@ -61,7 +61,7 @@ def test_guidance_warns_missing_stop_and_signals_against():
 SECRET = "s3cr3t"
 
 
-def fake_binance(restrictions: dict, calls: list):
+def fake_binance(restrictions: dict, calls: list, algo_orders=()):
     def handler(req: httpx.Request) -> httpx.Response:
         calls.append(req)
         u = urlparse(str(req.url))
@@ -84,6 +84,9 @@ def fake_binance(restrictions: dict, calls: list):
                                               "isolatedMargin": "100"}])
         if u.path == "/fapi/v1/openOrders":
             return httpx.Response(200, json=[])
+        if u.path == "/fapi/v1/openAlgoOrders":
+            assert q["symbol"] == "BTCUSDT"
+            return httpx.Response(200, json=list(algo_orders))
         if u.path == "/fapi/v1/userTrades":
             return httpx.Response(200, json=[{"time": 1, "side": "BUY", "price": "100000", "qty": "0.01", "realizedPnl": "0",
                                               "commission": "0.4", "commissionAsset": "USDT"}])
@@ -116,9 +119,9 @@ def test_read_only_key_works():
 def test_trading_key_is_refused():
     calls = []
     acc = BinanceAccount("https://api", "https://fapi", "BTCUSDT",
-                         fake_binance({"enableReading": True, "enableFutures": True, "enableWithdrawals": True}, calls), "KEY", SECRET)
+                         fake_binance({"enableReading": True, "enableFutures": True}, calls), "KEY", SECRET)
     ok = asyncio.run(acc.check_permissions())
-    assert not ok and acc.public()["status"] == "rechazada" and "retiros" in acc.public()["msg"]
+    assert not ok and acc.public()["status"] == "rechazada" and "operar futuros" in acc.public()["msg"]
     assert acc._secret == ""                                     # se descarta el secreto
     assert not any("/fapi/v3/account" in str(c.url) for c in calls)
 
@@ -144,3 +147,26 @@ def test_guidance_ignores_trailing_stop_without_price():
     g = position_guidance(pos, 100_000.0, {}, oo)
     assert not any("liquidarían" in m for _, m in g["messages"])
     assert any("98,000" in m for _, m in g["messages"])
+
+
+def test_algo_stop_orders_protect_the_matching_position():
+    algo_orders = [
+        {"orderType": "TAKE_PROFIT_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "110000"},
+        {"orderType": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "98000",
+         "quantity": "0.01", "reduceOnly": True},
+        {"orderType": "STOP_MARKET", "side": "SELL", "positionSide": "SHORT", "triggerPrice": "99500"},
+        {"orderType": "TRAILING_STOP_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "0"},
+    ]
+    transport = fake_binance({"enableReading": True}, [], algo_orders)
+    account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
+    asyncio.run(account.refresh(slow=False))
+    state = account.public()
+    orders = state["open_orders"]
+    assert [order["type"] for order in orders] == [order["orderType"] for order in algo_orders]
+    assert orders[1]["qty"] == 0.01
+    position = state["positions"][0] | {"positionSide": "LONG"}
+    guidance = position_guidance(position, 100_000, {}, orders)
+    assert "98,000" in guidance["messages"][0][1]
+    assert not position_guidance(position, 100_000, {}, [orders[0], orders[2]])["has_stop"]
+    trailing = position_guidance(position, 100_000, {}, [orders[3]])
+    assert trailing["has_stop"] and "precio de disparo variable" in trailing["messages"][0][1]
