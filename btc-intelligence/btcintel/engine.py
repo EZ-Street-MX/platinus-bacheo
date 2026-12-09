@@ -66,7 +66,8 @@ class Engine:
         self.alerts = AlertManager(cfg, self.store)
         self.advisor = Advisor(cfg, self.store)
         self.account = None   # se asigna en el arranque (BinanceAccount o SimAccount)
-        self._pos_state = None  # (lado, entrada), stops: para detectar cuándo abres/cierras tu operación
+        self._pos_state = None
+        self._bias_state: dict = {}  # (lado, entrada), stops: para detectar cuándo abres/cierras tu operación
         self.advice: dict = {}
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
@@ -203,6 +204,7 @@ class Engine:
                      "resistances": [x.price for x in walls if x.side == "ask"]}
             sigs[h] = build_signal(h, f, micro, extra, self.cal, self.learned, "sim" if self.cfg.mode == "sim" else "real",
                                    self.regime_w)
+        self._steady_bias(now, sigs)
         self.signals = sigs
         self._record(now)
         self.alerts.evaluate(now, self.price, sigs, {"funding": self.funding.get("rate"),
@@ -361,6 +363,36 @@ class Engine:
             pos = next((p for p in a.get("positions", []) if p["symbol"] == self.cfg.symbol), None)
             a["lines"] = position_lines(pos, a.get("open_orders", []))
         return a
+
+    def _steady_bias(self, now: int, sigs: dict) -> None:
+        """Histéresis del sesgo por horizonte: el score se recalcula cada segundo con la vela abierta y puede rozar el
+        umbral; el sesgo mostrado solo cambia si el score lo cruza con margen y se sostiene (más tiempo en horizontes largos)."""
+        for h, sg in sigs.items():
+            if sg.get("phase") == "calentando" or sg.get("modelo") == "aprendido":
+                continue
+            prev = self._bias_state.get(h)            # (sesgo, candidato, desde)
+            sc, want = sg["score"], sg["bias"]
+            if prev is None:
+                self._bias_state[h] = (want, None, now)
+                continue
+            cur = prev[0]
+            enter, leave = 0.15, 0.10
+            if cur == "alcista":
+                want = "bajista" if sc < -(enter + 0.05) else "alcista" if sc > leave else "neutral"
+            elif cur == "bajista":
+                want = "alcista" if sc > enter + 0.05 else "bajista" if sc < -leave else "neutral"
+            hold = min(60_000, max(5_000, HORIZONS.get(h, 60_000) // 60))   # 30s/1m/5m→5s, 15m→15s, 1h→60s
+            if want == cur:
+                self._bias_state[h] = (cur, None, now)
+            else:
+                cand, since = (want, now) if prev[1] != want else (prev[1], prev[2])
+                if now - since >= hold:
+                    cur, cand = want, None
+                self._bias_state[h] = (cur, cand, since)
+            if sg["bias"] != cur:
+                sg["bias"] = cur
+                if cur == "neutral":
+                    sg["phase"] = "neutral"
 
     def _detect_position_changes(self, now: int) -> None:
         """Detecta cuando ABRES, CIERRAS o cambias el stop de tu operación de futuros y te avisa (una vez por cambio)."""

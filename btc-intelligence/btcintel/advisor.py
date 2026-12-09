@@ -11,6 +11,8 @@ Principios:
 """
 from __future__ import annotations
 
+import math
+
 import json
 from pathlib import Path
 
@@ -22,6 +24,9 @@ ENTER, WATCH, EXIT_FLIP = 0.35, 0.20, 0.20
 MAX_HOLD_MS = 90 * 60_000
 EXIT_SHOW_MS = 5 * 60_000   # la orden de salir se muestra 5 min
 COOLDOWN_MS = 120_000
+SMOOTH_TAU_MS = 30_000  # suavizado del compuesto: el ruido segundo a segundo no cambia la recomendación
+DIR_HYST = 0.08         # para cambiar de dirección, el compuesto suavizado debe cruzar ±0.08 al lado contrario
+CONFIRM_MS = 20_000     # una nueva dirección/estado debe sostenerse 20 s antes de mostrarse (con datos densos)
 MIN_HOLD_MS = 180_000   # evita cambiar de opinión cada pocos segundos
 
 SIMPLE = {  # explicación para principiantes por detector y dirección
@@ -91,6 +96,11 @@ class Advisor:
         self.validation = load_validation(cfg.calibration_path.parent)
         self.listeners: list = []
         self.last_action = "ESPERAR"
+        self.comp_s: float | None = None        # compuesto suavizado (EMA en tiempo)
+        self.last_t: int | None = None
+        self.dir = 0                            # dirección mostrada (con histéresis)
+        self.level = 0                          # 0 esperar, 1 vigilar, 2 entrar (nivel sostenido)
+        self.cand: tuple | None = None          # (dir, level, desde_ms) candidato pendiente de confirmar
         self.last_exit: dict | None = None     # la orden SALIR se mantiene visible un rato
         self.pos = self._restore()
         row = self.store.db.execute("SELECT MAX(close_t) FROM advice").fetchone()
@@ -150,8 +160,8 @@ class Advisor:
                     "reason": "Estoy reuniendo datos del mercado. En unos minutos tendré una recomendación.",
                     "why": [], "blocks": [], "plan": None, "confidence": None}
         tot = sum(w for _, w in avail)
-        comp = sum(sigs[h]["score"] * w for h, w in avail) / tot
-        d = 1 if comp > 0 else -1
+        raw = sum(sigs[h]["score"] * w for h, w in avail) / tot
+        comp, d, dense = self._stabilize(now, raw)
         s5, s15, s1h = sigs.get("5m", {}), sigs.get("15m", {}), sigs.get("1h", {})
         agree = sum(1 for h, _ in avail if (sigs[h]["score"] > 0.1) == (d > 0) and abs(sigs[h]["score"]) > 0.1)
         conf_score = int(min(100, abs(comp) * 120 + agree * 8))
@@ -218,7 +228,7 @@ class Advisor:
             blocks.append(f"La ganancia posible no compensa el riesgo (relación {plan['rr']:.1f} a 1, mínimo 1.5).")
 
         word = "subida" if d > 0 else "bajada"
-        if abs(comp) >= ENTER and not blocks:
+        if self.level >= 2 and not blocks:
             p = plan
             cur = self.store.db.execute("INSERT INTO advice(side, open_t, entry, stop, tp1, tp2, comp) VALUES(?,?,?,?,?,?,?)",
                                         (d, now, p["entry"], p["stop"], p["tp1"], p["tp2"], comp))
@@ -231,7 +241,7 @@ class Advisor:
                                "headline": "COMPRA (long): puede subir" if d > 0 else "VENDE (short): puede bajar",
                                "reason": f"Las señales apuntan a {word} y el riesgo está controlado. " + (why[0] if why else ""),
                                "why": why, "blocks": [], "plan": {**plan, "side": d}, "confidence": conf})
-        if abs(comp) >= WATCH:
+        if self.level >= 1:
             return {**base, "action": "VIGILAR", "dir": d,
                     "headline": f"Posible {'compra' if d > 0 else 'venta'} en formación",
                     "reason": "Todavía no entres. " + (blocks[0] if blocks else "Las señales aún no son suficientemente fuertes."),
@@ -241,6 +251,32 @@ class Advisor:
                 "reason": ("El mercado está muy quieto: suele preceder un movimiento fuerte. Te aviso cuando arranque."
                            if comp_ctx else "Las señales están mezcladas. No operar también es una decisión inteligente."),
                 "why": why, "blocks": blocks, "plan": None, "confidence": conf}
+
+    def _stabilize(self, now: int, raw: float) -> tuple[float, int, bool]:
+        """Suaviza el compuesto y aplica histéresis + confirmación para que la recomendación no salte cada segundo.
+        Con actualizaciones espaciadas (≥ 60 s, p. ej. el backtest en cierres de 5 m) no suaviza ni espera: decide al cierre."""
+        dt = None if self.last_t is None else now - self.last_t
+        dense = dt is not None and 0 <= dt < 60_000
+        if self.comp_s is None or not dense:
+            self.comp_s = raw
+        else:
+            self.comp_s += (1 - math.exp(-dt / SMOOTH_TAU_MS)) * (raw - self.comp_s)
+        self.last_t = now
+        c = self.comp_s
+        nd = (1 if c > 0 else -1) if self.dir == 0 else (-self.dir if c * self.dir < -DIR_HYST else self.dir)
+        lvl = 0 if c * nd <= 0 else 2 if abs(c) >= ENTER else 1 if abs(c) >= WATCH else 0
+        target = (nd, lvl)
+        if target == (self.dir, self.level):
+            self.cand = None
+        elif not dense or self.dir == 0:
+            self.dir, self.level, self.cand = nd, lvl, None
+        else:
+            if self.cand is None or self.cand[:2] != target:
+                self.cand = (nd, lvl, now)
+            need = CONFIRM_MS if (lvl > self.level or nd != self.dir) else CONFIRM_MS // 2
+            if now - self.cand[2] >= need:
+                self.dir, self.level, self.cand = nd, lvl, None
+        return c, self.dir, dense
 
     def _plan(self, price: float, d: int, s: dict) -> dict | None:
         stop = s.get("stop")

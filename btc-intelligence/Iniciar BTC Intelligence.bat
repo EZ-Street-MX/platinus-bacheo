@@ -1,6 +1,12 @@
 @echo off
+rem Abre BTC Intelligence solo en esta computadora. Deja esta ventana abierta; ciérrala para apagar.
 cd /d "%~dp0"
-if not exist .venv (python -m venv .venv && .venv\Scripts\pip install -r requirements.txt)
-start "" http://127.0.0.1:8000
+where python >nul 2>nul || (echo No encuentro Python. Instala Python 3.11 o superior desde python.org ^(marca "Add python.exe to PATH"^). & pause & exit /b 1)
+if not exist .venv\Scripts\python.exe (python -m venv .venv || (echo No se pudo crear el entorno .venv & pause & exit /b 1))
+echo Comprobando dependencias...
+.venv\Scripts\python -m pip install -q --disable-pip-version-check -r requirements.txt || (echo Fallo al instalar dependencias: revisa tu internet. & pause & exit /b 1)
+set BTCI_OPEN_BROWSER=1
 .venv\Scripts\python -m btcintel
+echo.
+echo BTC Intelligence se detuvo. Si ves un error arriba, copialo (sin claves) y mandaselo a Claude.
 pause

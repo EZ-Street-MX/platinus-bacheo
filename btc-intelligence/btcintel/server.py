@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import secrets
+import time
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -110,9 +111,17 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     app = FastAPI(title="BTC Intelligence", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.engine = engine
 
+    def is_local(conn) -> bool:
+        """La propia computadora (conexión desde 127.0.0.1 y Host local) no necesita contraseña. El Host se comprueba
+        para que una web externa no pueda entrar por DNS rebinding."""
+        host = (conn.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
+        return (conn.client is not None and conn.client.host in ("127.0.0.1", "::1")
+                and host in ("127.0.0.1", "localhost", "::1"))
+
     @app.middleware("http")
     async def auth(request: Request, call_next):
-        if cfg.access_token and not request.url.path.startswith(("/static", "/manifest", "/sw.js")):
+        local = is_local(request)
+        if cfg.access_token and not local and not request.url.path.startswith(("/static", "/manifest", "/sw.js")):
             tok = request.query_params.get("token") or request.cookies.get("btci")
             if not (tok and secrets.compare_digest(tok.encode(), cfg.access_token.encode())):
                 return JSONResponse({"detail": "token requerido"}, status_code=401)
@@ -205,7 +214,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):
-        if cfg.access_token:
+        if cfg.access_token and not is_local(ws):
             tok = ws.query_params.get("token") or ws.cookies.get("btci")
             if not (tok and secrets.compare_digest(tok.encode(), cfg.access_token.encode())):
                 await ws.close(code=4401)
@@ -283,6 +292,23 @@ def main() -> None:
         print("\n" + "=" * 70 + "\n  Abre esto en tu iPhone/iPad (misma red wifi):\n  " + url +
               "\n  (también aparece como código QR en la app de la computadora: Ajustes → Abrir en iPhone/iPad)\n" + "=" * 70 + "\n",
               flush=True)
+    local_url = f"http://127.0.0.1:{cfg.port}/"
+    print(f"\n  BTC Intelligence en esta computadora: {local_url}\n  (deja esta ventana abierta; ciérrala para apagar)\n",
+          flush=True)
+    if os.environ.get("BTCI_OPEN_BROWSER", "0") == "1":
+        import threading
+        import urllib.request
+        import webbrowser
+
+        def _open_when_ready() -> None:      # abre el navegador solo cuando el servidor ya responde
+            for _ in range(120):
+                try:
+                    urllib.request.urlopen(local_url + "api/health", timeout=1)
+                    webbrowser.open(local_url)
+                    return
+                except OSError:
+                    time.sleep(0.5)
+        threading.Thread(target=_open_when_ready, daemon=True).start()
     uvicorn.run(create_app(cfg), host=cfg.host, port=cfg.port, log_level="warning")
 
 
