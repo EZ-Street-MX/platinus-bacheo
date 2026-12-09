@@ -85,7 +85,14 @@
       (docs.deribit.com). DUDA: valores admitidos de `resolution` y orden de columnas `[ts,open,high,low,close]`.
     Libro agregado: `OrderBook.bins()` (±2 %, bins de 0.05 % por distancia al mid); `BinnedBook` reproduce `imbalance()` en vivo para
     bandas múltiplos de 0.05 % (0.1 % y 0.5 % del detector). `learn` lo prefiere sobre `book_snap` si existe.
-29. **Cuenta Binance y órdenes condicionales USDⓈ-M** (consulta de documentación oficial: 2026-12-09).
+29. **Régimen de mercado** (`btcintel/regime.py`, `python -m btcintel.backtest.regime_bt`): tendencia/lateral × volatilidad
+    alta/baja, causal y con histéresis; se calcula con velas cerradas una vez por vela. Los multiplicadores por
+    (detector, régimen) solo se aplican si `data/regime_weights.json` tiene `usar` y `datos_reales` y la fuente es real.
+30. **Volatilidad esperada** (`btcintel/volmodel.py`): HAR-RV con bandas conformales; se muestra solo si
+    `data/volmodel.json` dice `usar: true` (supera a EWMA con Diebold-Mariano p<0.05 y cobertura ±3 pp, datos reales).
+31. **Tu operación real**: detección de apertura/cierre/cambio de stop con aviso único por cambio; lectura adicional de
+    órdenes condicionales del servicio Algo (tolerante a que no exista); líneas de entrada/stop/objetivo/liquidación.
+32. **Cuenta Binance y órdenes condicionales USDⓈ-M** (consulta de documentación oficial: 2026-12-09).
     - [Account Information V3](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Account-Information-V3)
       y [Position Information V2](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Position-Information-V2)
       describen GET firmados de tipo `USER_DATA`. Esas fichas no establecen si Binance exige `enableFutures` para
