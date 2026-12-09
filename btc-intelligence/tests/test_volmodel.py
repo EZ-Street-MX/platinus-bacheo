@@ -1,5 +1,4 @@
 import numpy as np
-
 from btcintel import volmodel as vm
 
 

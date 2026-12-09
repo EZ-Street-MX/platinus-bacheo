@@ -86,7 +86,7 @@ def fake_binance(restrictions: dict, calls: list, algo_orders=()):
             return httpx.Response(200, json=[])
         if u.path == "/fapi/v1/openAlgoOrders":
             assert q["symbol"] == "BTCUSDT"
-            return httpx.Response(200, json=list(algo_orders))
+            return httpx.Response(200, json=algo_orders if isinstance(algo_orders, dict) else list(algo_orders))
         if u.path == "/fapi/v1/userTrades":
             return httpx.Response(200, json=[{"time": 1, "side": "BUY", "price": "100000", "qty": "0.01", "realizedPnl": "0",
                                               "commission": "0.4", "commissionAsset": "USDT"}])
@@ -149,7 +149,10 @@ def test_guidance_ignores_trailing_stop_without_price():
     assert any("98,000" in m for _, m in g["messages"])
 
 
-def test_algo_stop_orders_protect_the_matching_position():
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_algo_stop_orders_protect_the_matching_position(wrapped):
+    from btcintel.risk import position_lines
+
     algo_orders = [
         {"orderType": "TAKE_PROFIT_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "110000"},
         {"orderType": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "98000",
@@ -157,16 +160,57 @@ def test_algo_stop_orders_protect_the_matching_position():
         {"orderType": "STOP_MARKET", "side": "SELL", "positionSide": "SHORT", "triggerPrice": "99500"},
         {"orderType": "TRAILING_STOP_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "0"},
     ]
-    transport = fake_binance({"enableReading": True}, [], algo_orders)
+    response = {"orders": algo_orders} if wrapped else algo_orders
+    transport = fake_binance({"enableReading": True}, [], response)
     account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
     asyncio.run(account.refresh(slow=False))
     state = account.public()
     orders = state["open_orders"]
     assert [order["type"] for order in orders] == [order["orderType"] for order in algo_orders]
-    assert orders[1]["qty"] == 0.01
+    assert orders[1]["qty"] == 0.01 and orders[1]["algo"] and orders[1]["reduceOnly"]
     position = state["positions"][0] | {"positionSide": "LONG"}
     guidance = position_guidance(position, 100_000, {}, orders)
     assert "98,000" in guidance["messages"][0][1]
+    assert [line["price"] for line in position_lines(position, orders) if line["kind"] == "stop"] == [98_000]
     assert not position_guidance(position, 100_000, {}, [orders[0], orders[2]])["has_stop"]
     trailing = position_guidance(position, 100_000, {}, [orders[3]])
     assert trailing["has_stop"] and "precio de disparo variable" in trailing["messages"][0][1]
+
+
+def test_position_lines_and_detection(tmp_path):
+    from btcintel.risk import position_lines
+    pos = {"symbol": "BTCUSDT", "amt": -0.02, "entry": 100_000.0, "liq": 109_000.0}
+    oo = [{"type": "STOP_MARKET", "side": "BUY", "stopPrice": 101_000}, {"type": "TAKE_PROFIT_MARKET", "side": "BUY", "stopPrice": 97_000},
+          {"type": "STOP_MARKET", "side": "SELL", "stopPrice": 90_000}]
+    k = [x["kind"] for x in position_lines(pos, oo)]
+    assert k == ["entrada", "stop", "objetivo", "liquidacion"]
+    assert position_lines(None, oo) == []
+
+    from btcintel.config import Settings
+    from btcintel.engine import Engine
+
+    class Acc:
+        configured, state = True, {}
+
+        def public(self):
+            return self.state
+
+    cfg = Settings()
+    cfg.db_path = tmp_path / "e.sqlite"
+    e = Engine(cfg)
+    e.account, e.price = Acc(), 100_000.0
+    fired = []
+    e.alerts.fire = lambda a, *x: fired.append(a["text"])
+    e.account.state = {"status": "ok", "positions": [], "open_orders": []}
+    e._detect_position_changes(0)                      # primera lectura: solo memoriza
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": []}
+    e._detect_position_changes(1)
+    assert "nueva operación SHORT" in fired[-1] and "No tiene stop" in fired[-1]
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": oo}
+    e._detect_position_changes(2)
+    assert "101,000" in fired[-1]
+    e._detect_position_changes(3)
+    assert len(fired) == 2                              # sin cambios: sin aviso repetido
+    e.account.state = {"status": "ok", "positions": [], "open_orders": []}
+    e._detect_position_changes(4)
+    assert "se cerró" in fired[-1]

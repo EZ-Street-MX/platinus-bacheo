@@ -44,6 +44,7 @@ class BinanceAccount:
         self.http = httpx.AsyncClient(timeout=10, transport=transport)
         self.offset = 0
         self.rejected = False
+        self.algo_ok = True
         self.state: dict = {"status": "sin_clave" if not (self.key and self._secret) else "verificando", "msg": "",
                             "updated_ms": 0}
         self.trades: list[dict] = []
@@ -96,19 +97,28 @@ class BinanceAccount:
             pr = await self._get(self.fut, "/fapi/v3/positionRisk", {"symbol": self.symbol})
         params = {"symbol": self.symbol}
         orders = await self._get(self.fut, "/fapi/v1/openOrders", params)
-        algo_orders = await self._get(self.fut, "/fapi/v1/openAlgoOrders", params)
         open_orders = [
             {"type": o.get("type"), "side": o.get("side"), "positionSide": o.get("positionSide"),
              "price": float(o.get("price") or 0), "stopPrice": float(o.get("stopPrice") or 0),
              "qty": float(o.get("origQty") or 0), "reduceOnly": o.get("reduceOnly"),
              "closePosition": o.get("closePosition")} for o in orders
         ]
-        open_orders.extend(
-            {"type": o.get("orderType"), "side": o.get("side"), "positionSide": o.get("positionSide"),
-             "price": float(o.get("price") or 0), "stopPrice": float(o.get("triggerPrice") or 0),
-             "qty": float(o.get("quantity") or 0), "reduceOnly": o.get("reduceOnly"),
-             "closePosition": o.get("closePosition")} for o in algo_orders
-        )
+        # Las órdenes condicionales migraron al servicio Algo.
+        if self.algo_ok:
+            try:
+                algo_orders = await self._get(self.fut, "/fapi/v1/openAlgoOrders", params)
+                if isinstance(algo_orders, dict):
+                    algo_orders = algo_orders.get("orders")
+                open_orders.extend(
+                    {"type": o.get("orderType") or o.get("type"), "side": o.get("side"), "positionSide": o.get("positionSide"),
+                     "price": float(o.get("price") or 0), "stopPrice": float(o.get("triggerPrice") or o.get("stopPrice") or 0),
+                     "qty": float(o.get("quantity") or o.get("origQty") or 0), "reduceOnly": o.get("reduceOnly"),
+                     "closePosition": o.get("closePosition"), "algo": True} for o in (algo_orders or [])
+                )
+            except RuntimeError as ex:
+                if str(ex).startswith(("Binance 400", "Binance 404")):
+                    self.algo_ok = False
+                log.info("openAlgoOrders no disponible: %s", str(ex)[:120])
         positions = []
         for p in pr:
             amt = float(p.get("positionAmt", 0))

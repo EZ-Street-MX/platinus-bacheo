@@ -12,6 +12,29 @@ const fmt = (x, d = 1) => (x == null || isNaN(x)) ? "—" : Number(x).toLocaleSt
 const usd = (x) => x == null ? "—" : x >= 1e9 ? `$${(x / 1e9).toFixed(2)} B` : x >= 1e6 ? `$${(x / 1e6).toFixed(2)} M` : x >= 1e3 ? `$${(x / 1e3).toFixed(0)} K` : `$${x.toFixed(0)}`;
 const hhmmss = (t) => new Date(t).toLocaleTimeString("es-MX", { hour12: false });
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Asignar el mismo HTML no hace nada (evita reconstruir nodos y layout en cada snapshot).
+(() => {
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  Object.defineProperty(Element.prototype, "innerHTML", { configurable: true, get: d.get, set(v) { if (this._h === v) return; this._h = v; this._m = null; d.set.call(this, v); } });
+})();
+const tpl = document.createElement("template");
+// Lista con nodos reutilizados: solo se crean/mueven/borran las filas cuyo HTML cambió.
+function patchList(el, htmls, empty) {
+  if (!htmls.length) { el.innerHTML = empty; return; }
+  if (!el._m) { el.textContent = ""; el._m = new Map(); }
+  const old = el._m, nm = new Map(), seen = new Map();
+  let ref = el.firstChild;
+  for (const h of htmls) {
+    const n0 = seen.get(h) || 0; seen.set(h, n0 + 1);
+    const k = n0 ? h + "\u0000" + n0 : h;
+    let n = old.get(k);
+    if (n) old.delete(k); else { tpl.innerHTML = h; n = tpl.content.firstElementChild; }
+    nm.set(k, n);
+    if (n === ref) ref = ref.nextSibling; else el.insertBefore(n, ref);
+  }
+  old.forEach((n) => n.remove());
+  el._m = nm; el._h = undefined;
+}
 const ct = (tms) => Math.floor(tms / 1000) + TZ;
 
 /* ---------------- gráfica de velas + CVD ---------------- */
@@ -97,6 +120,19 @@ function updateLiveIndicators(b) {
   vwapS.update({ time: t, value: vv ? (state.vw.pv + tp * b.v) / vv : tp });
 }
 
+// Última vela: el cierre se acerca suavemente al valor real (high/low reales; solo cambia lo dibujado).
+const EB = { t: 0, shown: null, raf: 0 };
+function easeBar(b) {
+  if (EB.t !== b.t || EB.shown == null) { EB.t = b.t; EB.shown = b.c; }
+  return { ...b, c: EB.shown, h: Math.max(b.h, EB.shown), l: Math.min(b.l, EB.shown) };
+}
+function easeKick() { return; if (!EB.raf && EB.shown !== state.lastBar.c) EB.raf = requestAnimationFrame(easeTick); }
+function easeTick() {
+  EB.raf = 0; const b = state.lastBar; if (!b || document.hidden) return;
+  const d = b.c - EB.shown; EB.shown = Math.abs(d) < 0.05 ? b.c : EB.shown + d * 0.4;
+  try { candles.update({ time: ct(b.t), open: b.o, high: Math.max(b.h, EB.shown), low: Math.min(b.l, EB.shown), close: EB.shown }); } catch (e) { /* */ }
+  if (EB.shown !== b.c) EB.raf = requestAnimationFrame(easeTick);
+}
 function onLiveBar(b) {
   if (!b || state.loading) return;
   const lb = state.lastBar;
@@ -109,7 +145,7 @@ function onLiveBar(b) {
     else { state.vw.pv += (lb.h + lb.l + lb.c) / 3 * lb.v; state.vw.vv += lb.v; }
   }
   state.lastBar = b;
-  try { candles.update(candle(b)); volume.update(volBar(b)); updateLiveIndicators(b); } catch (e) { loadChart(state.tf, { keep: true }); }
+  try { candles.update(candle(easeBar(b))); easeKick(); volume.update(volBar(b)); updateLiveIndicators(b); } catch (e) { loadChart(state.tf, { keep: true }); }
 }
 
 function setLevels(sig) {
@@ -128,6 +164,21 @@ function setLevels(sig) {
   sig.levels.supports.slice(0, 2).forEach((x) => add(x, "rgba(22,199,132,.45)", "S"));
   sig.levels.resistances.slice(0, 2).forEach((x) => add(x, "rgba(240,70,90,.45)", "R"));
 }
+
+/* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; interruptor persistente ---- */
+const POS_STYLE = { entrada: ["#6ea8ff", 2, 1], stop: [C.down, 0, 2], objetivo: [C.up, 0, 1], liquidacion: ["#ff8c1a", 2, 1] };
+const posLines = new Map();   // clave "kind|precio|label" -> priceLine
+state.showPos = localStorage.getItem("showPos") !== "0";
+function syncPosLines(lines) {
+  state.posData = lines = lines || state.posData || [];
+  const want = new Map();
+  if (state.showPos) for (const l of lines) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) want.set(`${l.kind}|${l.price}|${l.label}`, [l, st]); }
+  for (const [k, pl] of posLines) if (!want.has(k)) { try { candles.removePriceLine(pl); } catch (e) { /* */ } posLines.delete(k); }
+  for (const [k, [l, st]] of want) if (!posLines.has(k)) posLines.set(k, candles.createPriceLine({ price: l.price, color: st[0], lineStyle: st[1], lineWidth: st[2], axisLabelVisible: true, title: String(l.label || l.kind).slice(0, 22) }));
+}
+function paintPosToggle() { document.querySelectorAll(".posToggle").forEach((b) => { b.setAttribute("aria-pressed", state.showPos ? "true" : "false"); b.style.opacity = state.showPos ? "1" : ".5"; }); }
+document.querySelectorAll(".posToggle").forEach((b) => { b.onclick = () => { state.showPos = !state.showPos; localStorage.setItem("showPos", state.showPos ? "1" : "0"); paintPosToggle(); syncPosLines(); }; });
+paintPosToggle();
 
 function refreshMarkers() {
   if (!markersApi || !state.lastBar) return;
@@ -158,39 +209,65 @@ const LUT = (() => {  // negro → azul → cian → amarillo → rojo
   return out;
 })();
 const heatCanvas = $("heat"), hctx = heatCanvas.getContext("2d");
-const off = document.createElement("canvas"), octx = off.getContext("2d");
-
-function drawHeat() {
-  const cols = state.heat; if (!cols.length) return;
-  const last = cols[cols.length - 1], nb = last.bids.length, step = last.step;
-  const dpr = window.devicePixelRatio || 1, W = heatCanvas.clientWidth, H = heatCanvas.clientHeight;
-  if (heatCanvas.width !== Math.round(W * dpr) || heatCanvas.height !== Math.round(H * dpr)) { heatCanvas.width = Math.round(W * dpr); heatCanvas.height = Math.round(H * dpr); }
-  const axisW = 64, plotW = W - axisW;
-  const curLo = last.lo;
-  // escala de color: percentil 97 de valores no nulos recientes (robusto a muros enormes)
+// Imagen del mapa (HEAT_COLS × nb px, independiente del tamaño de pantalla y del devicePixelRatio): se desplaza 1 px por snapshot
+// y solo se pinta la columna nueva; reconstrucción completa solo si cambia la rejilla o cada HEAT_REBUILD columnas (reescala el color).
+const HEAT_REBUILD = 40, DPR_MAX = 2;
+const off = document.createElement("canvas"), octx = off.getContext("2d", { willReadFrequently: false });
+const H = { nb: 0, step: 0, lo: 0, lref: 1, since: 0, img: null, col: null, ok: false };
+function heatColor(v) { return Math.min(255, Math.floor(255 * Math.log1p(v) / H.lref * 0.85)); }
+function heatRebuild() {
+  const cols = state.heat, last = cols[cols.length - 1], nb = last.bids.length;
   const sample = [];
   for (let k = Math.max(0, cols.length - 60); k < cols.length; k++) for (let i = 0; i < nb; i++) { const v = cols[k].bids[i] + cols[k].asks[i]; if (v > 0) sample.push(v); }
   sample.sort((a, b) => a - b);
-  const ref = sample.length ? sample[Math.floor(sample.length * 0.97)] : 1, lref = Math.log1p(ref);
-  off.width = HEAT_COLS; off.height = nb;
-  const img = octx.createImageData(HEAT_COLS, nb), d = img.data;
-  const x0 = HEAT_COLS - cols.length;
+  H.lref = Math.log1p(sample.length ? sample[Math.floor(sample.length * 0.97)] : 1);
+  if (off.width !== HEAT_COLS || off.height !== nb) { off.width = HEAT_COLS; off.height = nb; }
+  if (!H.img || H.img.height !== nb) { H.img = octx.createImageData(HEAT_COLS, nb); H.col = octx.createImageData(1, nb); }
+  const d = H.img.data, x0 = HEAT_COLS - cols.length;
+  for (let p = 0; p < d.length; p += 4) { d[p] = 6; d[p + 1] = 8; d[p + 2] = 11; d[p + 3] = 255; }
   for (let k = 0; k < cols.length; k++) {
-    const col = cols[k], shift = Math.round((col.lo - curLo) / step);
+    const col = cols[k], shift = Math.round((col.lo - last.lo) / last.step);
     for (let i = 0; i < nb; i++) {
       const row = i + shift; if (row < 0 || row >= nb) continue;
-      const v = col.bids[i] + col.asks[i];
-      const c = Math.min(255, Math.floor(255 * Math.log1p(v) / lref * 0.85));
-      const y = nb - 1 - row, p = (y * HEAT_COLS + x0 + k) * 4;
-      d[p] = LUT[c * 3]; d[p + 1] = LUT[c * 3 + 1]; d[p + 2] = LUT[c * 3 + 2]; d[p + 3] = 255;
+      const c = heatColor(col.bids[i] + col.asks[i]), p = ((nb - 1 - row) * HEAT_COLS + x0 + k) * 4;
+      d[p] = LUT[c * 3]; d[p + 1] = LUT[c * 3 + 1]; d[p + 2] = LUT[c * 3 + 2];
     }
   }
-  octx.putImageData(img, 0, 0);
+  octx.putImageData(H.img, 0, 0);
+  H.nb = nb; H.step = last.step; H.lo = last.lo; H.since = 0; H.ok = true;
+}
+// Añade una columna (ya empujada a state.heat) a la imagen: desplazamiento + 1 columna.
+function heatPush() {
+  const cols = state.heat, last = cols[cols.length - 1], nb = last.bids.length;
+  const dr = Math.round((last.lo - H.lo) / last.step);   // filas que se movió la ventana de precios
+  if (!H.ok || nb !== H.nb || last.step !== H.step || ++H.since >= HEAT_REBUILD || Math.abs(dr) >= nb) { heatRebuild(); return; }
+  octx.globalCompositeOperation = "copy";
+  octx.drawImage(off, 0, 0, HEAT_COLS, nb, -1, dr, HEAT_COLS, nb);
+  octx.globalCompositeOperation = "source-over";
+  octx.fillStyle = "#06080b";
+  if (dr > 0) octx.fillRect(0, 0, HEAT_COLS, dr); else if (dr < 0) octx.fillRect(0, nb + dr, HEAT_COLS, -dr);
+  const d = H.col.data;
+  for (let i = 0; i < nb; i++) {
+    const c = heatColor(last.bids[i] + last.asks[i]), p = (nb - 1 - i) * 4;
+    d[p] = LUT[c * 3]; d[p + 1] = LUT[c * 3 + 1]; d[p + 2] = LUT[c * 3 + 2]; d[p + 3] = 255;
+  }
+  octx.putImageData(H.col, HEAT_COLS - 1, 0);
+  H.lo = last.lo;
+}
+
+function drawHeat() {
+  const cols = state.heat; if (!cols.length || document.hidden) return;
+  const W = heatCanvas.clientWidth, Hh = heatCanvas.clientHeight; if (W < 10 || Hh < 10) return;   // pestaña/tarjeta oculta
+  if (!H.ok) heatRebuild();
+  const last = cols[cols.length - 1], nb = H.nb, step = last.step, H_ = Hh;
+  const dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);   // tope: memoria en iPad (lienzo ≈ W·H·dpr²·4 B)
+  if (heatCanvas.width !== Math.round(W * dpr) || heatCanvas.height !== Math.round(H_ * dpr)) { heatCanvas.width = Math.round(W * dpr); heatCanvas.height = Math.round(H_ * dpr); }
+  const axisW = 64, plotW = W - axisW, curLo = last.lo, x0 = HEAT_COLS - cols.length;
   hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  hctx.fillStyle = "#06080b"; hctx.fillRect(0, 0, W, H);
+  hctx.fillStyle = "#06080b"; hctx.fillRect(0, 0, W, H_);
   hctx.imageSmoothingEnabled = false;
-  hctx.drawImage(off, 0, 0, HEAT_COLS, nb, 0, 0, plotW, H);
-  const yOf = (p) => H - ((p - curLo) / step) * (H / nb);
+  hctx.drawImage(off, 0, 0, HEAT_COLS, nb, 0, 0, plotW, H_);
+  const yOf = (p) => H_ - ((p - curLo) / step) * (H_ / nb);
   const xOf = (k) => (x0 + k + 0.5) * plotW / HEAT_COLS;
   // traza del precio
   hctx.strokeStyle = "#ffffff"; hctx.lineWidth = 1.5; hctx.beginPath();
@@ -207,7 +284,7 @@ function drawHeat() {
     hctx.strokeStyle = b.sell ? C.down : C.up; hctx.lineWidth = 1; hctx.stroke();
   }
   // eje de precios
-  hctx.fillStyle = "#0e1116"; hctx.fillRect(plotW, 0, axisW, H);
+  hctx.fillStyle = "#0e1116"; hctx.fillRect(plotW, 0, axisW, H_);
   hctx.fillStyle = C.muted; hctx.font = "10px -apple-system,Segoe UI,sans-serif"; hctx.textBaseline = "middle";
   const every = Math.max(1, Math.round(nb / 10));
   for (let i = 0; i <= nb; i += every) { const p = curLo + i * step; hctx.fillText(fmt(p, 0), plotW + 6, yOf(p)); }
@@ -278,14 +355,27 @@ function renderExtras(x) {
 }
 
 function renderBook(bk, walls) {
-  if (!bk.synced || !bk.bids.length) { $("book").innerHTML = `<div class="empty">Sincronizando libro…</div>`; return; }
+  if (!bk.synced || !bk.bids.length) { $("book").innerHTML = `<div class="empty">Sincronizando libro…</div>`; $("book")._rows = null; return; }
   const asks = bk.asks.slice(0, 14).reverse(), bids = bk.bids.slice(0, 14);
   const mx = Math.max(...asks.map((x) => x[1]), ...bids.map((x) => x[1]));
   const wp = new Set(walls.map((w) => w.price));
-  const row = (x, side) => `<div class="row ${side}${wp.has(x[0]) ? " wall" : ""}"><span class="p">${fmt(x[0], 1)}</span><span>${fmt(x[1], 3)}</span><span>${usd(x[0] * x[1])}</span><i class="fill" style="width:${(x[1] / mx * 100).toFixed(1)}%"></i></div>`;
-  const spread = bk.asks[0][0] - bk.bids[0][0];
-  $("book").innerHTML = `<div class="row muted"><span>Precio</span><span>Cantidad</span><span>USD</span></div>` + asks.map((x) => row(x, "ask")).join("") +
-    `<div class="mid">${fmt((bk.asks[0][0] + bk.bids[0][0]) / 2, 1)} <small class="muted">spread ${fmt(spread, 1)}</small></div>` + bids.map((x) => row(x, "bid")).join("");
+  const el = $("book");
+  if (!el._rows || el._rows.length !== asks.length + bids.length) {   // esqueleto una sola vez; luego solo se cambian textos/atributos
+    const mk = (cls) => `<div class="row ${cls}"><span class="p"></span><span></span><span></span><i class="fill"></i></div>`;
+    el.innerHTML = `<div class="row muted"><span>Precio</span><span>Cantidad</span><span>USD</span></div>` + asks.map(() => mk("ask")).join("") +
+      `<div class="mid"><span></span> <small class="muted"></small></div>` + bids.map(() => mk("bid")).join("");
+    el._rows = [...el.querySelectorAll(".row:not(.muted)")]; el._mid = el.querySelector(".mid");
+    el._h = undefined; el._m = null;
+  }
+  const put = (n, t) => { if (n.textContent !== t) n.textContent = t; };
+  const all = asks.concat(bids);
+  el._rows.forEach((r, k) => {
+    const x = all[k], side = k < asks.length ? "ask" : "bid", c = r.children;
+    const cls = `row ${side}${wp.has(x[0]) ? " wall" : ""}`; if (r.className !== cls) r.className = cls;
+    put(c[0], fmt(x[0], 1)); put(c[1], fmt(x[1], 3)); put(c[2], usd(x[0] * x[1]));
+    c[3].style.width = (x[1] / mx * 100).toFixed(1) + "%";
+  });
+  put(el._mid.firstChild, fmt((bk.asks[0][0] + bk.bids[0][0]) / 2, 1)); put(el._mid.lastChild, `spread ${fmt(bk.asks[0][0] - bk.bids[0][0], 1)}`);
   const imb = (v) => v == null ? "—" : `<span style="color:${v > 0 ? C.up : C.down}">${v > 0 ? "+" : ""}${(v * 100).toFixed(0)}%</span>`;
   $("imb").innerHTML = `Desequilibrio ±0.1%: ${imb(bk.imb_01)} · ±0.5%: ${imb(bk.imb_05)}`;
   $("walls").innerHTML = walls.length ? "Muros: " + walls.sort((a, b) => b.usd - a.usd).slice(0, 6).map((w) => `<span class="tag ${w.side === "bid" ? "up" : "down"}">${w.side === "bid" ? "compra" : "venta"} ${fmt(w.price, 0)} · ${usd(w.usd)} · ${w.age_s}s</span>`).join(" ") : "Sin muros anormales cerca del precio.";
@@ -293,12 +383,12 @@ function renderBook(bk, walls) {
 
 function renderLists(s) {
   $("bigThr").textContent = `umbral dinámico ≥ ${usd(s.big_threshold_usd)} (barridos agrupados)`;
-  $("big").innerHTML = s.big_trades.slice().reverse().map((b) => `<div class="li ${b.sell ? "sell" : "buy"}"><span class="t">${hhmmss(b.t)}</span>
-    <span class="s">${b.sell ? "VENTA agresiva" : "COMPRA agresiva"} ${usd(b.usd)}${b.fills > 1 ? ` <small class="muted">(${b.fills} ejecuciones)</small>` : ""}</span><span class="num">${fmt(b.price, 1)}</span></div>`).join("") || `<div class="empty">Sin operaciones grandes recientes.</div>`;
-  $("liqs").innerHTML = s.liquidations.slice().reverse().map((x) => `<div class="li ${x.side === "SELL" ? "sell" : "buy"}"><span class="t">${hhmmss(x.t)}</span>
-    <span class="s">${x.side === "SELL" ? "Largo liquidado" : "Corto liquidado"} ${usd(x.usd)} <small class="muted">${esc(x.venue || "")}</small></span><span class="num">${fmt(x.price, 1)}</span></div>`).join("") || `<div class="empty">Sin liquidaciones recientes.</div>`;
-  $("liqEvents").innerHTML = (s.liq_events || []).slice().reverse().map((e) => `<div class="li"><span class="t">${hhmmss(e.t)}</span>
-    <span>${e.type === "aparece" ? "Aparece" : e.type === "consumido" ? "Consumido" : "Retirado"} muro de ${e.side === "bid" ? "compra" : "venta"} ${fmt(e.price, 0)} (${usd(e.usd)})${e.spoof_like ? ' <span class="tag neu">compatible con spoofing</span>' : ""}</span><span></span></div>`).join("") || `<div class="empty">Sin cambios relevantes de liquidez.</div>`;
+  patchList($("big"), s.big_trades.slice().reverse().map((b) => `<div class="li ${b.sell ? "sell" : "buy"}"><span class="t">${hhmmss(b.t)}</span>
+    <span class="s">${b.sell ? "VENTA agresiva" : "COMPRA agresiva"} ${usd(b.usd)}${b.fills > 1 ? ` <small class="muted">(${b.fills} ejecuciones)</small>` : ""}</span><span class="num">${fmt(b.price, 1)}</span></div>`), `<div class="empty">Sin operaciones grandes recientes.</div>`);
+  patchList($("liqs"), s.liquidations.slice().reverse().map((x) => `<div class="li ${x.side === "SELL" ? "sell" : "buy"}"><span class="t">${hhmmss(x.t)}</span>
+    <span class="s">${x.side === "SELL" ? "Largo liquidado" : "Corto liquidado"} ${usd(x.usd)} <small class="muted">${esc(x.venue || "")}</small></span><span class="num">${fmt(x.price, 1)}</span></div>`), `<div class="empty">Sin liquidaciones recientes.</div>`);
+  patchList($("liqEvents"), (s.liq_events || []).slice().reverse().map((e) => `<div class="li"><span class="t">${hhmmss(e.t)}</span>
+    <span>${e.type === "aparece" ? "Aparece" : e.type === "consumido" ? "Consumido" : "Retirado"} muro de ${e.side === "bid" ? "compra" : "venta"} ${fmt(e.price, 0)} (${usd(e.usd)})${e.spoof_like ? ' <span class="tag neu">compatible con spoofing</span>' : ""}</span><span></span></div>`), `<div class="empty">Sin cambios relevantes de liquidez.</div>`);
   const p = s.paper;
   $("paper").innerHTML = !p || !p.n ? `<div class="empty">Sin operaciones simuladas cerradas todavía${p && p.open ? ` (${p.open} abiertas)` : ""}.</div>` :
     `<div class="pstats"><div class="vbox"><h4>Operaciones</h4><div class="v">${p.n}</div></div><div class="vbox"><h4>Acierto</h4><div class="v">${(p.win_rate * 100).toFixed(0)}%</div></div>
@@ -308,8 +398,6 @@ function renderLists(s) {
 }
 
 function renderHeader(s) {
-  const pe = $("price");
-  if (state.lastPrice != null && s.price !== state.lastPrice) { pe.classList.toggle("up", s.price > state.lastPrice); pe.classList.toggle("down", s.price < state.lastPrice); }
   $("simBanner").hidden = s.mode !== "sim";
   const f = s.funding || {};
   $("funding").innerHTML = f.rate != null ? `<span style="color:${f.rate > 0.0003 ? C.down : f.rate < -0.0003 ? C.up : "inherit"}">${(f.rate * 100).toFixed(4)}%</span>` : "—";
@@ -325,25 +413,38 @@ function renderHeader(s) {
   }).join("");
 }
 
+// Precio de cabecera: nodo de texto único, número animado (rAF, sin layout: ancho fijo con tabular-nums), color por tick, título ≤ 1/s.
+const priceEl = $("price"), priceTxt = document.createTextNode("—");
+priceEl.textContent = ""; priceEl.appendChild(priceTxt);
+const PA = { shown: null, target: null, raf: 0, titleAt: 0, lastTxt: "" };
+function priceStep() {
+  PA.raf = 0;
+  if (document.hidden) { PA.shown = PA.target; }
+  else { const d = PA.target - PA.shown; PA.shown = Math.abs(d) < 0.05 ? PA.target : PA.shown + d * 0.35; if (PA.shown !== PA.target) PA.raf = requestAnimationFrame(priceStep); }
+  const t = fmt(PA.shown, 1); if (t !== PA.lastTxt) { PA.lastTxt = t; priceTxt.nodeValue = t; }
+}
 function setPrice(p) {
-  $("price").textContent = fmt(p, 1);
-  if (state.open24) { const c = (p / state.open24 - 1) * 100; $("chg").textContent = `${c >= 0 ? "+" : ""}${c.toFixed(2)}% 24h`; $("chg").style.color = c >= 0 ? C.up : C.down; }
-  document.title = `${fmt(p, 0)} · BTC Intelligence`;
+  if (state.lastPrice != null && p !== state.lastPrice) { priceEl.classList.toggle("up", p > state.lastPrice); priceEl.classList.toggle("down", p < state.lastPrice); }
+  PA.target = p; if (PA.shown == null) PA.shown = p;
+  if (!PA.raf) PA.raf = requestAnimationFrame(priceStep);
+  if (state.open24) { const c = (p / state.open24 - 1) * 100, t = `${c >= 0 ? "+" : ""}${c.toFixed(2)}% 24h`; if (t !== PA.chg) { PA.chg = t; $("chg").textContent = t; $("chg").style.color = c >= 0 ? C.up : C.down; } }
+  const now = performance.now();
+  if (now - PA.titleAt > 1000) { PA.titleAt = now; document.title = `${state.lastPrice != null && p < state.lastPrice ? "▼" : "▲"} ${fmt(p, 0)} · BTC Intelligence`; }
   state.lastPrice = p;
 }
 
-function onSnapshot(s) {
-  state.snap = s;
+function onSnapshot(s) { state.snap = s; onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
+function onSnapshotRender(s) {
   renderHeader(s);
   if (s.price === s.price && s.price != null) setPrice(s.price);
   if (s.advice) renderAdvice(s.advice);
   renderAccount(s.account);
+  syncPosLines((s.account && s.account.lines) || []);
   if (s.signals && Object.keys(s.signals).length) {
     renderSignals(s.signals);
     if (state.expert) setLevels(s.signals["15m"]);
   }
   renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);
-  if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); drawHeat(); }
 }
 
 /* ---------------- asistente ---------------- */
@@ -495,7 +596,7 @@ async function loadAdvisor() {
 
 /* ---------------- alertas ---------------- */
 function renderAlerts(list) {
-  $("alerts").innerHTML = list.map((a) => {
+  patchList($("alerts"), list.map((a) => {
     const tag = a.dir > 0 ? "up" : a.dir < 0 ? "down" : "neu";
     let out = "";
     if (a.outcome && a.outcome.ret_bps) {
@@ -503,7 +604,7 @@ function renderAlerts(list) {
     } else out = '<span class="muted">midiendo resultado posterior…</span>';
     return `<div class="li"><span class="t">${hhmmss(a.t)}<br>${fmt(a.price, 0)}</span><div><div class="al-title"><span class="tag ${tag}">${esc(a.type)}</span>${esc(a.title)}</div>
       <div class="al-text">${esc(a.text)}</div><div class="al-out">${out}</div></div></div>`;
-  }).join("") || `<div class="empty">Sin alertas todavía.</div>`;
+  }), `<div class="empty">Sin alertas todavía.</div>`);
 }
 async function loadAlerts() {
   try { const l = await (await fetch("/api/alerts?limit=150")).json(); state.markers = l; renderAlerts(l); refreshMarkers(); } catch (e) { /* reintenta en el siguiente ciclo */ }
@@ -545,6 +646,7 @@ let rafId = 0, lastBookDraw = 0;
 function schedule() { if (!rafId) rafId = requestAnimationFrame(flush); }
 function flush() {
   rafId = 0;
+  if (document.hidden) { pend.live = pend.book = pend.snap = null; return; }
   const { live, book, snap } = pend; pend.live = pend.book = pend.snap = null;
   try {
     if (snap) onSnapshot(snap);
@@ -567,6 +669,7 @@ function connect() {
   w.onopen = () => { backoff = 1000; lastMsgAt = Date.now(); if (everOpen) resync(); everOpen = true; };
   w.onmessage = (ev) => {
     lastMsgAt = Date.now();
+    if (document.hidden && !ev.data.startsWith('{"type":"alert"')) return;   // pestaña oculta: ni parsear ni pintar; al volver se repinta todo
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === "live") { pend.live = m; schedule(); }
     else if (m.type === "book") { pend.book = m.book; schedule(); }
@@ -586,7 +689,11 @@ function resync(force) {
   loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); load24h(); runCalc();
 }
 function wake() { backoff = 1000; connect(); resync(true); }   // Safari mata el WebSocket en segundo plano
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  wake();
+  if (state.snap) { try { H.ok = false; onSnapshotRender(state.snap); drawHeat(); } catch (e) { console.error(e); } }   // repintar todo al volver
+});
 window.addEventListener("pageshow", wake);
 window.addEventListener("online", wake);
 // Vigilante: sin mensajes en 5 s => cerrar y reconectar. Ping cada 15 s para mantener vivo el canal.
