@@ -92,3 +92,22 @@
     `data/volmodel.json` dice `usar: true` (supera a EWMA con Diebold-Mariano p<0.05 y cobertura ±3 pp, datos reales).
 31. **Tu operación real**: detección de apertura/cierre/cambio de stop con aviso único por cambio; lectura adicional de
     órdenes condicionales del servicio Algo (tolerante a que no exista); líneas de entrada/stop/objetivo/liquidación.
+32. **Cuenta Binance y órdenes condicionales USDⓈ-M** (consulta de documentación oficial: 2026-12-09).
+    - [Account Information V3](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Account-Information-V3)
+      y [Position Information V2](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Position-Information-V2)
+      describen GET firmados de tipo `USER_DATA`. Esas fichas no establecen si Binance exige `enableFutures` para
+      una clave real. La [ficha de permisos de API](https://developers.binance.com/docs/wallet/account/api-key-permission)
+      enumera lectura y futuros por separado y describe restricciones de elegibilidad para futuros. La compatibilidad
+      con una clave de solo lectura sigue pendiente de prueba en Binance.
+      Se mantiene el rechazo de claves con permiso de operar futuros, retirar o transferir. El cliente usa HTTP GET.
+    - El [registro oficial de cambios](https://developers.binance.com/docs/derivatives/change-log) anunció que
+      STOP, TAKE_PROFIT y sus versiones MARKET, junto con TRAILING_STOP_MARKET, migraron a Algo Service el
+      2025-12-09. Se consultan tanto [órdenes abiertas](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Current-All-Open-Orders)
+      como [órdenes Algo abiertas](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Current-All-Algo-Open-Orders),
+      filtradas por símbolo. Un trailing stop se identifica sin asumir un precio fijo de ejecución.
+    - Si la consulta Algo falla o no devuelve una lista de órdenes, se informa que no se pudo verificar la
+      protección cuando no se observa otro stop. No se emite un aviso de retirada del stop hasta verificar las órdenes.
+    - La guía muestra qué porcentaje de la posición cubren nominalmente los stops de mercado de cierre.
+      Usa cantidad pendiente si Binance la devuelve. Excluye stops límite, trailing y disparos al nivel de liquidación
+      o más allá. La comparación se basa en los niveles reportados y no garantiza el precio de ejecución.
+    - La distancia al nivel de liquidación se mide desde el precio de marca de la posición reportado por Binance.

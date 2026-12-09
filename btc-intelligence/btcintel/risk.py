@@ -110,28 +110,107 @@ def evaluate(margin: float, leverage: float, side: int, entry: float, stop: floa
             "liq_note": "aproximada (margen aislado)" if not liq_override else "dato de Binance"}
 
 
-def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dict]) -> dict:
-    """Consejo sobre una posición REAL del usuario (leída de Binance en solo lectura)."""
+def _closing_orders(pos: dict, open_orders: list[dict]) -> list[dict]:
+    closing_side = "SELL" if pos["amt"] > 0 else "BUY"
+    position_side = pos.get("positionSide") or ("LONG" if pos["amt"] > 0 else "SHORT")
+    return [o for o in open_orders if o.get("side") == closing_side
+            and (o.get("positionSide") or "BOTH") in ("BOTH", position_side)]
+
+
+def position_stops(pos: dict, open_orders: list[dict]) -> tuple[list[float], bool]:
+    """Precios de stop fijo y presencia de trailing stop que cierran esta posición."""
+    closing_orders = _closing_orders(pos, open_orders)
+    stops = [float(o.get("stopPrice") or 0) for o in closing_orders if o.get("type") in ("STOP_MARKET", "STOP")]
+    has_trailing = any(o.get("type") == "TRAILING_STOP_MARKET" for o in closing_orders)
+    return [sp for sp in stops if sp > 0], has_trailing
+
+
+def _stop_coverage(pos: dict, open_orders: list[dict], algo_orders_available: bool) -> dict:
+    """Cantidad nominal en stops de mercado de cierre, sin estimar su ejecución."""
+    position_qty = abs(pos["amt"])
+    position_side = pos.get("positionSide")
+    side = 1 if pos["amt"] > 0 else -1
+    liquidation = pos.get("liq")
+    incomplete = not algo_orders_available
+    covered = 0.0
+    for order in _closing_orders(pos, open_orders):
+        order_type = order.get("type")
+        if order_type not in STOP_TYPES:
+            continue
+        order_side = order.get("positionSide")
+        if position_side in ("LONG", "SHORT") and order_side in (None, "BOTH"):
+            incomplete = True
+            continue
+        if order_type != "STOP_MARKET":
+            incomplete = True
+            continue
+        trigger = float(order.get("stopPrice") or 0)
+        if not math.isfinite(trigger) or trigger <= 0:
+            incomplete = True
+            continue
+        if liquidation and (trigger - liquidation) * side <= 0:
+            continue
+        if order.get("closePosition") is True:
+            covered = position_qty
+            break
+        quantity = order.get("remainingQty", order.get("qty"))
+        closes_leg = order_side == ("LONG" if side > 0 else "SHORT")
+        if quantity is None or not (order.get("reduceOnly") is True or closes_leg):
+            incomplete = True
+            continue
+        quantity = float(quantity)
+        if not math.isfinite(quantity) or quantity <= 0:
+            incomplete = True
+            continue
+        covered += quantity
+    covered = min(covered, position_qty)
+    if math.isclose(covered, position_qty, rel_tol=1e-9):
+        covered = position_qty
+        incomplete = False
+    known = covered > 0 or not incomplete
+    return {
+        "qty_btc": round(covered, 8) if known else None,
+        "position_qty_btc": position_qty,
+        "pct": round(100 * covered / position_qty, 6) if known and position_qty else None,
+        "complete": covered == position_qty,
+        "incomplete_data": incomplete,
+        "liquidation_price_available": bool(liquidation),
+    }
+
+
+def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dict],
+                      *, algo_orders_available: bool = True) -> dict:
+    """Orienta sobre una posición real y sobre sus stops observados."""
     side = 1 if pos["amt"] > 0 else -1
     s15, s5 = sigs.get("15m", {}), sigs.get("5m", {})
     stop_sug, why = technical_stop(price, side, s15, s5)
-    # ¿existe una orden de stop que cierre esta posición?
-    stop_types = {"STOP_MARKET", "STOP", "TRAILING_STOP_MARKET"}
-    stops = [o for o in open_orders if o.get("type") in stop_types and o.get("side") == ("SELL" if side > 0 else "BUY")
-             and float(o.get("stopPrice") or 0) > 0]      # TRAILING_STOP_MARKET trae stopPrice 0
-    stops.sort(key=lambda o: abs(float(o["stopPrice"]) - price))   # el stop más cercano es el que salta primero
-    has_stop = bool(stops)
+    stops, has_trailing = position_stops(pos, open_orders)
+    has_stop = True if stops or has_trailing else (False if algo_orders_available else None)
+    coverage = _stop_coverage(pos, open_orders, algo_orders_available)
     msgs = []
     lev_note = ""
-    if not has_stop:
+    if has_stop is None:
+        msgs.append(("info", "No se pudo verificar tu stop: las órdenes condicionales de Binance no están disponibles."))
+    elif not has_stop:
         msgs.append(("peligro", f"No tienes stop loss. Colócalo en {stop_sug:,.0f} ({why})." if stop_sug else
                      "No tienes stop loss. Coloca uno cuanto antes."))
-    else:
-        sp = float(stops[0]["stopPrice"])
+    elif stops:
+        sp = min(stops, key=lambda sp: abs(sp - price))
         if pos.get("liq") and ((side > 0 and pos["liq"] >= sp) or (side < 0 and pos["liq"] <= sp)):
-            msgs.append(("peligro", f"Tu liquidación ({pos['liq']:,.0f}) está antes que tu stop ({sp:,.0f}): te liquidarían primero."))
+            msgs.append(("peligro", f"Tu nivel de liquidación ({pos['liq']:,.0f}) está en el stop ({sp:,.0f}) o antes."))
         else:
-            msgs.append(("ok", f"Tienes stop en {sp:,.0f}. Bien."))
+            msgs.append(("info", f"Tienes un stop en {sp:,.0f}."))
+    else:
+        msgs.append(("info", "Hay una orden trailing stop con precio de disparo variable."))
+    if has_stop and coverage["pct"] is not None:
+        pct = f'{coverage["pct"]:g}'
+        qualifier = " verificable" if coverage["incomplete_data"] else ""
+        comparison = (" al comparar niveles con la liquidación" if coverage["liquidation_price_available"] else
+                      " con nivel de liquidación desconocido")
+        msgs.append(("info", f"Cobertura nominal{qualifier} de stops de mercado{comparison}: {pct} % de tu posición. "
+                             "El disparo y el precio de ejecución pueden variar."))
+    elif has_stop:
+        msgs.append(("info", "No se pudo verificar cuánto de tu posición cubren los stops de mercado."))
     against = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("bajista" if side > 0 else "alcista")
                   and sigs[h].get("intensity", 0) >= 35)
     favor = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("alcista" if side > 0 else "bajista"))
@@ -141,13 +220,20 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
         msgs.append(("ok", "Las señales siguen a favor de tu posición."))
     else:
         msgs.append(("info", "Señales mixtas: respeta tu stop y no agregues más."))
-    if pos.get("liq"):
-        d = abs(price - pos["liq"]) / price * 100
-        if d < 3:
-            msgs.append(("peligro", f"Estás a solo {d:.1f}% de tu precio de liquidación ({pos['liq']:,.0f})."))
-        lev_note = f"Liquidación a {d:.1f}% del precio actual."
+    mark, liquidation = pos.get("mark") or 0.0, pos.get("liq") or 0.0
+    if 0 < liquidation < math.inf:
+        if 0 < mark < math.inf:
+            distance = (mark - liquidation) * side / mark * 100
+            if distance <= 0:
+                lev_note = "El precio de marca alcanzó o cruzó el nivel de liquidación informado."
+            else:
+                lev_note = f"Liquidación a {distance:.1f} % del precio de marca."
+            msgs.append(("peligro" if distance < 3 else "info", lev_note))
+        else:
+            lev_note = "Distancia a liquidación pendiente de verificar: falta el precio de marca."
+            msgs.append(("info", lev_note))
     return {"side": side, "has_stop": has_stop, "suggested_stop": stop_sug, "stop_reason": why, "messages": msgs,
-            "liq_note": lev_note}
+            "liq_note": lev_note, "stop_coverage": coverage}
 
 
 STOP_TYPES = {"STOP_MARKET", "STOP", "TRAILING_STOP_MARKET"}
@@ -160,9 +246,10 @@ def position_lines(pos: dict | None, open_orders: list[dict]) -> list[dict]:
         return []
     side = 1 if pos["amt"] > 0 else -1
     close_side = "SELL" if side > 0 else "BUY"
+    position_side = pos.get("positionSide") or ("LONG" if side > 0 else "SHORT")
     out = [{"kind": "entrada", "price": pos["entry"], "label": f"Tu entrada {'LONG' if side > 0 else 'SHORT'}"}]
     for o in open_orders:
-        if o.get("side") != close_side:
+        if o.get("side") != close_side or (o.get("positionSide") or "BOTH") not in ("BOTH", position_side):
             continue
         sp, px = float(o.get("stopPrice") or 0), float(o.get("price") or 0)
         t = o.get("type")

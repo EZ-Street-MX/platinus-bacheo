@@ -46,7 +46,7 @@ class BinanceAccount:
         self.rejected = False
         self.algo_ok = True
         self.state: dict = {"status": "sin_clave" if not (self.key and self._secret) else "verificando", "msg": "",
-                            "updated_ms": 0}
+                            "updated_ms": 0, "algo_orders_available": False}
         self.trades: list[dict] = []
         self.income: list[dict] = []
 
@@ -78,13 +78,14 @@ class BinanceAccount:
         bad = [k for k in DANGEROUS if rest.get(k)]
         if bad:
             self.state = {"status": "rechazada", "updated_ms": int(time.time() * 1000),
-                          "msg": "Tu clave tiene permisos de " + ", ".join(PERM_TXT[b] for b in bad) +
+                          "algo_orders_available": False, "msg": "Tu clave tiene permisos de " + ", ".join(PERM_TXT[b] for b in bad) +
                                  ". Por seguridad NO se usa. Crea una clave nueva solo con 'Habilitar lectura'."}
             self._secret = ""          # se descarta de memoria
             self.rejected = True
             return False
         if not rest.get("enableReading"):
-            self.state = {"status": "rechazada", "msg": "La clave no tiene permiso de lectura.", "updated_ms": int(time.time() * 1000)}
+            self.state = {"status": "rechazada", "msg": "La clave no tiene permiso de lectura.",
+                          "updated_ms": int(time.time() * 1000), "algo_orders_available": False}
             return False
         self.state["ip_restricted"] = bool(rest.get("ipRestrict"))
         return True
@@ -95,32 +96,43 @@ class BinanceAccount:
             pr = await self._get(self.fut, "/fapi/v2/positionRisk", {"symbol": self.symbol})
         except RuntimeError:
             pr = await self._get(self.fut, "/fapi/v3/positionRisk", {"symbol": self.symbol})
-        oo = await self._get(self.fut, "/fapi/v1/openOrders", {"symbol": self.symbol})
-        # Binance movió las órdenes condicionales (STOP_MARKET, TAKE_PROFIT_MARKET, TRAILING) al servicio Algo:
-        # se consultan también, en solo lectura; si el endpoint no existe o falla, se ignora.
+        params = {"symbol": self.symbol}
+        orders = await self._get(self.fut, "/fapi/v1/openOrders", params)
+        open_orders = [
+            {"type": o.get("type"), "side": o.get("side"), "positionSide": o.get("positionSide"),
+             "price": float(o.get("price") or 0), "stopPrice": float(o.get("stopPrice") or 0),
+             "qty": float(o.get("origQty") or 0),
+             "remainingQty": max(0.0, float(o["origQty"]) - float(o["executedQty"]))
+             if o.get("origQty") is not None and o.get("executedQty") is not None else None,
+             "reduceOnly": o.get("reduceOnly"),
+             "closePosition": o.get("closePosition")} for o in orders
+        ]
+        # Las órdenes condicionales migraron al servicio Algo.
+        algo_orders_available = False
         if self.algo_ok:
             try:
-                ao = await self._get(self.fut, "/fapi/v1/openAlgoOrders", {"symbol": self.symbol})
-                ao = ao.get("orders", ao) if isinstance(ao, dict) else ao
-                seen = {(o.get("type"), float(o.get("stopPrice") or 0)) for o in oo}
-                for o in ao or []:
-                    t = o.get("orderType") or o.get("type")
-                    sp = float(o.get("triggerPrice") or o.get("stopPrice") or 0)
-                    if (t, sp) not in seen:
-                        oo.append({"type": t, "side": o.get("side"), "price": o.get("price"), "stopPrice": sp,
-                                   "origQty": o.get("quantity") or o.get("origQty"), "reduceOnly": o.get("reduceOnly"),
-                                   "closePosition": o.get("closePosition"), "algo": True})
-            except RuntimeError as ex:
-                if " 404" in str(ex) or "400" in str(ex):
+                algo_orders = await self._get(self.fut, "/fapi/v1/openAlgoOrders", params)
+                if isinstance(algo_orders, dict):
+                    algo_orders = algo_orders.get("orders")
+                if isinstance(algo_orders, list) and all(isinstance(order, dict) for order in algo_orders):
+                    open_orders += [
+                        {"type": o.get("orderType") or o.get("type"), "side": o.get("side"), "positionSide": o.get("positionSide"),
+                         "price": float(o.get("price") or 0), "stopPrice": float(o.get("triggerPrice") or o.get("stopPrice") or 0),
+                         "qty": float(o.get("quantity") or o.get("origQty") or 0), "reduceOnly": o.get("reduceOnly"),
+                         "closePosition": o.get("closePosition"), "algo": True} for o in algo_orders
+                    ]
+                    algo_orders_available = True
+            except (RuntimeError, httpx.RequestError, ValueError, TypeError) as ex:
+                if str(ex).startswith(("Binance 400", "Binance 404")):
                     self.algo_ok = False
-                log.info("openAlgoOrders no disponible: %s", str(ex)[:120])
+                log.info("openAlgoOrders no disponible (%s)", type(ex).__name__)
         positions = []
         for p in pr:
             amt = float(p.get("positionAmt", 0))
             if amt == 0:
                 continue
             liq = float(p.get("liquidationPrice") or 0)
-            positions.append({"symbol": p["symbol"], "amt": amt, "entry": float(p.get("entryPrice", 0)),
+            positions.append({"symbol": p["symbol"], "positionSide": p.get("positionSide"), "amt": amt, "entry": float(p.get("entryPrice", 0)),
                               "mark": float(p.get("markPrice", 0)), "pnl": float(p.get("unRealizedProfit", 0)),
                               "liq": liq or None, "notional": abs(float(p.get("notional", 0))),
                               "leverage": float(p.get("leverage") or 0) or None,
@@ -139,9 +151,7 @@ class BinanceAccount:
             "wallet": float(acc.get("totalWalletBalance", 0)), "available": float(acc.get("availableBalance", 0)),
             "unrealized": float(acc.get("totalUnrealizedProfit", 0)), "margin_balance": float(acc.get("totalMarginBalance", 0)),
             "positions": positions,
-            "open_orders": [{"type": o.get("type"), "side": o.get("side"), "price": float(o.get("price") or 0),
-                             "stopPrice": float(o.get("stopPrice") or 0), "qty": float(o.get("origQty") or 0),
-                             "reduceOnly": o.get("reduceOnly"), "closePosition": o.get("closePosition")} for o in oo],
+            "open_orders": open_orders, "algo_orders_available": algo_orders_available,
             "trades": self.trades[::-1][:30], "income": sorted(self.income, key=lambda x: -x["t"])[:30],
         }
 
@@ -163,7 +173,7 @@ class BinanceAccount:
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001 — red/errores de API: reintentar sin exponer la clave
-                self.state.update({"status": "error", "msg": str(e)[:200]})
+                self.state.update({"status": "error", "msg": str(e)[:200], "algo_orders_available": False})
                 log.warning("Cuenta Binance: %s", str(e)[:200])
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 60)

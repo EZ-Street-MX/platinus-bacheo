@@ -61,7 +61,7 @@ def test_guidance_warns_missing_stop_and_signals_against():
 SECRET = "s3cr3t"
 
 
-def fake_binance(restrictions: dict, calls: list):
+def fake_binance(restrictions: dict, calls: list, algo_orders=(), algo_status=200, regular_orders=()):
     def handler(req: httpx.Request) -> httpx.Response:
         calls.append(req)
         u = urlparse(str(req.url))
@@ -83,7 +83,10 @@ def fake_binance(restrictions: dict, calls: list):
                                               "leverage": "10", "marginType": "isolated", "notional": "1003.5",
                                               "isolatedMargin": "100"}])
         if u.path == "/fapi/v1/openOrders":
-            return httpx.Response(200, json=[])
+            return httpx.Response(200, json=list(regular_orders))
+        if u.path == "/fapi/v1/openAlgoOrders":
+            assert q["symbol"] == "BTCUSDT"
+            return httpx.Response(algo_status, json=algo_orders if isinstance(algo_orders, dict) else list(algo_orders))
         if u.path == "/fapi/v1/userTrades":
             return httpx.Response(200, json=[{"time": 1, "side": "BUY", "price": "100000", "qty": "0.01", "realizedPnl": "0",
                                               "commission": "0.4", "commissionAsset": "USDT"}])
@@ -108,6 +111,7 @@ def test_read_only_key_works():
     asyncio.run(go())
     st = acc.public()
     assert st["status"] == "ok" and st["available"] == 420 and st["positions"][0]["leverage"] == 10
+    assert st["algo_orders_available"] is True and st["open_orders"] == []
     assert st["positions"][0]["liq"] == 90500 and st["income"][0]["type"] == "FUNDING_FEE"
     assert "KEY" not in json.dumps(st) and SECRET not in json.dumps(st)     # la clave nunca sale
     assert all(c.method == "GET" for c in calls)
@@ -116,9 +120,9 @@ def test_read_only_key_works():
 def test_trading_key_is_refused():
     calls = []
     acc = BinanceAccount("https://api", "https://fapi", "BTCUSDT",
-                         fake_binance({"enableReading": True, "enableFutures": True, "enableWithdrawals": True}, calls), "KEY", SECRET)
+                         fake_binance({"enableReading": True, "enableFutures": True}, calls), "KEY", SECRET)
     ok = asyncio.run(acc.check_permissions())
-    assert not ok and acc.public()["status"] == "rechazada" and "retiros" in acc.public()["msg"]
+    assert not ok and acc.public()["status"] == "rechazada" and "operar futuros" in acc.public()["msg"]
     assert acc._secret == ""                                     # se descarta el secreto
     assert not any("/fapi/v3/account" in str(c.url) for c in calls)
 
@@ -144,6 +148,147 @@ def test_guidance_ignores_trailing_stop_without_price():
     g = position_guidance(pos, 100_000.0, {}, oo)
     assert not any("liquidarían" in m for _, m in g["messages"])
     assert any("98,000" in m for _, m in g["messages"])
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_algo_stop_orders_protect_the_matching_position(wrapped):
+    from btcintel.risk import position_lines
+
+    algo_orders = [
+        {"orderType": "TAKE_PROFIT_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "110000"},
+        {"orderType": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "98000",
+         "quantity": "0.01", "reduceOnly": True},
+        {"orderType": "STOP_MARKET", "side": "SELL", "positionSide": "SHORT", "triggerPrice": "99500"},
+        {"orderType": "TRAILING_STOP_MARKET", "side": "SELL", "positionSide": "LONG", "triggerPrice": "0"},
+    ]
+    response = {"orders": algo_orders} if wrapped else algo_orders
+    transport = fake_binance({"enableReading": True}, [], response)
+    account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
+    asyncio.run(account.refresh(slow=False))
+    state = account.public()
+    orders = state["open_orders"]
+    assert [order["type"] for order in orders] == [order["orderType"] for order in algo_orders]
+    assert orders[1]["qty"] == 0.01 and orders[1]["algo"] and orders[1]["reduceOnly"]
+    position = state["positions"][0] | {"positionSide": "LONG"}
+    guidance = position_guidance(position, 100_000, {}, orders)
+    assert "98,000" in guidance["messages"][0][1]
+    assert [line["price"] for line in position_lines(position, orders) if line["kind"] == "stop"] == [98_000]
+    assert not position_guidance(position, 100_000, {}, [orders[0], orders[2]])["has_stop"]
+    trailing = position_guidance(position, 100_000, {}, [orders[3]])
+    assert trailing["has_stop"] and "precio de disparo variable" in trailing["messages"][0][1]
+
+
+@pytest.mark.parametrize(("algo_status", "response", "available", "requests"), [
+    (404, {}, False, 1),
+    (503, {}, False, 2),
+    (200, {"orders": []}, True, 2),
+    (200, {"orders": None}, False, 2),
+])
+def test_algo_orders_availability(algo_status, response, available, requests):
+    calls = []
+    transport = fake_binance({"enableReading": True}, calls, response, algo_status)
+    account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
+
+    async def refresh_twice():
+        assert account.public()["algo_orders_available"] is False
+        assert await account.check_permissions()
+        await account.refresh(slow=False)
+        await account.refresh(slow=False)
+
+    asyncio.run(refresh_twice())
+    state = account.public()
+    assert state["status"] == "ok"
+    assert state["algo_orders_available"] is available
+    assert sum(c.url.path == "/fapi/v1/openAlgoOrders" for c in calls) == requests
+    pos = state["positions"][0]
+    guidance = position_guidance(pos, 100_000, {}, [], algo_orders_available=available)
+    if available:
+        assert guidance["has_stop"] is False
+        assert "No tienes stop" in guidance["messages"][0][1]
+    else:
+        assert guidance["has_stop"] is None
+        assert guidance["messages"][0][0] == "info"
+        assert "No se pudo verificar" in guidance["messages"][0][1]
+    known_stop = {"type": "STOP_MARKET", "side": "SELL", "stopPrice": 99_000}
+    guidance = position_guidance(pos, 100_000, {}, [known_stop], algo_orders_available=available)
+    assert guidance["has_stop"] is True
+    assert "99,000" in guidance["messages"][0][1]
+
+
+def test_partial_stop_coverage_excludes_stop_limits_and_other_position():
+    pos = {"amt": 0.010, "positionSide": "LONG", "entry": 100_000, "liq": 91_000}
+    orders = [
+        {"type": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 98_000, "qty": 0.004},
+        {"type": "STOP", "side": "SELL", "positionSide": "LONG", "stopPrice": 97_000, "qty": 0.006},
+        {"type": "STOP_MARKET", "side": "SELL", "positionSide": "SHORT", "stopPrice": 97_500, "qty": 0.006},
+        {"type": "TAKE_PROFIT_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 104_000, "qty": 0.010},
+    ]
+
+    guidance = position_guidance(pos, 100_000, {}, orders)
+    assert guidance["stop_coverage"]["qty_btc"] == 0.004
+    assert guidance["stop_coverage"]["pct"] == 40
+    assert guidance["stop_coverage"]["complete"] is False
+    assert any(kind == "info" and "40 % de tu posición" in msg for kind, msg in guidance["messages"])
+    assert not any("0.004" in msg or "0.01 BTC" in msg for _, msg in guidance["messages"])
+    assert not any("BTC" in msg for kind, msg in guidance["messages"] if kind in ("peligro", "riesgo"))
+
+    orders.append({"type": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 97_000, "closePosition": True})
+    coverage = position_guidance(pos, 100_000, {}, orders)["stop_coverage"]
+    assert coverage["qty_btc"] == 0.010 and coverage["pct"] == 100 and coverage["complete"]
+
+
+def test_short_market_stops_at_or_beyond_liquidation_do_not_count():
+    pos = {"amt": -0.020, "positionSide": "BOTH", "entry": 100_000, "liq": 108_000}
+    orders = [
+        {"type": "STOP_MARKET", "side": "BUY", "stopPrice": 104_000, "qty": 0.008, "reduceOnly": True},
+        {"type": "STOP_MARKET", "side": "BUY", "stopPrice": 108_000, "closePosition": True},
+        {"type": "STOP_MARKET", "side": "BUY", "stopPrice": 109_000, "closePosition": True},
+    ]
+
+    coverage = position_guidance(pos, 100_000, {}, orders)["stop_coverage"]
+    assert coverage["qty_btc"] == 0.008 and coverage["pct"] == 40
+    assert position_guidance(pos, 100_000, {}, orders[1:])["stop_coverage"]["pct"] == 0
+
+
+@pytest.mark.parametrize(("qty", "mark", "liquidation", "distance"), [
+    (0.02, 97_000, 95_000, "2.1 %"),
+    (-0.02, 103_000, 105_000, "1.9 %"),
+])
+def test_liquidation_distance_uses_position_mark(qty, mark, liquidation, distance):
+    pos = {"amt": qty, "entry": 100_000, "mark": mark, "liq": liquidation}
+    g = position_guidance(pos, 100_000, {}, [])
+    assert ("peligro", f"Liquidación a {distance} del precio de marca.") in g["messages"]
+    unknown = position_guidance(pos | {"mark": None}, 100_000, {}, [])
+    assert ("info", "Distancia a liquidación pendiente de verificar: falta el precio de marca.") in unknown["messages"]
+
+
+def test_unknown_stop_quantity_or_closing_intent_remains_unverified():
+    pos = {"amt": 0.01, "entry": 100_000}
+    order = {"type": "STOP_MARKET", "side": "SELL", "stopPrice": 98_000}
+    for unverified in (order | {"reduceOnly": True}, order | {"qty": 0.01, "reduceOnly": False}):
+        guidance = position_guidance(pos, 100_000, {}, [unverified], algo_orders_available=False)
+        assert guidance["has_stop"] is True
+        assert guidance["stop_coverage"]["pct"] is None
+        assert any("No se pudo verificar cuánto" in msg for _, msg in guidance["messages"])
+
+
+def test_regular_stop_coverage_uses_remaining_quantity():
+    order = {"type": "STOP_MARKET", "side": "SELL", "positionSide": "BOTH", "stopPrice": "98000",
+             "origQty": "0.01", "executedQty": "0.006", "reduceOnly": True}
+    transport = fake_binance({"enableReading": True}, [], regular_orders=[order])
+    account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
+
+    async def refresh():
+        assert await account.check_permissions()
+        await account.refresh(slow=False)
+
+    asyncio.run(refresh())
+    state = account.public()
+    assert state["open_orders"][0]["qty"] == 0.01
+    assert state["open_orders"][0]["remainingQty"] == pytest.approx(0.004)
+    guidance = position_guidance(state["positions"][0], 100_000, {}, state["open_orders"])
+    assert guidance["stop_coverage"]["qty_btc"] == 0.004
+    assert guidance["stop_coverage"]["pct"] == 40
 
 
 def test_position_lines_and_detection(tmp_path):
@@ -183,3 +328,20 @@ def test_position_lines_and_detection(tmp_path):
     e.account.state = {"status": "ok", "positions": [], "open_orders": []}
     e._detect_position_changes(4)
     assert "se cerró" in fired[-1]
+
+
+    e.signals = {"5m": {}}
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": [], "algo_orders_available": False}
+    assert e.account_view()["guidance"]["has_stop"] is None
+    e._detect_position_changes(5)
+    assert "No se pudo verificar" in fired[-1]
+    assert len(fired) == 4
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": oo, "algo_orders_available": True}
+    e._detect_position_changes(6)
+    assert "101,000" in fired[-1]
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": [], "algo_orders_available": False}
+    e._detect_position_changes(7)
+    assert len(fired) == 5
+    e.account.state["algo_orders_available"] = True
+    e._detect_position_changes(8)
+    assert "Quitaste tu stop" in fired[-1]
