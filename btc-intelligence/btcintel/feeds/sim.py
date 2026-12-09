@@ -71,6 +71,11 @@ class SimFeed:
             b.append([str(p), "0"])
         for p in [p for p in book.asks if p <= self.px]:
             a.append([str(p), "0"])
+        # retirar niveles lejanos (Binance real los borra con q=0; sin esto el libro simulado crece sin límite)
+        for p in [p for p in book.bids if p < self.px - 450]:
+            b.append([str(p), "0"])
+        for p in [p for p in book.asks if p > self.px + 450]:
+            a.append([str(p), "0"])
         # muros: aparecen y a veces se retiran sin ser tocados (patrón tipo spoofing)
         if r.random() < 0.01:
             side = r.choice((-1, 1))
