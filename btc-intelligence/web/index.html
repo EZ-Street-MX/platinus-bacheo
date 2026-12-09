@@ -70,7 +70,7 @@
   </section>
 
   <section class="card acct" data-pane="assist" id="acct">
-    <div class="card-h"><h3>Mi cuenta de Binance <small class="muted">solo lectura</small></h3><button id="eyeBtn" class="btn ghost" title="Ocultar/mostrar montos">👁</button></div>
+    <div class="card-h"><h3>Mi cuenta de Binance <small class="muted">solo lectura</small></h3><span><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button> <button id="eyeBtn" class="btn ghost" title="Ocultar/mostrar montos">👁</button></span></div>
     <div id="acctBody"><div class="empty">Cargando…</div></div>
   </section>
 
@@ -86,7 +86,7 @@
         <button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="1m">1m</button>
         <button data-tf="5m" class="on">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button>
       </div>
-      <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span></div>
+      <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button></div>
     </div>
     <div id="chart" class="chart"></div>
   </section>

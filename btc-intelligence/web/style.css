@@ -16,7 +16,7 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 -apple-s
 .logo{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--warn);color:#111;font-weight:800}
 .brand .muted{font-weight:500;font-size:12px}
 .px-block{display:flex;align-items:baseline;gap:8px}
-.price{font-size:22px;font-weight:700;transition:color .25s}
+.price{font-size:22px;font-weight:700;transition:color .25s;display:inline-block;min-width:8.2ch;contain:layout paint}
 .price.up{color:var(--up)}.price.down{color:var(--down)}
 .chg{font-size:12px}
 .kpis{display:flex;gap:18px}

@@ -144,3 +144,42 @@ def test_guidance_ignores_trailing_stop_without_price():
     g = position_guidance(pos, 100_000.0, {}, oo)
     assert not any("liquidarían" in m for _, m in g["messages"])
     assert any("98,000" in m for _, m in g["messages"])
+
+
+def test_position_lines_and_detection(tmp_path):
+    from btcintel.risk import position_lines
+    pos = {"symbol": "BTCUSDT", "amt": -0.02, "entry": 100_000.0, "liq": 109_000.0}
+    oo = [{"type": "STOP_MARKET", "side": "BUY", "stopPrice": 101_000}, {"type": "TAKE_PROFIT_MARKET", "side": "BUY", "stopPrice": 97_000},
+          {"type": "STOP_MARKET", "side": "SELL", "stopPrice": 90_000}]
+    k = [x["kind"] for x in position_lines(pos, oo)]
+    assert k == ["entrada", "stop", "objetivo", "liquidacion"]
+    assert position_lines(None, oo) == []
+
+    from btcintel.config import Settings
+    from btcintel.engine import Engine
+
+    class Acc:
+        configured, state = True, {}
+
+        def public(self):
+            return self.state
+
+    cfg = Settings()
+    cfg.db_path = tmp_path / "e.sqlite"
+    e = Engine(cfg)
+    e.account, e.price = Acc(), 100_000.0
+    fired = []
+    e.alerts.fire = lambda a, *x: fired.append(a["text"])
+    e.account.state = {"status": "ok", "positions": [], "open_orders": []}
+    e._detect_position_changes(0)                      # primera lectura: solo memoriza
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": []}
+    e._detect_position_changes(1)
+    assert "nueva operación SHORT" in fired[-1] and "No tiene stop" in fired[-1]
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": oo}
+    e._detect_position_changes(2)
+    assert "101,000" in fired[-1]
+    e._detect_position_changes(3)
+    assert len(fired) == 2                              # sin cambios: sin aviso repetido
+    e.account.state = {"status": "ok", "positions": [], "open_orders": []}
+    e._detect_position_changes(4)
+    assert "se cerró" in fired[-1]

@@ -135,7 +135,7 @@ class SimFeed:
 
 
 class SimAccount:
-    """Cuenta DEMO (sintética) para probar la interfaz sin Binance: una posición larga ficticia sin stop."""
+    """Cuenta DEMO (sintética) para probar la interfaz sin Binance: una posición larga ficticia con stop y objetivo."""
     configured = True
 
     def __init__(self, engine: Engine):
@@ -159,7 +159,11 @@ class SimAccount:
                 "positions": [{"symbol": "BTCUSDT", "amt": amt, "entry": self.entry, "mark": px, "pnl": round(pnl, 2),
                                "liq": liq, "notional": round(amt * px, 2), "leverage": lev, "margin_type": "isolated",
                                "margin": round(amt * self.entry / lev, 2)}],
-                "open_orders": [], "trades": [{"t": int(time.time() * 1000) - 600_000, "side": "BUY", "price": self.entry,
+                "open_orders": [{"type": "STOP_MARKET", "side": "SELL", "price": 0.0, "stopPrice": round(self.entry * 0.99, 1),
+                                 "qty": 0.0, "reduceOnly": True, "closePosition": True},
+                                {"type": "TAKE_PROFIT_MARKET", "side": "SELL", "price": 0.0,
+                                 "stopPrice": round(self.entry * 1.02, 1), "qty": 0.0, "reduceOnly": True,
+                                 "closePosition": True}], "trades": [{"t": int(time.time() * 1000) - 600_000, "side": "BUY", "price": self.entry,
                                                "qty": amt, "pnl": 0.0, "fee": 0.04, "fee_asset": "USDT"}],
                 "income": [{"t": int(time.time() * 1000) - 600_000, "type": "COMMISSION", "amount": -0.04, "asset": "USDT",
                             "symbol": "BTCUSDT"}]}
