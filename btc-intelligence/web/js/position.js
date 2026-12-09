@@ -43,8 +43,14 @@ const PosTool = (() => {
     const usd = (v) => `${v >= 0 ? "+" : "−"}$${nf(Math.abs(v), 0)}`;
     const risk = Math.abs(b.entry - b.sl), rr = risk > 0 ? Math.abs(b.tp - b.entry) / risk : null, rr2 = b.tp2 && risk > 0 ? Math.abs(b.tp2 - b.entry) / risk : null;
     const head0 = b.head || "Entrar", head = head0.includes("→") ? head0 : `${head0} ${nf(b.entry)}`, L = [];
+    const full = typeof LY === "undefined" || LY.get("objLbl");     // apagado: etiquetas de ganancia mínimas y discretas
+    if (!full) {
+      if (b.tp2) L.push({ k: "tp2", g: 1, soft: 1, t: `G2 ${nf(b.tp2)}` });
+      L.push({ k: "tp", g: 1, soft: 1, t: `G${b.tp2 ? "1" : ""} ${nf(b.tp)}` });
+    } else {
     if (b.tp2) L.push({ k: "tp2", g: 1, t: narrow ? `Ganancia 2 ${nf(b.tp2)} ${pc(b.tp2)} ${usd(m.g2)}` : `Ganancia 2: ${nf(b.tp2)} (${pc(b.tp2)}) · ${usd(m.g2)}${r.tp2 ? " · " + r.tp2 : ""}` });
     L.push({ k: "tp", g: 1, t: narrow ? `Ganancia ${b.tp2 ? "1 " : ""}${nf(b.tp)} ${pc(b.tp)} ${usd(m.g1)}` : `Ganancia${b.tp2 ? " 1" : ""}: ${nf(b.tp)} (${pc(b.tp)}) · ${usd(m.g1)}${r.tp1 ? " · " + r.tp1 : ""}` });
+    }
     L.push({ k: "entry", g: 0, t: narrow ? `${head}` : `${head} · ganas ${rr == null ? "—" : rr.toFixed(1)}× lo que arriesgas · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
     L.push({ k: "sl", g: -1, t: narrow ? `Salir si pierde ${nf(b.sl)} ${pc(b.sl)} ${usd(-m.loss)}` : `Salir si pierde: ${nf(b.sl)} (${pc(b.sl)}) · ${usd(-m.loss)}${r.stop ? " · " + r.stop : ""}` });
     return L;
@@ -69,6 +75,7 @@ const PosTool = (() => {
     ctx.font = `600 10px ${FONT}`;
     L.forEach((l) => {
       const tw = ctx.measureText(l.t).width + 10, lx = Math.max(4, Math.min(Math.max(x0, 0) + 6, width - tw - 54));
+      if (l.soft) { ctx.save(); ctx.globalAlpha = .55; pill(ctx, lx, l.y, l.t, "rgba(22,199,132,.35)", "#cfeee0"); ctx.restore(); return; }
       pill(ctx, lx, l.y, l.t, l.g > 0 ? "rgba(22,199,132,.95)" : l.g < 0 ? "rgba(240,70,90,.95)" : "rgba(40,46,58,.96)", l.g > 0 ? "#06140d" : "#fff");
     });
     // agarraderas (dedo) junto al borde derecho de la caja

@@ -46,7 +46,7 @@ const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit
 const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles (como Binance)"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
-      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
+      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de Ganancia 1 y 2"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
     ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Proyección (abanico de precio)"],
       ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
@@ -228,7 +228,7 @@ function rebuildLines() {
   const p = state.advice && state.advice.plan;
   if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
     const t = state.advice.action === "VIGILAR" ? " ?" : "";
-    for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrar", 0], [p.stop, "rgba(240,70,90,.75)", "Salir si pierde", 0], [p.tp1, "rgba(22,199,132,.7)", "Ganancia 1", 1], [p.tp2, "rgba(22,199,132,.7)", "Ganancia 2", 0]])
+    for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrar", 0], [p.stop, "rgba(240,70,90,.75)", "Salir si pierde", 0], [p.tp1, "rgba(22,199,132,.45)", LY.get("objLbl") ? "Ganancia 1" : "G1", 1], [p.tp2, "rgba(22,199,132,.45)", LY.get("objLbl") ? "Ganancia 2" : "G2", 0]])
       if (v) it.push({ price: v, color: col, w: 1, dash: d ? [4, 4] : [], label: `${lb}${t} ${f0(v)}`, pr: 60, tip: `Plan del asistente: ${lb.toLowerCase()} ${f0(v)}` });
   }
   if (LY.get("sr")) {
