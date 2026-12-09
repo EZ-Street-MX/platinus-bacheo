@@ -228,7 +228,8 @@ def test_partial_stop_coverage_excludes_stop_limits_and_other_position():
     assert guidance["stop_coverage"]["qty_btc"] == 0.004
     assert guidance["stop_coverage"]["pct"] == 40
     assert guidance["stop_coverage"]["complete"] is False
-    assert any(kind == "info" and "0.004 de 0.01 BTC (40 %)" in msg for kind, msg in guidance["messages"])
+    assert any(kind == "info" and "40 % de tu posición" in msg for kind, msg in guidance["messages"])
+    assert not any("0.004" in msg or "0.01 BTC" in msg for _, msg in guidance["messages"])
     assert not any("BTC" in msg for kind, msg in guidance["messages"] if kind in ("peligro", "riesgo"))
 
     orders.append({"type": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 97_000, "closePosition": True})
@@ -247,6 +248,18 @@ def test_short_market_stops_at_or_beyond_liquidation_do_not_count():
     coverage = position_guidance(pos, 100_000, {}, orders)["stop_coverage"]
     assert coverage["qty_btc"] == 0.008 and coverage["pct"] == 40
     assert position_guidance(pos, 100_000, {}, orders[1:])["stop_coverage"]["pct"] == 0
+
+
+@pytest.mark.parametrize(("qty", "mark", "liquidation", "distance"), [
+    (0.02, 97_000, 95_000, "2.1 %"),
+    (-0.02, 103_000, 105_000, "1.9 %"),
+])
+def test_liquidation_distance_uses_position_mark(qty, mark, liquidation, distance):
+    pos = {"amt": qty, "entry": 100_000, "mark": mark, "liq": liquidation}
+    g = position_guidance(pos, 100_000, {}, [])
+    assert ("peligro", f"Liquidación a {distance} del precio de marca.") in g["messages"]
+    unknown = position_guidance(pos | {"mark": None}, 100_000, {}, [])
+    assert ("info", "Distancia a liquidación pendiente de verificar: falta el precio de marca.") in unknown["messages"]
 
 
 def test_unknown_stop_quantity_or_closing_intent_remains_unverified():

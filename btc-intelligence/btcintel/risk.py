@@ -203,14 +203,12 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
     else:
         msgs.append(("info", "Hay una orden trailing stop con precio de disparo variable."))
     if has_stop and coverage["pct"] is not None:
-        qty = f'{coverage["qty_btc"]:.8f}'.rstrip("0").rstrip(".")
-        total = f'{coverage["position_qty_btc"]:.8f}'.rstrip("0").rstrip(".")
         pct = f'{coverage["pct"]:g}'
         qualifier = " verificable" if coverage["incomplete_data"] else ""
-        comparison = (" a precios previos al nivel de liquidación" if coverage["liquidation_price_available"] else
+        comparison = (" al comparar niveles con la liquidación" if coverage["liquidation_price_available"] else
                       " con nivel de liquidación desconocido")
-        msgs.append(("info", f"Cobertura nominal{qualifier} de stops de mercado{comparison}: "
-                             f"{qty} de {total} BTC ({pct} %). El disparo y el precio de ejecución pueden variar."))
+        msgs.append(("info", f"Cobertura nominal{qualifier} de stops de mercado{comparison}: {pct} % de tu posición. "
+                             "El disparo y el precio de ejecución pueden variar."))
     elif has_stop:
         msgs.append(("info", "No se pudo verificar cuánto de tu posición cubren los stops de mercado."))
     against = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("bajista" if side > 0 else "alcista")
@@ -222,11 +220,18 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
         msgs.append(("ok", "Las señales siguen a favor de tu posición."))
     else:
         msgs.append(("info", "Señales mixtas: respeta tu stop y no agregues más."))
-    if pos.get("liq"):
-        d = abs(price - pos["liq"]) / price * 100
-        if d < 3:
-            msgs.append(("peligro", f"Estás a solo {d:.1f}% de tu precio de liquidación ({pos['liq']:,.0f})."))
-        lev_note = f"Liquidación a {d:.1f}% del precio actual."
+    mark, liquidation = pos.get("mark") or 0.0, pos.get("liq") or 0.0
+    if 0 < liquidation < math.inf:
+        if 0 < mark < math.inf:
+            distance = (mark - liquidation) * side / mark * 100
+            if distance <= 0:
+                lev_note = "El precio de marca alcanzó o cruzó el nivel de liquidación informado."
+            else:
+                lev_note = f"Liquidación a {distance:.1f} % del precio de marca."
+            msgs.append(("peligro" if distance < 3 else "info", lev_note))
+        else:
+            lev_note = "Distancia a liquidación pendiente de verificar: falta el precio de marca."
+            msgs.append(("info", lev_note))
     return {"side": side, "has_stop": has_stop, "suggested_stop": stop_sug, "stop_reason": why, "messages": msgs,
             "liq_note": lev_note, "stop_coverage": coverage}
 
