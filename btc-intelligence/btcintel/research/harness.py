@@ -18,6 +18,7 @@ DAY_MS = 86_400_000
 FEE_TAKER = 0.0005   # 0.05 % por lado (Binance USD-M taker, nivel base)
 SLIP = 0.0001        # 0.01 % por lado, supuesto explícito (no medido)
 COST = FEE_TAKER + SLIP
+FEE_MAKER = 0.0002   # 0.02 % por lado (Binance USD-M maker, nivel base); sin slippage (supuesto optimista, ver docs)
 SP_MIN, SP_MAX = 0.003, 0.03
 
 
@@ -51,6 +52,18 @@ def synthetic_1m(days: int = 120, seed: int = 3, drift: float = 0.0) -> list[Bar
     t0 = 1_700_000_000_000 - 1_700_000_000_000 % DAY_MS
     return [Bar(int(t0 + k * 60_000), float(o[k]), float(h[k]), float(l[k]), float(c[k]), float(v[k]), float(bv[k]))
             for k in range(n)]
+
+
+def limit_fill(m: Market, t: int, d: int, limit_px: float, n_bars: int) -> int | None:
+    """Entrada límite: índice 1m (en m.a1) de la primera vela con t_apertura >= t, dentro de `n_bars` velas, cuyo rango CRUZA el límite
+    (long: low < limit; short: high > limit; toque estricto, conservador). None si expira sin fill. El costo es maker (FEE_MAKER)."""
+    a = m.a1
+    j0 = int(np.searchsorted(a["t"], t, side="left"))
+    j1 = min(j0 + n_bars, len(a["t"]))
+    if j0 >= j1:
+        return None
+    hit = (a["l"][j0:j1] < limit_px) if d > 0 else (a["h"][j0:j1] > limit_px)
+    return j0 + int(np.argmax(hit)) if hit.any() else None
 
 
 def sim(m: Market, t: int, d: int, sp: float, tpp: float, horizon_h: int = 48, cost: float = COST) -> dict | None:
