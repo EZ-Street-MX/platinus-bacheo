@@ -5,7 +5,7 @@ const LC = window.LightweightCharts;
 const TF_MS = { "5s": 5e3, "15s": 15e3, "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 36e5 };
 const TZ = -new Date().getTimezoneOffset() * 60; // las gráficas muestran hora local
 const C = { up: "#16c784", down: "#f0465a", warn: "#f5b80b", muted: "#8a93a3", line: "#262c36" };
-const state = { tf: "5m", advice: null, expert: localStorage.getItem("expert") === "1", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
+const state = { tf: "5m", times: [], advice: null, expert: localStorage.getItem("expert") === "1", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
   priceLines: [], markers: [], heat: [], lastPrice: null, snap: null, open24: null, alertsSeen: new Set() };
 
 // Intl.NumberFormat cacheado por decimales (toLocaleString en cada llamada era el mayor costo de CPU).
@@ -39,6 +39,8 @@ function patchList(el, htmls, empty) {
   el._m = nm; el._h = undefined;
 }
 const ct = (tms) => Math.floor(tms / 1000) + TZ;
+// Bus mínimo para los módulos de web/js/*.js (herramientas de la gráfica): app.js emite, los módulos escuchan.
+const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit(n, a) { for (const f of this.h[n] || []) { try { f(a); } catch (e) { console.error(e); } } } };
 
 /* ---------------- gráfica de velas + CVD ---------------- */
 const chart = LC.createChart($("chart"), {
@@ -58,10 +60,10 @@ const ema21S = chart.addSeries(LC.LineSeries, lineOpts("#f5b80b"));
 let cvdS = null;   // panel CVD: solo en modo experto (se crea/elimina para no dejar un panel vacío)
 function ensureCvd(on) {
   if (on && !cvdS) {
-    cvdS = chart.addSeries(LC.LineSeries, { color: "#5ad8e6", lineWidth: 2, priceLineVisible: false, title: "CVD" }, 1);
+    cvdS = chart.addSeries(LC.LineSeries, { color: "#5ad8e6", lineWidth: 2, priceLineVisible: false, title: "CVD" }, chart.panes().length);
     cvdS.setData(state.cvdData || []);
-    try { chart.panes()[1].setHeight(120); } catch (e) { /* */ }
   } else if (!on && cvdS) { chart.removeSeries(cvdS); cvdS = null; }
+  bus.emit("panes");
 }
 const markersApi = LC.createSeriesMarkers ? LC.createSeriesMarkers(candles, []) : null;
 
@@ -104,12 +106,13 @@ async function loadChart(tf, opts = {}) {
   }
   state.cvdBase = cum; state.ema9 = a9; state.ema21 = a21; state.vw = { day, pv, vv };
   state.lastBar = rows[rows.length - 1];
-  state.cvdData = cvd;
+  state.cvdData = cvd; state.times = cd.map((x) => x.time);
   candles.setData(cd); volume.setData(vd); if (cvdS) cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
   updateLiveIndicators(state.lastBar);
   refreshMarkers();
   if (opts.keep && !atRT && vis) { try { ts.setVisibleRange(vis); } catch (e) { /* */ } }
   else ts.scrollToRealTime();
+  bus.emit("loaded", { tfChanged });
 }
 
 function updateLiveIndicators(b) {
@@ -135,7 +138,10 @@ function onLiveBar(b) {
     else { state.vw.pv += (lb.h + lb.l + lb.c) / 3 * lb.v; state.vw.vv += lb.v; }
   }
   state.lastBar = b;
-  try { candles.update(candle(b)); volume.update(volBar(b)); updateLiveIndicators(b); } catch (e) { loadChart(state.tf, { keep: true }); }
+  try {
+    candles.update(candle(b)); volume.update(volBar(b)); updateLiveIndicators(b);
+    const tt = ct(b.t), T = state.times; if (!T.length || T[T.length - 1] < tt) { T.push(tt); bus.emit("newbar"); }
+  } catch (e) { loadChart(state.tf, { keep: true }); }
 }
 
 function setLevels(sig) {
@@ -451,6 +457,7 @@ function onSnapshotRender(s) {
   }
   renderContext(s.contexto);
   syncLevelLines();
+  bus.emit("snap", s);
   renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);
 }
 
@@ -738,6 +745,7 @@ function connect() {
     if (m.type === "live") { pend.live = m; schedule(); }
     else if (m.type === "book") { pend.book = m.book; schedule(); }
     else if (m.type === "snapshot") { pend.snap = m.data; schedule(); }
+    else if (m.type === "fp" || m.type === "trade_big" || m.type === "liq" || m.type === "oi") bus.emit("ws", m);
     else if (m.type === "alert") { toast(m.alert); loadAlerts(); if (m.alert.type === "asistente") { beep(m.alert.dir); loadAdvisor(); } }
   };
   w.onclose = () => { if (ws === w) scheduleRetry(); };
@@ -796,7 +804,7 @@ function setExpert(on) {
   state.expert = on; localStorage.setItem("expert", on ? "1" : "0");
   document.body.classList.toggle("expert", on); $("expertToggle").checked = on;
   [ema9S, ema21S, vwapS].forEach((x) => x.applyOptions({ visible: on }));
-  ensureCvd(on); refreshMarkers();
+  bus.emit("mode", on); refreshMarkers();
   showTab("assist");
   setLevels(state.snap?.signals?.["15m"]);
   syncLevelLines();
