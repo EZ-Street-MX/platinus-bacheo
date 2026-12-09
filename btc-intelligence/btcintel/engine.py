@@ -508,6 +508,13 @@ class Engine:
             return None
         return {"p_obj1": round(t["obj1"]["prob"] * 100), "p_stop": round(t["stop"]["prob"] * 100), "horizonte": "1h", "calibrado": True}
 
+    def _sigma_pp(self, now: int, horizonte_min: int) -> float | None:
+        """sigma del horizonte de primer_paso (HAR de su tabla, sin factor conformal; NO rangecast) con velas 1m cerradas."""
+        from . import primer_paso as pp
+        a = self.series[60_000].arrays(last=3000)
+        ok = a["t"] + 60_000 <= now
+        return pp.sigma_horizonte({k: a[k][ok] for k in ("t", "h", "l", "c")}, horizonte_min, self.cfg.symbol)
+
     def analizar(self, now: int | None = None) -> dict:
         """Recalcula YA (sin esperar cierre de 15 m ni permanencia) y deja el plan fijo en self.plan_boton."""
         now = now or now_ms()
@@ -525,7 +532,8 @@ class Engine:
             dn.append((h1["min"][1], "cuantil 50 % del mínimo 1h"))
         plan = az.analizar(float(self.price), self.direction, self.orderflow, self.micro, self._atr5(now),
                            2 * (self.cfg.fee_bps + self.cfg.slippage_bps), up, dn, self.auto_size,
-                           (lambda tp1, st: self._prob_rango(now, tp1, st)), now, self._fb_pesos())
+                           (lambda tp1, st: self._prob_rango(now, tp1, st)), now, self._fb_pesos(),
+                           sigma_fn=lambda h: self._sigma_pp(now, h))
         if plan.get("disponible"):
             plan["recorrido"] = sem
             if sem and sem.get("color") == "rojo":

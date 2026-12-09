@@ -767,6 +767,7 @@ function planRender() {
   const gp = da && bu ? `Desde el precio de ahora: ganas ${dm(da.gana_tp1_pct)} si sale bien · pierdes ${dm(da.pierde_stop_pct)} si sale mal`
     : da ? `Desde el precio de ahora: ganas ${pctS(da.gana_tp1_pct)} si sale bien · pierdes ${pctS(-da.pierde_stop_pct)} si sale mal`
     : bu ? `Ganas ${md(bu.ganancia_usdt)} si sale bien · pierdes ${md(bu.perdida_usdt)} si sale mal${bu.sin_cuenta ? ` <small class="muted">(con 100 USDT)</small>` : ""}` : `Ganas ${rrb.toFixed(1)} por cada 1 que arriesgas`;
+  const pt = (da && da.prob_tp1) || null, ptTxt = pt && pt.prob != null ? `<p class="pc-gp muted small">Prob. de tocar objetivo 1 antes que el stop (próx. ${pt.horizonte_min} min): <b>${Math.round(pt.prob * 100)} %</b> · histórico calibrado, error ±${fmt(pt.calibracion_error_pp, 0)} pp <span title="${esc(pt.fuente || "")}">(no predice la dirección)</span></p>` : "";
   const fu = p.fuertes || {}, fuTxt = `Piso importante: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "no hay cerca"}</b> · Techo importante: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "no hay cerca"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin" : ""}`;
   el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
@@ -776,6 +777,7 @@ function planRender() {
     <div class="pc-chips"><span class="chip ${v[0]}">${{ ok: "🟢", mid: "🟡", bad: "🔴" }[v[0]]} <b>${v[1]}</b></span>
       <span class="chip">Confianza: <b>${esc(fz)}</b></span></div>
     <p class="pc-gp">${gp}</p>
+    ${ptTxt}
     <div class="pc-state">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
     <p class="pc-fuertes">${fuTxt}</p>
     <p class="pc-proy" id="planProy" hidden></p>

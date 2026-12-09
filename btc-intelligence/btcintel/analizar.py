@@ -12,6 +12,11 @@ Puro y determinista: mismas entradas -> mismo plan. Solo numpy-free (listas/dict
 """
 from __future__ import annotations
 
+import time
+
+VIDA_PLAN_MIN = 60                # vida típica del plan (stop ~1-3 ATR 5m, objetivo en ~1 h); expira a las 4 h en feedback
+HORIZ_CALIBRADOS = (15, 60, 240)   # horizontes (min) de btcintel/validated/primer_paso.json
+
 UMBRAL_INCL = 0.05          # |puntaje| por debajo: sin inclinación -> plan condicional de dos lados
 FUERZA = ((0.45, "fuerte"), (0.20, "media"), (0.0, "débil"))
 W_SESGO, W_FLUJO = 0.6, 0.4
@@ -189,9 +194,10 @@ def _entrada(d: int, px: float, zonas: list[dict], atr: float) -> tuple[float, s
 
 def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict | None, atr5: float | None, costo_bps: float,
              extras_up: list[tuple[float, str]] | None = None, extras_dn: list[tuple[float, str]] | None = None,
-             size_fn=None, prob_fn=None, now_ms: int = 0, pesos: tuple[float, float] | None = None) -> dict:
+             size_fn=None, prob_fn=None, now_ms: int = 0, pesos: tuple[float, float] | None = None, sigma_fn=None) -> dict:
     """extras_up/dn: niveles (precio, etiqueta) arriba/abajo del precio (nivel clave, cuantil 50 % del rango 1h...) para el obj. 2.
-    size_fn(entry, stop, tp1, tp2) -> dict (engine.auto_size). prob_fn(tp1, stop) -> {"p_obj1", "p_stop"} calibradas o None."""
+    size_fn(entry, stop, tp1, tp2) -> dict (engine.auto_size). prob_fn(tp1, stop) -> {"p_obj1", "p_stop"} calibradas o None.
+    sigma_fn(horizonte_min) -> sigma log de primer_paso.sigma_horizonte (sin factor conformal) o None; alimenta `prob_tp1`."""
     if not px or px != px:
         return {"disponible": False, "motivo": "Aún no hay precio."}
     zonas = _zonas(micro)
@@ -256,6 +262,16 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
             out["prob"] = prin.get("prob")
         except Exception:  # noqa: BLE001
             out["prob"] = None
+    if sigma_fn:
+        hz = horizonte_plan()
+        try:
+            sg = sigma_fn(hz)
+        except Exception:  # noqa: BLE001 — accesorio
+            sg = None
+        for e in escs:
+            e["sigma_h"] = round(sg, 6) if sg else None
+            e["prob_tp1"] = prob_tp1(e, e["entry"] if e["tipo"] != "mercado" else px, sg, hz, now_ms)
+        out["prob_tp1"] = prin.get("prob_tp1")
     for e in escs:
         if e["rr1"] < 1.0:
             out["advertencias"].append(f"{e['dir_name']}: R:R neto {e['rr1']:.2f} (<1): los costos ({e['costo_pct']:.2f} % ida y vuelta) pesan mucho frente al recorrido.")
@@ -271,14 +287,38 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
     return out
 
 
-def desde_aqui(e: dict, px: float) -> dict:
+def horizonte_plan() -> int:
+    """Horizonte calibrado (15, 60 o 240 min) más cercano a la vida típica del plan (VIDA_PLAN_MIN)."""
+    return min(HORIZ_CALIBRADOS, key=lambda h: abs(h - VIDA_PLAN_MIN))
+
+
+def prob_tp1(e: dict, px: float, sigma: float | None, horizonte_min: int, now_ms: int = 0, simbolo: str = "BTCUSDT") -> dict | None:
+    """P(tocar obj. 1 antes que el stop) calibrada (primer_paso) desde `px`. None si falta sigma/calibración (no se muestra).
+    NO es una predicción de dirección. Hora UTC: la de now_ms (o la actual)."""
+    if not sigma or not e.get("tp1") or not e.get("stop"):
+        return None
+    from . import primer_paso as pp
+    hora = int(now_ms // 3_600_000 % 24) if now_ms else time.gmtime().tm_hour
+    try:
+        r = pp.prob_tp_antes_stop(px, e["tp1"], e["stop"], "long" if e["dir"] > 0 else "short", sigma, horizonte_min,
+                                  simbolo=simbolo, hora_utc=hora)
+    except Exception:  # noqa: BLE001
+        return None
+    if r.get("prob") is None:
+        return None
+    return {"prob": r["prob"], "horizonte_min": horizonte_min, "n_hist": r["n_hist"],
+            "calibracion_error_pp": r["calibracion_error_pp"], "fuente": r["fuente"]}
+
+
+def desde_aqui(e: dict, px: float, now_ms: int = 0) -> dict:
     """Con el precio ACTUAL: % que ganarías en obj. 1 / obj. 2, % que perderías en el stop y R:R neto restante a obj. 1.
     No sustituye a `rr1`/`vale` (congelados al crear el plan)."""
     d = e["dir"]
     cost = px * float(e.get("costo_pct") or 0) / 100
     gana1, gana2, pierde = d * (e["tp1"] - px), d * (e["tp2"] - px), d * (px - e["stop"])
     rr = round((gana1 - cost) / (max(pierde, 0.0) + cost), 2) if (max(pierde, 0.0) + cost) > 0 else None
-    return {"precio": round(px, 1), "gana_tp1_pct": round(gana1 / px * 100, 3), "gana_tp2_pct": round(gana2 / px * 100, 3),
+    return {"prob_tp1": prob_tp1(e, px, e.get("sigma_h"), (e.get("prob_tp1") or {}).get("horizonte_min") or horizonte_plan(), now_ms),
+            "precio": round(px, 1), "gana_tp1_pct": round(gana1 / px * 100, 3), "gana_tp2_pct": round(gana2 / px * 100, 3),
             "pierde_stop_pct": round(max(pierde, 0.0) / px * 100, 3), "rr1_actual": rr,
             "vale_actual": vale_de(rr) if rr is not None and gana1 > 0 else "no"}
 
@@ -321,7 +361,7 @@ def seguir(plan: dict | None, px: float, close5: float | None = None, now_ms: in
                 e["estado"], e["t_obj1"] = "obj1", now_ms
     for e in escs:
         if e["estado"] != "cancelado":
-            e["desde_aqui"] = desde_aqui(e, px)
+            e["desde_aqui"] = desde_aqui(e, px, now_ms)
     plan["vale_congelado"] = True
     act = [e for e in escs if e["estado"] != "cancelado"]
     fin = [e for e in act if e["estado"] in ("stop", "obj1", "obj2")]

@@ -115,3 +115,38 @@ def test_api_analizar_sim(tmp_path, monkeypatch):
         assert p.get("prob") is None                            # sim: rangecast no aplica (no hay validación real)
         assert c.get("/api/snapshot").json()["analisis"]["id"] == p["id"]    # queda fijo en el snapshot
         assert c.post("/api/analizar").json()["modo"] in ("direccional", "condicional")
+
+
+# ---- prob_tp1 (primer_paso calibrado; no es dirección) ----
+def test_prob_tp1_campo_y_none():
+    from btcintel import primer_paso as pp
+    if not pp.cargar():
+        pytest.skip("sin tabla primer_paso")
+    for hz in az.HORIZ_CALIBRADOS:
+        assert hz in (15, 60, 240)
+    assert az.horizonte_plan() == 60
+    e = run(0.9, sigma_fn=lambda h: 0.003)["escenarios"][0]
+    assert "prob_tp1" in e and "sigma_h" in e
+    pt = e["prob_tp1"]
+    assert pt is not None and 0 < pt["prob"] < 1 and pt["horizonte_min"] == 60
+    assert az.desde_aqui(e, PX, 1)["prob_tp1"]["prob"] == pt["prob"]
+    if True:
+        assert set(pt) == {"prob", "horizonte_min", "n_hist", "calibracion_error_pp", "fuente"}
+
+
+def test_prob_tp1_none_sin_sigma_y_sin_romper():
+    out = run(0.9)                                   # sin sigma_fn: campo ausente, resto intacto
+    assert "prob_tp1" not in out and out["escenarios"][0]["rr1"] > 0
+    out = run(0.9, sigma_fn=lambda h: None)
+    assert out["prob_tp1"] is None and out["escenarios"][0]["prob_tp1"] is None
+    out = run(0.9, sigma_fn=lambda h: 1 / 0)         # fallo del proveedor: se omite
+    assert out["prob_tp1"] is None
+
+
+def test_prob_tp1_recalcula_en_desde_aqui():
+    out = run(0.9, sigma_fn=lambda h: 0.003)
+    e = out["escenarios"][0]
+    da = az.desde_aqui(e, PX)
+    assert "prob_tp1" in da and "gana_tp1_pct" in da
+    assert az.desde_aqui({**e, "sigma_h": None}, PX)["prob_tp1"] is None
+    assert az.desde_aqui(e, e["tp1"] + 1)["prob_tp1"] is None      # ya pasó el objetivo
