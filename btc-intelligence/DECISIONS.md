@@ -108,3 +108,12 @@
     tendencia, mezcla ETH), walk-forward con embargo, bootstrap por bloques de días, Bonferroni, últimos 12 meses intocables.
     La combinación ganó en pinball (−0.4 %) pero falló la cobertura 0.78–0.82 (ETH 5m 0.777) en la prueba final → se queda C0.
     Un v3 (estacionalidad + escalas) requiere nuevo pre-registro y datos posteriores a 2026-11; no relajar el gate a posteriori.
+34. **Primer paso calibrado (tp antes que stop)** (docs/research/primer_paso.md, `btcintel/research/primer_paso_bt.py`,
+    módulo `btcintel/primer_paso.py`, tabla `btcintel/validated/primer_paso.json`). La fórmula de paseo aleatorio con sigma HAR
+    está descalibrada 10-12 pp (sobrestima); la tabla empírica por (H, k_tp, k_stop) en unidades de sigma_H calibra < 2 pp en el
+    holdout 2025-12..2026-11 (BTC/ETH, 15/60/240 min). Hora UTC 12-16 descalibra (hasta 8 pp): se usa tabla tercil-sigma×4 h
+    solo donde pasó el holdout, si no prob=None. Delta, zonas micro y momentum: significativos pero < 0.15 % de Brier (no se usan).
+    sigma SOLO de `primer_paso.sigma_horizonte` (HAR re-ajustado sin bloques RV=0). **Bug detectado en rangecast** (no corregido
+    aquí): bloques RV=0 → log(EPS) en el HAR; el modelo 15m validado tiene smear 20.9 (sigma ~4x), 1h smear 4.2. Para el
+    desarrollador: en `rangecast.fit`/`volmodel.fit_har` excluir filas con y o features <= 1e-12 (ver `primer_paso_bt.limpio`) y
+    re-validar. Integración pendiente (coordinador): analizar.py mostrará prob con n_hist y calibracion_error_pp.

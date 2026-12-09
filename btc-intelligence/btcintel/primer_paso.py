@@ -1,0 +1,139 @@
+"""Probabilidad CALIBRADA de primer paso: ¿toca el objetivo (tp) antes que el stop dentro del horizonte? (NO da dirección).
+
+Método y validación: docs/research/primer_paso.md (`btcintel/research/primer_paso_bt.py`). Distancias en unidades de
+sigma_H = sigma del HAR de `rangecast` para el MISMO horizonte (log-precio). La probabilidad sale de la tabla empírica
+(frecuencias reales por par k_tp × k_stop, BTC/ETH, entrenada hasta el inicio del holdout) en btcintel/validated/primer_paso.json;
+entre nodos se interpola el residuo respecto a la fórmula teórica de barrera doble (Brown sin deriva). Fuera de la rejilla
+validada, sin tabla o con calibración del holdout >= 3 pp: prob=None (no se inventa). Función pura; solo numpy.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+TABLA = Path(__file__).parent / "validated" / "primer_paso.json"
+MAX_ERR_PP = 3.0
+_CACHE: dict = {}
+
+
+def p_barrera(a: float, b: float, var_t: float = 1.0, n_terms: int = 400) -> float:
+    """P(Brown sin deriva toca +a antes que -b, dentro de varianza total var_t). a, b > 0 en las mismas unidades que sqrt(var_t)."""
+    if a <= 0 or b <= 0 or var_t <= 0:
+        raise ValueError("a, b y var_t deben ser > 0")
+    L = a + b
+    n = np.arange(1, n_terms + 1)
+    s = (2 * (-1.0) ** (n + 1) / (n * math.pi)) * np.sin(n * math.pi * b / L) * np.exp(-(n * math.pi / L) ** 2 * var_t / 2)
+    return float(min(1.0, max(0.0, b / L - s.sum())))
+
+
+def _interp_tabla(tab, kgrid, ka: float, kb: float) -> float:
+    """Bilineal en (log k_tp, log k_stop) del residuo tabla - teórico; se suma el teórico en el punto. None fuera de rejilla."""
+    g = np.log(np.asarray(kgrid, float))
+    x, y = math.log(ka), math.log(kb)
+    if not (g[0] - 1e-9 <= x <= g[-1] + 1e-9 and g[0] - 1e-9 <= y <= g[-1] + 1e-9):
+        return None
+    tab = np.asarray(tab, float)
+    res = tab - np.array([[p_barrera(a, b) for b in kgrid] for a in kgrid])
+    i = int(np.clip(np.searchsorted(g, x) - 1, 0, len(g) - 2))
+    j = int(np.clip(np.searchsorted(g, y) - 1, 0, len(g) - 2))
+    u = (x - g[i]) / (g[i + 1] - g[i])
+    v = (y - g[j]) / (g[j + 1] - g[j])
+    r = (1 - u) * (1 - v) * res[i, j] + u * (1 - v) * res[i + 1, j] + (1 - u) * v * res[i, j + 1] + u * v * res[i + 1, j + 1]
+    return float(min(1.0, max(0.0, p_barrera(ka, kb) + r)))
+
+
+def cargar(path: Path | None = None) -> dict | None:
+    p = Path(path or TABLA)
+    if p not in _CACHE:
+        try:
+            _CACHE[p] = json.loads(p.read_text())
+        except Exception:  # noqa: BLE001
+            _CACHE[p] = None
+    return _CACHE[p]
+
+
+def _err_bin(fiab: dict, p: float) -> float | None:
+    b = f"{min(int(p * 10), 9) / 10:.1f}-{(min(int(p * 10), 9) + 1) / 10:.1f}"
+    for r in fiab.get("bins", []):
+        if r["bin"] == b:
+            return round(100 * abs(r["p_media"] - r["freq"]), 2)
+    return None
+
+
+def sigma_horizonte(bars_1m: dict, horizonte_min: int, simbolo: str = "BTCUSDT", tabla: dict | None = None) -> float | None:
+    """sigma log del horizonte con el HAR guardado en la tabla (el MISMO usado al calibrar; sin factor conformal).
+    bars_1m: arrays t, h, l, c de velas 1m CERRADAS (>= 1 día + 5 min). None si no hay modelo o features inválidas.
+    No usar rangecast.sigma_now: su modelo 15m validado (2026-12-09) tiene smear 20.9 por bloques de RV = 0 (sigma ~4x)."""
+    from . import rangecast as rc
+    from . import volmodel as vm
+    tab = tabla if tabla is not None else cargar()
+    m = (((tab or {}).get("simbolos") or {}).get(simbolo) or {}).get("har", {}).get(str(int(horizonte_min)))
+    if not m:
+        return None
+    blk = rc.blocks({k: np.asarray(bars_1m[k], float) for k in ("t", "h", "l", "c")})
+    if len(blk["rv"]) < max(vm.WINDOWS):
+        return None
+    X = vm.har_features(blk["rv"])[-1:]
+    if not np.isfinite(X).all() or (X[0, 1:] <= math.log(1e-12)).any():
+        return None
+    return float(np.sqrt(vm.har_pred(X, m)[0] * m["h"]))
+
+
+def prob_tp_antes_stop(precio: float, tp: float, stop: float, lado: str, sigma: float | None = None,
+                       horizonte_min: int = 60, rango_pronosticado: float | None = None, simbolo: str = "BTCUSDT",
+                       hora_utc: int | None = None, tabla: dict | None = None) -> dict:
+    """P(el precio toca `tp` antes que `stop` en <= horizonte_min minutos), calibrada fuera de muestra.
+
+    sigma: sigma log del horizonte de `sigma_horizonte` (HAR de la tabla, sin factor conformal). Otra sigma = no calibrada.
+    rango_pronosticado: no validado como entrada (otro pronosticador) -> prob=None si no viene sigma.
+    hora_utc: si se da, se usa la tabla tercil-sigma × bloque 4 h cuando pasó el holdout; si no pasó y el estrato
+    (hora o tercil) de la tabla marginal tiene error >= 3 pp, prob=None (p.ej. 12-16 UTC: hasta 8 pp en el holdout).
+    Devuelve {prob, n_hist, calibracion_error_pp, fuente, ...}; prob=None con `motivo` si no hay calibración válida.
+    """
+    out = {"prob": None, "n_hist": 0, "calibracion_error_pp": None, "fuente": "primer_paso", "horizonte_min": horizonte_min}
+    lado = (lado or "").lower()
+    if lado not in ("long", "short"):
+        return {**out, "motivo": "lado debe ser 'long' o 'short'"}
+    if not (precio and tp and stop) or min(precio, tp, stop) <= 0:
+        return {**out, "motivo": "precios inválidos"}
+    if (lado == "long" and not stop < precio < tp) or (lado == "short" and not tp < precio < stop):
+        return {**out, "motivo": "tp y stop deben estar a lados opuestos del precio según el lado"}
+    if sigma is None or not sigma > 0:
+        why = "rango_pronosticado no está validado como entrada; pase sigma de rangecast" if rango_pronosticado else "falta sigma"
+        return {**out, "motivo": why}
+    tab = tabla if tabla is not None else cargar()
+    if not tab:
+        return {**out, "motivo": "sin tabla calibrada (btcintel/validated/primer_paso.json)"}
+    sm = (tab.get("simbolos") or {}).get(simbolo)
+    hm = (sm or {}).get("H", {}).get(str(int(horizonte_min)))
+    if not hm:
+        return {**out, "motivo": f"sin calibración para {simbolo} a {horizonte_min} min (válidos: {tab.get('horizontes_min')})"}
+    ka = abs(math.log(tp / precio)) / sigma
+    kb = abs(math.log(stop / precio)) / sigma
+    out.update({"k_tp": round(ka, 3), "k_stop": round(kb, 3), "p_teorica": round(p_barrera(ka, kb), 4)})
+    if hm["fiab_holdout"]["max_err_pp"] >= MAX_ERR_PP:
+        return {**out, "motivo": f"calibración holdout {hm['fiab_holdout']['max_err_pp']} pp >= {MAX_ERR_PP}"}
+    p = _interp_tabla(hm["p"], tab["k_grid"], ka, kb)
+    if p is None:
+        return {**out, "motivo": f"distancias fuera de la rejilla validada {tab['k_grid'][0]}-{tab['k_grid'][-1]} sigma"}
+    err = _err_bin(hm["fiab_holdout"], p)
+    err = err if err is not None else hm["fiab_holdout"]["max_err_pp"]
+    fuente = f"tabla empírica {simbolo} H={horizonte_min}m entrenada hasta {tab.get('entrenado_hasta')}, holdout {tab.get('holdout')}"
+    n_hist = int(hm["n_origenes"])
+    g = hm.get("g") or {}
+    if hora_utc is not None:
+        ter = int(np.searchsorted(g.get("log_sigma_cortes", [math.inf, math.inf]), math.log(sigma)))
+        hb = int(hora_utc) % 24 // 4
+        if g.get("usar"):
+            pg = _interp_tabla(g["p"][ter * 6 + hb], tab["k_grid"], ka, kb)
+            eg = max(g["err_estratos_holdout_pp"][f"tercil_sigma_{ter}"], g["err_estratos_holdout_pp"][f"hora4h_{hb}"])
+            return {**out, "prob": round(pg, 3), "n_hist": int(g.get("n_min_celda", 0)), "calibracion_error_pp": eg,
+                    "fuente": fuente + f"; estrato tercil_sigma={ter} hora={hb * 4}-{hb * 4 + 4} UTC"}
+        ea = max(hm["err_estratos_holdout_pp"][f"tercil_sigma_{ter}"], hm["err_estratos_holdout_pp"][f"hora4h_{hb}"])
+        if ea >= MAX_ERR_PP:
+            return {**out, "motivo": f"en este estrato (tercil sigma {ter}, {hb * 4}-{hb * 4 + 4} UTC) la calibración holdout es {ea} pp"}
+        err = max(err, ea)
+    return {**out, "prob": round(p, 3), "n_hist": n_hist, "calibracion_error_pp": err, "fuente": fuente}
