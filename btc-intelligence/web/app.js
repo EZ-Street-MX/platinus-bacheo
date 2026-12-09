@@ -45,15 +45,15 @@ const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit
 /* ---------------- capas de la gráfica: un interruptor por elemento dibujado (menú "Capas", estado en localStorage "layers4") ---------------- */
 const LY = (() => {
   const G = [
-    ["Esencial", [["vol", "Volumen"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
+    ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles (como Binance)"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
       ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
     ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Rango esperado (Predecir)"],
       ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
     ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
   ];
-  const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true };       // capas encendidas por defecto aunque no estén guardadas
+  const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
