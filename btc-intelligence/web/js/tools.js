@@ -305,6 +305,7 @@
   }
 
   /* cono de rango (prims.js RangeBand): visible solo con Predecir activo y snapshot.rango válido */
+  const microZ = new MicroZones(); candles.attachPrimitive(microZ); window.microRefresh = () => { microZ.zones = state.snap?.micro?.[state.tf] || []; microZ.update(); };
   const rangeBand = new RangeBand(); candles.attachPrimitive(rangeBand); setInterval(() => rangeBand.update(), 2000);
   document.addEventListener("click", () => setTimeout(() => rangeBand.update(), 300));
 

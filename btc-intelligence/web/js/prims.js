@@ -300,3 +300,23 @@ class RangeBand extends Prim {
     }
   }
 }
+
+/* ---------- soportes/resistencias intradía (snapshot.micro): cajas horizontales, solo en 1m y 5m ---------- */
+class MicroZones extends Prim {
+  constructor() { super("bottom"); this.zones = []; }
+  draw(ctx, { width }) {
+    if (!state.showMicro || !["1m", "5m"].includes(state.tf)) return;
+    for (const z of this.zones) {
+      const y1 = candles.priceToCoordinate(z.hasta), y2 = candles.priceToCoordinate(z.desde);
+      if (y1 == null || y2 == null) continue;
+      const c = z.tipo === "soporte" ? COL.buy : COL.sell, h = Math.max(3, y2 - y1), a = 0.06 + 0.22 * z.fuerza;   // opacidad = confluencia (no probabilidad de rebote)
+      ctx.fillStyle = `rgba(${c},${a})`; ctx.fillRect(0, y1, width, h);
+      ctx.strokeStyle = `rgba(${c},${0.25 + 0.5 * z.fuerza})`; ctx.lineWidth = 1; ctx.setLineDash(z.roto ? [4, 3] : []);
+      ctx.strokeRect(0, y1, width, h); ctx.setLineDash([]);
+      const f = (v) => Math.round(v).toLocaleString("en-US");
+      const txt = `${z.tipo === "soporte" ? "S" : "R"} ${f(z.desde)}–${f(z.hasta)} · ${z.razones.slice(0, 3).join("+")}${z.toques ? " ×" + z.toques : ""}${z.roto ? " (roto)" : ""}`;
+      ctx.font = `600 10px ${FONT}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      ctx.fillStyle = `rgba(${c},.95)`; ctx.fillText(txt, 6, y1 + h / 2 - (h < 12 ? 0 : 0));
+    }
+  }
+}

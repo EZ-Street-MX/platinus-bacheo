@@ -76,7 +76,7 @@ let loadSeq = 0;
 // opts.keep: resincroniza sin mover la vista si el usuario se desplazó hacia atrás (si está en tiempo real, sigue el auto-scroll).
 async function loadChart(tf, opts = {}) {
   const seq = ++loadSeq, tfChanged = tf !== state.tf;
-  state.tf = tf;
+  state.tf = tf; if (typeof renderMicro === "function") renderMicro();
   if (tfChanged) { state.lastBar = null; state.loading = true; }   // ignora velas "live" de otra temporalidad hasta cargar
   let rows;
   try { rows = await (await fetch(`/api/candles?tf=${tf}&limit=1000`)).json(); }
@@ -203,6 +203,25 @@ function renderNivelClave(c) {
 function paintNkToggle() { const b = $("nkToggle"); b.setAttribute("aria-pressed", state.showNk ? "true" : "false"); b.style.opacity = state.showNk ? "1" : ".5"; }
 $("nkToggle").onclick = () => { state.showNk = !state.showNk; localStorage.setItem("showNk", state.showNk ? "1" : "0"); paintNkToggle(); syncNkLines(); };
 paintNkToggle();
+
+/* ---- soportes 1-5m (snapshot.micro): cajas en la gráfica (prims.js) + línea en la tarjeta; solo con la gráfica en 1m/5m ---- */
+state.showMicro = localStorage.getItem("showMicro") !== "0";
+function renderMicro() {
+  const el = $("heroMicro"), z = state.snap?.micro?.[state.tf === "1m" ? "1m" : "5m"] || [], px = state.snap?.price;
+  if (window.microRefresh) window.microRefresh();
+  if (!el) return;
+  const mid = (x) => (x.desde + x.hasta) / 2, pct = (x) => (px >= x.desde && px <= x.hasta ? 0 : (px > x.hasta ? x.hasta : x.desde) / px * 100 - 100);
+  const near = (t) => z.filter((x) => x.tipo === t).sort((a, b) => Math.abs(mid(a) - px) - Math.abs(mid(b) - px))[0];
+  const s = near("soporte"), r = near("resistencia");
+  if (!px || (!s && !r)) { el.hidden = true; el.textContent = ""; return; }
+  const rg = (x) => `${fmt(x.desde, 0)}–${fmt(x.hasta, 0)} (${pct(x) > 0 ? "+" : pct(x) < 0 ? "−" : ""}${Math.abs(pct(x)).toFixed(2)} %)`;
+  el.hidden = false;
+  el.textContent = `Apoyo más cercano: ${s ? rg(s) : "sin zona clara"} · Resistencia: ${r ? rg(r) : "sin zona clara"}`;
+  const nt = document.createElement("small"); nt.className = "muted"; nt.style.cssText = "display:block;font-weight:400;opacity:.7"; nt.textContent = "Zonas de referencia (confluencia, no probabilidad): no comprobado que reboten más que al azar"; el.appendChild(nt);
+}
+function paintMicroToggle() { const b = $("microToggle"); b.setAttribute("aria-pressed", state.showMicro ? "true" : "false"); b.style.opacity = state.showMicro ? "1" : ".5"; }
+$("microToggle").onclick = () => { state.showMicro = !state.showMicro; localStorage.setItem("showMicro", state.showMicro ? "1" : "0"); paintMicroToggle(); renderMicro(); };
+paintMicroToggle();
 
 /* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; interruptor persistente ---- */
 const POS_STYLE = { entrada: ["#6ea8ff", 2, 1], stop: [C.down, 0, 2], objetivo: [C.up, 0, 1], liquidacion: ["#ff8c1a", 2, 1] };
@@ -484,7 +503,7 @@ function onSnapshotRender(s) {
     if (state.expert) setLevels(s.signals["15m"]);
   }
   renderContext(s.contexto);
-  renderNivelClave(s.contexto);
+  renderNivelClave(s.contexto); renderMicro();
   syncNkLines();
   syncLevelLines();
   bus.emit("snap", s);

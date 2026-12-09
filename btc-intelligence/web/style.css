@@ -425,3 +425,4 @@ body.posdrag{overscroll-behavior:none}
 .hero-key.near{background:rgba(245,184,11,.14);animation:nkp 1.6s ease-in-out infinite}
 .hero-key.broke{background:rgba(240,70,90,.14)}
 @keyframes nkp{50%{box-shadow:0 0 0 2px rgba(245,184,11,.35)}}
+.hero-key.micro{border-color:#6ea8ff;font-size:12px;font-weight:500}

@@ -19,6 +19,7 @@ from . import footprint as fpm
 from . import levels as lv
 from . import liqmap as lm
 from . import orderflow as of
+from .micro_levels import MicroTracker
 from . import market as mk
 from . import structure as stc
 from . import tools as tl
@@ -111,6 +112,8 @@ class Engine:
         self.of_usar = of.cargar_flag()          # data/orderflow.json {"usar","datos_reales"}: sin él el flujo solo da razones
         self.orderflow: dict | None = None
         self._of_min = 0
+        self.micro_tr = MicroTracker()
+        self.micro: dict = {}
         self.decision: dict = self.decisor.view()
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
@@ -276,6 +279,7 @@ class Engine:
             self._context_tick(now)
             self._bias_tick(now)
             self._orderflow_tick(now)
+            self._micro_tick(now)
         except Exception:  # noqa: BLE001 — contexto informativo: nunca debe romper el ciclo
             import logging
             logging.getLogger("btcintel.engine").exception("error en contexto")
@@ -373,6 +377,12 @@ class Engine:
             except Exception:  # noqa: BLE001
                 self._bias_stats = {"por_horizonte": {}, "resumen": {"n": 0, "aciertos": 0, "cambios_totales": 0}}
         self.direction = {**out, "estadisticas": self._bias_stats, "validado": bias_validated(ROOT / "data" / "bias_report.json")}
+
+    def _micro_tick(self, now: int) -> None:
+        """snapshot.micro: zonas S/R de 1m y 5m, recalculadas solo al cerrar cada vela."""
+        ab = (self.orderflow or {}).get("absorcion") or []
+        a = self.series[60_000].arrays(last=1500)
+        self.micro = self.micro_tr.update(a, now, [{"precio": z["precio"]} for z in ab], list(self.liq_real)[-2000:])
 
     def _orderflow_tick(self, now: int) -> None:
         """Features de flujo al cerrar cada vela de 1m (barato); snapshot["orderflow"]."""
@@ -716,7 +726,7 @@ class Engine:
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
-            "decision": self.decision, "orderflow": self.orderflow,
+            "decision": self.decision, "orderflow": self.orderflow, "micro": self.micro,
             "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
