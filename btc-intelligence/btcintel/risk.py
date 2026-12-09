@@ -110,16 +110,72 @@ def evaluate(margin: float, leverage: float, side: int, entry: float, stop: floa
             "liq_note": "aproximada (margen aislado)" if not liq_override else "dato de Binance"}
 
 
+def _closing_orders(pos: dict, open_orders: list[dict]) -> list[dict]:
+    closing_side = "SELL" if pos["amt"] > 0 else "BUY"
+    position_side = pos.get("positionSide") or ("LONG" if pos["amt"] > 0 else "SHORT")
+    return [o for o in open_orders if o.get("side") == closing_side
+            and (o.get("positionSide") or "BOTH") in ("BOTH", position_side)]
+
+
 def position_stops(pos: dict, open_orders: list[dict]) -> tuple[list[float], bool]:
     """Precios de stop fijo y presencia de trailing stop que cierran esta posición."""
-    side = 1 if pos["amt"] > 0 else -1
-    closing_side = "SELL" if side > 0 else "BUY"
-    position_side = pos.get("positionSide") or ("LONG" if side > 0 else "SHORT")
-    closing_orders = [o for o in open_orders if o.get("side") == closing_side
-                      and (o.get("positionSide") or "BOTH") in ("BOTH", position_side)]
+    closing_orders = _closing_orders(pos, open_orders)
     stops = [float(o.get("stopPrice") or 0) for o in closing_orders if o.get("type") in ("STOP_MARKET", "STOP")]
     has_trailing = any(o.get("type") == "TRAILING_STOP_MARKET" for o in closing_orders)
     return [sp for sp in stops if sp > 0], has_trailing
+
+
+def _stop_coverage(pos: dict, open_orders: list[dict], algo_orders_available: bool) -> dict:
+    """Cantidad nominal en stops de mercado de cierre, sin estimar su ejecución."""
+    position_qty = abs(pos["amt"])
+    position_side = pos.get("positionSide")
+    side = 1 if pos["amt"] > 0 else -1
+    liquidation = pos.get("liq")
+    incomplete = not algo_orders_available
+    covered = 0.0
+    for order in _closing_orders(pos, open_orders):
+        order_type = order.get("type")
+        if order_type not in STOP_TYPES:
+            continue
+        order_side = order.get("positionSide")
+        if position_side in ("LONG", "SHORT") and order_side in (None, "BOTH"):
+            incomplete = True
+            continue
+        if order_type != "STOP_MARKET":
+            incomplete = True
+            continue
+        trigger = float(order.get("stopPrice") or 0)
+        if not math.isfinite(trigger) or trigger <= 0:
+            incomplete = True
+            continue
+        if liquidation and (trigger - liquidation) * side <= 0:
+            continue
+        if order.get("closePosition") is True:
+            covered = position_qty
+            break
+        quantity = order.get("remainingQty", order.get("qty"))
+        closes_leg = order_side == ("LONG" if side > 0 else "SHORT")
+        if quantity is None or not (order.get("reduceOnly") is True or closes_leg):
+            incomplete = True
+            continue
+        quantity = float(quantity)
+        if not math.isfinite(quantity) or quantity <= 0:
+            incomplete = True
+            continue
+        covered += quantity
+    covered = min(covered, position_qty)
+    if math.isclose(covered, position_qty, rel_tol=1e-9):
+        covered = position_qty
+        incomplete = False
+    known = covered > 0 or not incomplete
+    return {
+        "qty_btc": round(covered, 8) if known else None,
+        "position_qty_btc": position_qty,
+        "pct": round(100 * covered / position_qty, 6) if known and position_qty else None,
+        "complete": covered == position_qty,
+        "incomplete_data": incomplete,
+        "liquidation_price_available": bool(liquidation),
+    }
 
 
 def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dict],
@@ -130,6 +186,7 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
     stop_sug, why = technical_stop(price, side, s15, s5)
     stops, has_trailing = position_stops(pos, open_orders)
     has_stop = True if stops or has_trailing else (False if algo_orders_available else None)
+    coverage = _stop_coverage(pos, open_orders, algo_orders_available)
     msgs = []
     lev_note = ""
     if has_stop is None:
@@ -140,11 +197,22 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
     elif stops:
         sp = min(stops, key=lambda sp: abs(sp - price))
         if pos.get("liq") and ((side > 0 and pos["liq"] >= sp) or (side < 0 and pos["liq"] <= sp)):
-            msgs.append(("peligro", f"Tu liquidación ({pos['liq']:,.0f}) está antes que tu stop ({sp:,.0f}): te liquidarían primero."))
+            msgs.append(("peligro", f"Tu nivel de liquidación ({pos['liq']:,.0f}) está en el stop ({sp:,.0f}) o antes."))
         else:
-            msgs.append(("ok", f"Tienes stop en {sp:,.0f}. Bien."))
+            msgs.append(("info", f"Tienes un stop en {sp:,.0f}."))
     else:
         msgs.append(("info", "Hay una orden trailing stop con precio de disparo variable."))
+    if has_stop and coverage["pct"] is not None:
+        qty = f'{coverage["qty_btc"]:.8f}'.rstrip("0").rstrip(".")
+        total = f'{coverage["position_qty_btc"]:.8f}'.rstrip("0").rstrip(".")
+        pct = f'{coverage["pct"]:g}'
+        qualifier = " verificable" if coverage["incomplete_data"] else ""
+        comparison = (" a precios previos al nivel de liquidación" if coverage["liquidation_price_available"] else
+                      " con nivel de liquidación desconocido")
+        msgs.append(("info", f"Cobertura nominal{qualifier} de stops de mercado{comparison}: "
+                             f"{qty} de {total} BTC ({pct} %). El disparo y el precio de ejecución pueden variar."))
+    elif has_stop:
+        msgs.append(("info", "No se pudo verificar cuánto de tu posición cubren los stops de mercado."))
     against = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("bajista" if side > 0 else "alcista")
                   and sigs[h].get("intensity", 0) >= 35)
     favor = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("alcista" if side > 0 else "bajista"))
@@ -160,7 +228,7 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
             msgs.append(("peligro", f"Estás a solo {d:.1f}% de tu precio de liquidación ({pos['liq']:,.0f})."))
         lev_note = f"Liquidación a {d:.1f}% del precio actual."
     return {"side": side, "has_stop": has_stop, "suggested_stop": stop_sug, "stop_reason": why, "messages": msgs,
-            "liq_note": lev_note}
+            "liq_note": lev_note, "stop_coverage": coverage}
 
 
 STOP_TYPES = {"STOP_MARKET", "STOP", "TRAILING_STOP_MARKET"}

@@ -61,7 +61,7 @@ def test_guidance_warns_missing_stop_and_signals_against():
 SECRET = "s3cr3t"
 
 
-def fake_binance(restrictions: dict, calls: list, algo_orders=(), algo_status=200):
+def fake_binance(restrictions: dict, calls: list, algo_orders=(), algo_status=200, regular_orders=()):
     def handler(req: httpx.Request) -> httpx.Response:
         calls.append(req)
         u = urlparse(str(req.url))
@@ -83,7 +83,7 @@ def fake_binance(restrictions: dict, calls: list, algo_orders=(), algo_status=20
                                               "leverage": "10", "marginType": "isolated", "notional": "1003.5",
                                               "isolatedMargin": "100"}])
         if u.path == "/fapi/v1/openOrders":
-            return httpx.Response(200, json=[])
+            return httpx.Response(200, json=list(regular_orders))
         if u.path == "/fapi/v1/openAlgoOrders":
             assert q["symbol"] == "BTCUSDT"
             return httpx.Response(algo_status, json=algo_orders if isinstance(algo_orders, dict) else list(algo_orders))
@@ -213,6 +213,69 @@ def test_algo_orders_availability(algo_status, response, available, requests):
     guidance = position_guidance(pos, 100_000, {}, [known_stop], algo_orders_available=available)
     assert guidance["has_stop"] is True
     assert "99,000" in guidance["messages"][0][1]
+
+
+def test_partial_stop_coverage_excludes_stop_limits_and_other_position():
+    pos = {"amt": 0.010, "positionSide": "LONG", "entry": 100_000, "liq": 91_000}
+    orders = [
+        {"type": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 98_000, "qty": 0.004},
+        {"type": "STOP", "side": "SELL", "positionSide": "LONG", "stopPrice": 97_000, "qty": 0.006},
+        {"type": "STOP_MARKET", "side": "SELL", "positionSide": "SHORT", "stopPrice": 97_500, "qty": 0.006},
+        {"type": "TAKE_PROFIT_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 104_000, "qty": 0.010},
+    ]
+
+    guidance = position_guidance(pos, 100_000, {}, orders)
+    assert guidance["stop_coverage"]["qty_btc"] == 0.004
+    assert guidance["stop_coverage"]["pct"] == 40
+    assert guidance["stop_coverage"]["complete"] is False
+    assert any(kind == "info" and "0.004 de 0.01 BTC (40 %)" in msg for kind, msg in guidance["messages"])
+    assert not any("BTC" in msg for kind, msg in guidance["messages"] if kind in ("peligro", "riesgo"))
+
+    orders.append({"type": "STOP_MARKET", "side": "SELL", "positionSide": "LONG", "stopPrice": 97_000, "closePosition": True})
+    coverage = position_guidance(pos, 100_000, {}, orders)["stop_coverage"]
+    assert coverage["qty_btc"] == 0.010 and coverage["pct"] == 100 and coverage["complete"]
+
+
+def test_short_market_stops_at_or_beyond_liquidation_do_not_count():
+    pos = {"amt": -0.020, "positionSide": "BOTH", "entry": 100_000, "liq": 108_000}
+    orders = [
+        {"type": "STOP_MARKET", "side": "BUY", "stopPrice": 104_000, "qty": 0.008, "reduceOnly": True},
+        {"type": "STOP_MARKET", "side": "BUY", "stopPrice": 108_000, "closePosition": True},
+        {"type": "STOP_MARKET", "side": "BUY", "stopPrice": 109_000, "closePosition": True},
+    ]
+
+    coverage = position_guidance(pos, 100_000, {}, orders)["stop_coverage"]
+    assert coverage["qty_btc"] == 0.008 and coverage["pct"] == 40
+    assert position_guidance(pos, 100_000, {}, orders[1:])["stop_coverage"]["pct"] == 0
+
+
+def test_unknown_stop_quantity_or_closing_intent_remains_unverified():
+    pos = {"amt": 0.01, "entry": 100_000}
+    order = {"type": "STOP_MARKET", "side": "SELL", "stopPrice": 98_000}
+    for unverified in (order | {"reduceOnly": True}, order | {"qty": 0.01, "reduceOnly": False}):
+        guidance = position_guidance(pos, 100_000, {}, [unverified], algo_orders_available=False)
+        assert guidance["has_stop"] is True
+        assert guidance["stop_coverage"]["pct"] is None
+        assert any("No se pudo verificar cuánto" in msg for _, msg in guidance["messages"])
+
+
+def test_regular_stop_coverage_uses_remaining_quantity():
+    order = {"type": "STOP_MARKET", "side": "SELL", "positionSide": "BOTH", "stopPrice": "98000",
+             "origQty": "0.01", "executedQty": "0.006", "reduceOnly": True}
+    transport = fake_binance({"enableReading": True}, [], regular_orders=[order])
+    account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
+
+    async def refresh():
+        assert await account.check_permissions()
+        await account.refresh(slow=False)
+
+    asyncio.run(refresh())
+    state = account.public()
+    assert state["open_orders"][0]["qty"] == 0.01
+    assert state["open_orders"][0]["remainingQty"] == pytest.approx(0.004)
+    guidance = position_guidance(state["positions"][0], 100_000, {}, state["open_orders"])
+    assert guidance["stop_coverage"]["qty_btc"] == 0.004
+    assert guidance["stop_coverage"]["pct"] == 40
 
 
 def test_position_lines_and_detection(tmp_path):

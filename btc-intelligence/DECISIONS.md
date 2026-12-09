@@ -107,3 +107,6 @@
       filtradas por símbolo. Un trailing stop se identifica sin asumir un precio fijo de ejecución.
     - Si la consulta Algo falla o no devuelve una lista de órdenes, se informa que no se pudo verificar la
       protección cuando no se observa otro stop. No se emite un aviso de retirada del stop hasta verificar las órdenes.
+    - La guía muestra el tamaño nominal de los stops de mercado de cierre y lo compara con el tamaño de la posición.
+      Usa cantidad pendiente si Binance la devuelve. Excluye stops límite, trailing y disparos al nivel de liquidación
+      o más allá. La comparación se basa en los niveles reportados y no garantiza el precio de ejecución.

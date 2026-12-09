@@ -101,7 +101,10 @@ class BinanceAccount:
         open_orders = [
             {"type": o.get("type"), "side": o.get("side"), "positionSide": o.get("positionSide"),
              "price": float(o.get("price") or 0), "stopPrice": float(o.get("stopPrice") or 0),
-             "qty": float(o.get("origQty") or 0), "reduceOnly": o.get("reduceOnly"),
+             "qty": float(o.get("origQty") or 0),
+             "remainingQty": max(0.0, float(o["origQty"]) - float(o["executedQty"]))
+             if o.get("origQty") is not None and o.get("executedQty") is not None else None,
+             "reduceOnly": o.get("reduceOnly"),
              "closePosition": o.get("closePosition")} for o in orders
         ]
         # Las órdenes condicionales migraron al servicio Algo.
