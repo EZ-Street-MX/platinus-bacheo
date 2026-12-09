@@ -733,7 +733,7 @@ window.RT = RT;
 function projTxt() {   // línea de la tarjeta del plan
   const s = state.snap, h = s && s.rango && s.rango.horizontes && s.rango.horizontes["1h"]; if (!h || !h.cierre) return "";
   const st = RT.stats();
-  return `En 1 hora el precio probablemente estará entre <b>$${fmt(h.cierre[0], 0)}</b> y <b>$${fmt(h.cierre[4], 0)}</b> <span class="muted">(calibrado con 6 años; no indica dirección)</span>${st.n ? `<br><span class="muted small">Aciertos del rango (últimas ${st.n}): ${st.k}/${st.n}</span>` : ""}`;
+  return `En 1 hora el precio probablemente estará entre <b>$${fmt(h.cierre[0], 0)}</b> y <b>$${fmt(h.cierre[4], 0)}</b> <span class="muted">(calibrado con 6 años; no indica dirección)</span>${[13, 14].includes(new Date().getUTCHours()) ? `<br><span class="muted small">⚠ A esta hora (apertura de EE. UU.) el rango de 1 h acertó solo ~70 % en los últimos 12 meses (normal ~80 %).</span>` : ""}${st.n ? `<br><span class="muted small">Aciertos del rango (últimas ${st.n}): ${st.k}/${st.n}</span>` : ""}`;
 }
 function projUpdate() { const el = $("planProy"); if (!el) return; const t = projTxt(); el.innerHTML = t; el.hidden = !t; }
 const VALE = { "sí": ["ok", "Sí"], justo: ["mid", "Justo"], no: ["bad", "No"] };
