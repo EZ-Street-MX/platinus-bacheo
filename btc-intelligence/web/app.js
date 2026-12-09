@@ -524,6 +524,24 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 let ws = null, backoff = 1000, retryT = null, lastMsgAt = Date.now(), connectedAt = 0, everOpen = false, lastSync = 0;
 const WATCHDOG_MS = 5000;
 
+// Un repintado por frame como máximo: se guarda solo el último mensaje de cada tipo y se aplica en requestAnimationFrame.
+const pend = { live: null, book: null, snap: null };
+let rafId = 0, lastBookDraw = 0;
+function schedule() { if (!rafId) rafId = requestAnimationFrame(flush); }
+function flush() {
+  rafId = 0;
+  const { live, book, snap } = pend; pend.live = pend.book = pend.snap = null;
+  try {
+    if (snap) onSnapshot(snap);
+    if (live) { onLiveBar(live.bars && live.bars[state.tf]); if (live.price != null) setPrice(live.price); window.__lastLiveT = live.t; }
+    if (book && !snap) {   // el libro (DOM grande) a ritmo menor: máx. ~5/s
+      const now = performance.now();
+      if (now - lastBookDraw >= 180) { lastBookDraw = now; renderBook({ ...book }, (state.snap && state.snap.walls) || []); }
+      else { pend.book = book; setTimeout(schedule, 200); }
+    }
+  } catch (e) { console.error(e); }
+}
+
 function connect() {
   clearTimeout(retryT); retryT = null;
   if (ws) { const o = ws; ws = null; o.onopen = o.onmessage = o.onclose = o.onerror = null; try { o.close(); } catch (e) { /* */ } }
@@ -535,8 +553,9 @@ function connect() {
   w.onmessage = (ev) => {
     lastMsgAt = Date.now();
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.type === "live") { onLiveBar(m.bars && m.bars[state.tf]); if (m.price != null) setPrice(m.price); }
-    else if (m.type === "snapshot") onSnapshot(m.data);
+    if (m.type === "live") { pend.live = m; schedule(); }
+    else if (m.type === "book") { pend.book = m.book; schedule(); }
+    else if (m.type === "snapshot") { pend.snap = m.data; schedule(); }
     else if (m.type === "alert") { toast(m.alert); loadAlerts(); if (m.alert.type === "asistente") { beep(m.alert.dir); loadAdvisor(); } }
   };
   w.onclose = () => { if (ws === w) scheduleRetry(); };
