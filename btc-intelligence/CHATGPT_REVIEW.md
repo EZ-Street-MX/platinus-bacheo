@@ -64,3 +64,14 @@ explicación en lenguaje sencillo puede inducir a error a un principiante.
 
 ## 8. Registro de revisiones recibidas
 (ninguna todavía)
+
+## Ronda 2026-12-09 — Herramientas de order flow (pedir revisión a ChatGPT)
+Revisar: `btcintel/footprint.py`, `btcintel/tools.py` (contrato en ARCHITECTURE.md, "Contrato de herramientas"),
+`web/js/prims.js` (burbujas, liquidaciones reales, mapa ESTIMADO, perfil de volumen, footprint),
+`web/js/position.js` (herramienta Long/Short), `web/js/tools.js` (barra, paneles CVD/OI/MACD, radar).
+Puntos a criticar: (1) footprint: celdas de 5 USD por aggTrade, comprador agresivo = m False, relleno REST de la
+última hora; (2) perfil de volumen con fuente "velas" (reparto uniforme H–L) cuando no hay footprint: ¿mejor
+alternativa sin datos de pago?; (3) mapa de liquidaciones ESTIMADO (liqmap.py): supuestos de apalancamiento
+5/10/25/50/100× y que no modela cierres de OI; (4) separación visual estimado vs real; (5) radar
+anticipación vs en marcha (signals.phase) sin probabilidades. Validación con Binance real: issue #180 (Codex).
+Pendiente guardado en `git stash` local: estilos de operación 1–5 %, frecuencia, botón 🔮 Predecir (incompleto).

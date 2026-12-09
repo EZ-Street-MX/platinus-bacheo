@@ -201,7 +201,7 @@
     if (applied.liqR) c.push(D.liqSim ? `<span class="tn sim"><i></i>SIMULADO · datos sintéticos, no son reales</span>` : `<span class="tn real"><i></i>REAL · Binance/Bybit${S.liqR === "nodata" ? " · sin datos" : ""}</span>`);
     if (applied.bub) c.push(`<span class="tn bub"><i class="b"></i>compra agresiva <i class="s"></i>venta agresiva${D.bigMin ? ` · ≥ ${usd(D.bigMin)}` : ""}</span>`);
     if (applied.fp) c.push(`<span class="tn fp">${S.fp === "nodata" ? "footprint: sin datos" : barSpacing() < FP_MIN_PX ? "acerca para ver el footprint" : "footprint"}${D.fpDesde ? ` · desde ${hm(D.fpDesde)} (antes no hay datos)` : ""}</span>`);
-    if (applied.vp) c.push(`<span class="tn vp">${S.vp === "nodata" ? "perfil de volumen: sin datos" : D.vp ? `Perfil de volumen · fuente: ${D.vp.fuente === "velas" ? "velas (aproximado)" + (D.vp.nota ? " · " + esc(D.vp.nota) : "") : esc(D.vp.fuente || "ticks")}` : "perfil de volumen…"}</span>`);
+    if (applied.vp) c.push(`<span class="tn vp">${S.vp === "nodata" ? "perfil de volumen: sin datos" : D.vp ? `Perfil de volumen · fuente: ${D.vp.fuente === "velas" ? "velas (aproximado)" : esc(D.vp.fuente || "ticks")}` : "perfil de volumen…"}</span>`);
     if (applied.oi) c.push(`<span class="tn oi">${S.oi === "nodata" ? "OI: sin datos" : D.oiDelta != null ? `OI Δ ${D.oiDelta >= 0 ? "+" : ""}${D.oiDelta.toFixed(2)}% (periodo cargado)` : "OI…"}</span>`);
     $("toolNotes").innerHTML = c.join("");
     $("toolNotes").hidden = !c.length;

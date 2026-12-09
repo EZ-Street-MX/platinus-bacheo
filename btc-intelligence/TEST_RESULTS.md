@@ -2,6 +2,8 @@
 
 > Regla: todo resultado indica su fuente. **SINTÉTICO = sin valor predictivo; solo valida la lógica.**
 
+## 2026-12-09 — Pruebas automáticas: 134/134 pasan (footprint = volumen de vela, CVD coincide, MACD = referencia, POC/VAH/VAL, OI, liquidaciones real vs estimado, WS nuevos). Interfaz verificada con Playwright (iPhone 14, iPad, escritorio) sin errores de consola; solo simulador.
+
 ## 2026-12-08 (ronda 3) — Pruebas automáticas: 55/55 pasan
 Nuevas: pesos aprendidos (6: recupera coeficientes, purga/embargo, causalidad, paseo aleatorio ⇒ usar=false),
 backtest del asistente (8: sin lookahead, paseo aleatorio sin ventaja, tendencia plantada gana, stop gana en la misma
