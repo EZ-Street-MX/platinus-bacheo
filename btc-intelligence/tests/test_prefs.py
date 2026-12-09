@@ -233,13 +233,18 @@ def test_direction_snapshot_prediction_and_persistence(tmp_path, monkeypatch):
         assert d["dir"] in ("LONG", "SHORT", "SIN VENTAJA") and "estadisticas" in d and d["validado"] is False
         assert "resumen" in d["estadisticas"] and d["estadisticas"]["resumen"]["n"] >= 0
         p = c.get("/api/prediction").json()
-        assert p["disponible"] and p["validado"] is False and p["validado_real"] is False
-        assert len(p["linea_central"]) == 25 and len(p["bandas"]["80"]["hi"]) == 24 and p["id"] >= 1
+        assert p["disponible"] and p["validado_real"] is False and p["escenarios"] and p["texto"]
+        cono = p["cono"]                                                # formato anterior, por compatibilidad
+        assert cono["validado"] is False and len(cono["linea_central"]) == 25 and len(cono["bandas"]["80"]["hi"]) == 24
+        assert p["id"] >= 1
         p2 = c.get("/api/prediction").json()
-        assert p2["id"] == p["id"] + 1                                  # cada pulsación se guarda
+        assert p2["id"] == p["id"] + len(p["escenarios"])               # cada pulsación guarda sus escenarios
+        st = c.get("/api/predictions/stats").json()
+        assert st["n"] == 0 and st["texto"] == "aún sin historial" and set(st["por_escenario"]) >= {"principal"}
+        n_rows = len(p["escenarios"]) + len(p2["escenarios"])
     db = sqlite3.connect(tmp_path / "sim.sqlite")
-    rows = db.execute("SELECT t, price, dir, target, invalidation, bands FROM predictions ORDER BY id").fetchall()
-    assert len(rows) == 2 and json.loads(rows[0][5])["80"]["lo"] and rows[0][2] in (-1, 0, 1)
+    rows = db.execute("SELECT t, price, dir, target, invalidation, scenario FROM predictions ORDER BY id").fetchall()
+    assert len(rows) == n_rows and rows[0][5] and rows[0][2] in (-1, 1)
     assert db.execute("SELECT COUNT(*) FROM bias_state").fetchone()[0] == 1
     n_ch = db.execute("SELECT COUNT(*) FROM bias_changes").fetchone()[0]
     db.close()

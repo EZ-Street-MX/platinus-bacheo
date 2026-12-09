@@ -21,6 +21,7 @@ from . import market as mk
 from . import structure as stc
 from . import tools as tl
 from .advisor import Advisor
+from . import setup as stp
 from .bias import DirectionBias, bias_stats, evaluate_changes, projection
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
@@ -336,24 +337,63 @@ class Engine:
         self.direction = {**out, "estadisticas": self._bias_stats, "validado": bias_validated(ROOT / "data" / "bias_report.json")}
 
     def prediction(self, now: int | None = None) -> dict:
-        """Proyección para dibujar en la gráfica (bias.projection) con los datos actuales; se guarda para medir después."""
+        """Setup de trading (setup.py) para dibujar en la gráfica; el formato viejo (cono) va en la clave "cono".
+        Cada escenario se guarda (tabla predictions) para medir después si llegó al objetivo o al stop."""
         now = now or now_ms()
         if self.price != self.price:
             return {"disponible": False, "motivo": "Aún no hay datos del mercado."}
         self._bias_tick(now)
-        pr = projection(self.direction, self._bias_series(), self.volmodel if self.cfg.mode != "sim" else None, now_ms=now)
-        if not pr.get("disponible"):
-            return pr
-        pr["validado_real"] = bool(self.direction.get("validado"))
-        tg = pr.get("target")
-        pr["id"] = self.store.db.execute(
-            "INSERT INTO predictions(t, price, dir, target, invalidation, bands, source, validated) VALUES(?,?,?,?,?,?,?,?)",
-            (now, pr["price"], pr["dir_code"], tg["price"] if tg else None, pr.get("invalidation"),
-             json.dumps({"80": pr["bandas"]["80"], "95": pr["bandas"]["95"]}), pr.get("fuente_bandas"),
-             int(pr["validado_real"]))).lastrowid
-        self.store.db.commit()
-        pr["t"] = now
-        return pr
+        sb = self._bias_series()
+        cono = projection(self.direction, sb, self.volmodel if self.cfg.mode != "sim" else None, now_ms=now)
+        if not cono.get("disponible"):
+            return cono
+        cono["validado_real"] = bool(self.direction.get("validado"))
+        key_lv = lv.key_levels(self.series[60_000].arrays(), now)["levels"]
+        mg = getattr(self, "_ctx_mag", None)
+        out = stp.build_setup(self.direction, sb, self.price, now, key_lv, mg)
+        if not out.get("disponible"):
+            return out
+        out["validado_real"] = cono["validado_real"]
+        out["cono"] = cono
+        self.evaluate_predictions(now)
+        db = self.store.db
+        for e in out["escenarios"]:
+            e["row_id"] = db.execute(
+                "INSERT INTO predictions(t, price, dir, target, invalidation, source, validated, grp, scenario, tipo, trigger,"
+                " entry, stop, tp1, tp2, operable, status, detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (now, out["price"], e["dir"], e["tp1"], e["stop"], "setup", int(out["validado_real"]), now, e["id"], e["tipo"],
+                 e["trigger"], e["entry"], e["stop"], e["tp1"], e["tp2"], int(e["operable"]),
+                 ("pendiente" if e["tipo"] != "ahora" else "abierta") if e["operable"] else "no_operar",
+                 json.dumps({"stop_reason": e["stop_reason"], "tp_reasons": e["tp_reasons"], "motivo": e["motivo"]}))).lastrowid
+        db.commit()
+        out["id"] = out["escenarios"][0]["row_id"]
+        out["stats"] = self.predictions_stats(now)
+        return out
+
+    def evaluate_predictions(self, now: int | None = None) -> int:
+        """Marca el resultado de predicciones operables abiertas con las velas guardadas (1m si cubren la hora; si no, 15m)."""
+        now = now or now_ms()
+        db = self.store.db
+        rows = db.execute("SELECT id, t, dir, tipo, trigger, entry, stop, tp1, tp2 FROM predictions "
+                          "WHERE operable=1 AND status IN ('pendiente','abierta')").fetchall()
+        if not rows:
+            return 0
+        a1, a15 = self.series[60_000].arrays(), self.series[900_000].arrays()
+        n = 0
+        for rid, t, d, tipo, trig, entry, stop, tp1, tp2 in rows:
+            a = a1 if len(a1["t"]) and a1["t"][0] <= t else a15
+            r = stp.evaluate_row({"t": t, "dir": d, "tipo": tipo, "trigger": trig, "stop": stop, "tp1": tp1, "tp2": tp2}, a, now)
+            db.execute("UPDATE predictions SET status=?, result=?, entry_t=?, tp1_t=?, result_t=? WHERE id=?",
+                       (r["status"], r["result"], r["entry_t"], r["tp1_t"], r["result_t"], rid))
+            n += 1
+        db.commit()
+        return n
+
+    def predictions_stats(self, now: int | None = None) -> dict:
+        self.evaluate_predictions(now)
+        rows = [{"scenario": s, "result": r, "status": st} for s, r, st in self.store.db.execute(
+            "SELECT scenario, result, status FROM predictions WHERE operable=1")]
+        return stp.stats(rows)
 
     def advice_ctx(self) -> dict:
         """Niveles clave e imán de liquidaciones estimado (si ya se calcularon) para el objetivo final del asistente."""

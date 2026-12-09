@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS paper(id INTEGER PRIMARY KEY AUTOINCREMENT, horizon T
     entry REAL, stop REAL, close_t INTEGER, exit REAL, net_bps REAL, reason TEXT, intensity INTEGER);
 """
 
+PRED_COLS = {"grp": "INTEGER", "scenario": "TEXT", "tipo": "TEXT", "trigger": "REAL", "entry": "REAL", "stop": "REAL",
+             "tp1": "REAL", "tp2": "REAL", "operable": "INTEGER", "status": "TEXT", "result": "TEXT", "entry_t": "INTEGER",
+             "tp1_t": "INTEGER", "result_t": "INTEGER", "detail": "TEXT"}
+
 
 class Store:
     def __init__(self, path: Path, source: str):
@@ -44,6 +48,10 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(predictions)")}
+        for col, typ in PRED_COLS.items():   # migración: columnas del setup (escenarios) y su evaluación
+            if col not in have:
+                self.db.execute(f"ALTER TABLE predictions ADD COLUMN {col} {typ}")
         self.db.execute("INSERT OR IGNORE INTO meta VALUES('source', ?)", (source,))
         stored = self.db.execute("SELECT v FROM meta WHERE k='source'").fetchone()[0]
         if stored != source:

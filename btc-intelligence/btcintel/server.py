@@ -268,8 +268,14 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.get("/api/prediction")
     async def prediction():
-        """Proyección del sesgo direccional para dibujar en la gráfica. Cada llamada se guarda (tabla predictions)."""
+        """Setup de trading (entrada/stop/objetivos) para dibujar en la gráfica; "cono" = formato anterior.
+        Cada llamada se guarda (tabla predictions)."""
         return JSONResponse(clean(engine.prediction()))
+
+    @app.get("/api/predictions/stats")
+    async def predictions_stats():
+        """Historial real: cuántos setups llegaron a tp1 antes que al stop (por escenario)."""
+        return JSONResponse(clean(engine.predictions_stats()))
 
     @app.get("/api/journal")
     async def journal_api():
