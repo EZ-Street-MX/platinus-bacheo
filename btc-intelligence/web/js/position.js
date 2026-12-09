@@ -4,6 +4,13 @@
 const PosTool = (() => {
   const KEY = "posTool", MMR = 0.004, FEE = 0.0004;   // comisión taker estimada por lado (4 pb, igual que el motor)
   let P = null, active = false, drag = null, SB = [], SBS = { pred: [], plan: [] };   // SB: cajas de Predecir ("pred") + "Analizar ahora" ("plan"); no se guardan
+  /* un solo setup dibujado: el plan de Analizar si existe; si no, el escenario principal de Predecir */
+  const shown = () => {
+    const pl = SBS.plan.filter((b) => LY.get("analisis"));
+    if (pl.length) { const o = (b) => (b.est === "abierto" ? 0 : b.dash ? 2 : 1); return [pl.slice().sort((a, c) => o(a) - o(c))[0]]; }
+    const pr = SBS.pred.filter((b) => LY.get("pred")); if (!pr.length) return [];
+    return [pr.find((b) => b.id === "principal") || pr.find((b) => !b.cond) || pr[0]];
+  };
   const layerOf = (b) => (b.src === "plan" ? "analisis" : "pred");
   try { P = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { P = null; }
   if (!P || !(P.entry > 0)) P = null;
@@ -35,8 +42,6 @@ const PosTool = (() => {
     const yy = Math.min(yA, yB), hh = Math.max(2, Math.abs(yA - yB)), ww = Math.max(0, r.x1 - xa);
     ctx.fillStyle = "rgba(150,160,178,.06)"; ctx.fillRect(xa, yy, ww, hh);
     ctx.strokeStyle = "rgba(150,160,178,.55)"; ctx.lineWidth = 1; ctx.strokeRect(xa, yy, ww, hh);
-    ctx.fillStyle = "rgba(190,198,212,.9)"; ctx.font = `600 9px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
-    ctx.fillText(`zona ${z.zona.dir > 0 ? "demanda" : "oferta"} ${z.zona.tf}`, xa + 3, yy + 2);
   }
   function labelsOf(b, narrow) {
     const m = money(b), pc = (p) => `${sgn(p / b.entry - 1)}${Math.abs((p / b.entry - 1) * 100).toFixed(2)} %`, r = b.rs || {};
@@ -62,34 +67,20 @@ const PosTool = (() => {
     const xl = state.times.length ? chart.timeScale().logicalToCoordinate(idxOfSec(state.times[state.times.length - 1])) : null;   // solo a la derecha de la última vela (no tapa velas)
     x0 = Math.max(x0, xl == null ? 0 : xl + 6, width - 150); x1 = width; if (x1 <= x0) return;
     const w = x1 - x0, box = (ya, yb, col) => { ctx.fillStyle = col; ctx.fillRect(x0, Math.min(ya, yb), w, Math.abs(yb - ya)); };
-    box(yE, yT, "rgba(22,199,132,.06)"); box(yE, yS, "rgba(240,70,90,.06)");
+    box(yE, yT, "rgba(22,199,132,.045)"); box(yE, yS, "rgba(240,70,90,.045)");
     const dash = b.dash ? [5, 4] : [];
     const edge = (ya, yb, col) => { ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, Math.min(ya, yb), w - 1, Math.abs(yb - ya)); ctx.restore(); };
-    edge(yE, yT, "rgba(22,199,132,.45)"); edge(yE, yS, "rgba(240,70,90,.45)");
-    const line = (yy, col, d) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = .6; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.restore(); };
+    edge(yE, yT, "rgba(22,199,132,.3)"); edge(yE, yS, "rgba(240,70,90,.3)");
+    const line = (yy, col, d) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = .4; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.restore(); };
     line(yT, "#16c784", []); if (yT2 != null) line(yT2, "#16c784", [3, 3]); line(yS, "#f0465a", []); line(yE, "#e8ebf0", [6, 3]);
-    // etiquetas: sin encimarse (>= 17 px entre sí), dentro de la vista y abreviadas si la gráfica es angosta
-    const narrow = width < 560, L = labelsOf(b, narrow), ys = { tp2: yT2, tp: yT, entry: yE, sl: yS }, up = b.side > 0;
-    L.forEach((l) => { l.y = ys[l.k] + (l.k === "entry" ? 0 : (l.g > 0 ? (up ? -10 : 10) : (up ? 10 : -10))); });
-    const order = L.slice().sort((a, c) => a.y - c.y);
-    for (let i = 1; i < order.length; i++) if (order[i].y - order[i - 1].y < 17) order[i].y = order[i - 1].y + 17;
-    ctx.font = `600 9px ${FONT}`;
-    L.forEach((l) => {
-      const tw = ctx.measureText(l.t).width + 10, lx = Math.max(4, width - tw - 50);
-      if (l.soft) { ctx.save(); ctx.globalAlpha = .55; pill(ctx, lx, l.y, l.t, "rgba(22,199,132,.35)", "#cfeee0"); ctx.restore(); return; }
-      ctx.save(); ctx.globalAlpha = .6; pill(ctx, lx, l.y, l.t, l.g > 0 ? "rgba(22,199,132,.55)" : l.g < 0 ? "rgba(240,70,90,.55)" : "rgba(40,46,58,.7)", "#e8ebf0", `600 9px ${FONT}`); ctx.restore();
-    });
-    // agarraderas (dedo) junto al borde derecho de la caja
-    const grip = (yy, col, txt) => { const gx = Math.max(x0 + 2, x1 - 46); ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(gx, yy - 11, 44, 22, 11) : ctx.rect(gx, yy - 11, 44, 22); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("⇅ " + txt, gx + 22, yy + 0.5); ctx.restore(); };
-    grip(yT, "rgba(22,199,132,.95)", "TP"); grip(yS, "rgba(240,70,90,.95)", "SL"); grip(yE, "rgba(80,90,110,.98)", "E");
   }
 
   class PosPrim extends Prim {
     constructor() { super("top"); }
     draw(ctx, { width, height }) {
-      for (const z of SB) if (z.zona && LY.get(layerOf(z))) drawZone(ctx, z, width);
-      for (const b of SB) if (LY.get(layerOf(b))) drawSetup(ctx, b, width);
+      const vis = shown();
+      for (const z of vis) if (z.zona) drawZone(ctx, z, width);
+      for (const b of vis) drawSetup(ctx, b, width);
       if (!P || !active) return;
       const ts = chart.timeScale(), y = (p) => candles.priceToCoordinate(p);
       const yE = y(P.entry), yT = y(P.tp), yS = y(P.sl); if (yE == null || yT == null || yS == null) return;
@@ -109,12 +100,23 @@ const PosTool = (() => {
       pill(ctx, lx, yS + (up ? -11 : 11), `SL ${m.slPct >= 0 ? "+" : ""}${m.slPct.toFixed(2)}% · ${sg(-m.loss)}`, "rgba(240,70,90,.95)", "#fff");
       pill(ctx, lx, yE - 0, `${up ? "LONG" : "SHORT"} ×${m.lev} · R:R ${m.rr == null ? "—" : m.rr.toFixed(2)}`, "rgba(40,46,58,.96)", "#fff");
       // agarraderas (dedo): píldoras a la derecha
-      const grip = (yy, col, txt) => { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(width - 50, yy - 11, 44, 22, 11) : ctx.rect(width - 50, yy - 11, 44, 22); ctx.fill();
-        ctx.fillStyle = "#fff"; ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("⇅ " + txt, width - 28, yy + 0.5); };
+      const grip = (yy, col, txt) => { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(width - 34, yy - 8, 30, 16, 8) : ctx.rect(width - 34, yy - 8, 30, 16); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = `700 9px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, width - 19, yy + 0.5); };
       grip(yT, "rgba(22,199,132,.95)", "TP"); grip(yS, "rgba(240,70,90,.95)", "SL"); grip(yE, "rgba(80,90,110,.98)", "E");
     }
   }
   const prim = new PosPrim();
+  /* marcas de precio en el eje derecho (sin texto) para el setup mostrado */
+  let axL = [], axKey = "";
+  function syncAxis() {
+    const v = typeof LY === "undefined" ? [] : shown(), b = v[0], key = b ? [b.entry, b.sl, b.tp, b.tp2 || 0].join("|") : "";
+    if (key === axKey) return; axKey = key;
+    axL.forEach((l) => { try { candles.removePriceLine(l); } catch (e) { /* */ } }); axL = [];
+    if (!b) return;
+    for (const [pr, col] of [[b.entry, "rgba(200,206,218,.55)"], [b.sl, "rgba(240,70,90,.6)"], [b.tp, "rgba(22,199,132,.6)"], [b.tp2, "rgba(22,199,132,.4)"]])
+      if (pr > 0) axL.push(candles.createPriceLine({ price: pr, color: col, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: "" }));
+  }
+  const upd = prim.update.bind(prim); prim.update = () => { try { syncAxis(); } catch (e) { /* */ } upd(); };
   let attached = false;
   function attach(on) {
     on = on || SB.length > 0;
@@ -161,7 +163,7 @@ const PosTool = (() => {
 
   /* ---- arrastre: ratón y táctil, sin pelear con el desplazamiento de la gráfica ---- */
   const paneW = () => host().clientWidth - (chart.priceScale("right").width() || 0);
-  const boxes = () => (active && P ? [P] : []).concat(SB.filter((b) => LY.get(layerOf(b))));
+  const boxes = () => (active && P ? [P] : []);
   function pick(cx, cy, touch) {
     const all = boxes(); if (!all.length) return null;
     const r = host().getBoundingClientRect(), x = cx - r.left, y = cy - r.top;

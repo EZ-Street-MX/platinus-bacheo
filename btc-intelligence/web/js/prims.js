@@ -342,7 +342,7 @@ class MicroZones extends Prim {
     for (const { z, star, n, y1, y2 } of rows) {
       const ym = (y1 + Math.max(y2, y1 + 3)) / 2; if (placed.some((p) => Math.abs(p - ym) < 14)) continue; placed.push(ym);
       const c = z.tipo === "soporte" ? COL.buy : COL.sell, sr = z.tipo === "soporte" ? "S" : "R";
-      const txt = `${n === 1 ? "★ " : ""}${sr}${n} ${NIVEL_TXT[n]} ${f(z.desde)}–${f(z.hasta)}${z.roto ? " (roto)" : ""}`;
+      const txt = `${n === 1 ? "★" : ""}${sr}${n}${z.roto ? "×" : ""}`;
       ctx.font = `${n === 1 ? 700 : 600} ${n === 3 ? 9 : 10}px ${FONT}`;
       ctx.fillStyle = "rgba(20,24,32,.7)"; ctx.fillRect(3, ym - 7, ctx.measureText(txt).width + 6, 14);   // fondo: que la cuadrícula no tache el texto
       ctx.fillStyle = `rgba(${c},${n === 3 ? 0.7 : 0.98})`; ctx.fillText(txt, 6, ym);

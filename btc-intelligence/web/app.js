@@ -220,17 +220,17 @@ function rebuildLines() {
   const lp = window.levelPrim; if (!lp) return;
   const it = [], snap = state.snap, c = snap?.contexto, px = snap?.price, zs = microShown(), tol = px ? px * 0.0004 : 0;
   const near = (a, b) => Math.abs(a - b) <= tol, inZone = (v) => zs.some((z) => v >= z.desde - tol && v <= z.hasta + tol);
-  if (LY.get("mypos")) for (const l of state.posData || []) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) it.push({ price: l.price, color: st[0], w: 1.5, dash: st[1] ? [5, 4] : [], label: String(l.label || l.kind).slice(0, 14), pr: 100, tip: String(l.label || l.kind) }); }
+  if (LY.get("mypos")) for (const l of state.posData || []) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) it.push({ price: l.price, color: st[0], w: 1.5, dash: st[1] ? [5, 4] : [], label: ({ entrada: "E", stop: "SL", objetivo: "TP", liquidacion: "Liq" })[l.kind] || "", pr: 100, tip: String(l.label || l.kind) }); }
   const k = c && c.nivel_clave;
   if (LY.get("key") && k && !inZone(k.precio)) {   // si coincide con una zona dibujada, la zona lleva la marca ★ y no se repite la línea
     const rz = (k.razones || []).join(" + ");
-    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 3, dash: k.roto ? [5, 4] : [], label: `★ ${k.tipo === "soporte" ? "S1" : "R1"} fuerte ${f0(k.precio)}${k.roto ? " (roto)" : ""}`, pr: 80, tip: `${k.tipo === "soporte" ? "Soporte" : "Resistencia"} fuerte (nivel 1, nivel clave)${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 3, dash: k.roto ? [5, 4] : [], label: `★${k.tipo === "soporte" ? "S1" : "R1"}`, pr: 80, tip: `${k.tipo === "soporte" ? "Soporte" : "Resistencia"} fuerte (nivel 1, nivel clave)${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
   }
   const p = state.advice && state.advice.plan;
   if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
     const t = state.advice.action === "VIGILAR" ? " ?" : "";
     for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrar", 0], [p.stop, "rgba(240,70,90,.75)", "Salir si pierde", 0], [p.tp1, "rgba(22,199,132,.45)", LY.get("objLbl") ? "Ganancia 1" : "G1", 1], [p.tp2, "rgba(22,199,132,.45)", LY.get("objLbl") ? "Ganancia 2" : "G2", 0]])
-      if (v) it.push({ price: v, color: col, w: 1, dash: d ? [4, 4] : [], label: `${lb}${t} ${f0(v)}`, pr: 60, tip: `Plan del asistente: ${lb.toLowerCase()} ${f0(v)}` });
+      if (v) it.push({ price: v, color: col, w: 1, dash: d ? [4, 4] : [], label: "", pr: 60, tip: `Plan del asistente: ${lb.toLowerCase()} ${f0(v)}` });
   }
   if (LY.get("sr")) {
     const sg = snap?.signals?.["15m"]?.levels, cand = [];
@@ -238,10 +238,10 @@ function rebuildLines() {
     if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true, 3])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false, 3])); }
     for (const [v, sup, n] of cand) {   // nivel 2 medio: línea media sólida; nivel 3 menor: fina punteada
       if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => (o.pr === 30 || o.pr === 40) && near(o.price, v))) continue;
-      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: `${sup ? "S" : "R"}${n} ${NIVEL_TXT[n]} ${f0(v)}`, pr: n === 2 ? 40 : 30, tip: `${sup ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f0(v)}` });
+      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: `${sup ? "S" : "R"}${n}`, pr: n === 2 ? 40 : 30, tip: `${sup ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f0(v)}` });
     }
   }
-  if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: String(x.label).slice(0, 14), pr: 10, tip: String(x.label) });
+  if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: "", pr: 10, tip: String(x.label) });
   lp.items = it; lp.update();
 }
 const setLevels = () => rebuildLines();
@@ -658,7 +658,7 @@ const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", ab
 const planSig = (p) => `${p.id}|${(p.escenarios || []).map((e) => e.estado).join(",")}`;
 function planBoxes(p) {
   return (p.escenarios || []).filter((e) => e.estado !== "cancelado").map((e) => ({
-    side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: ct(p.t), dash: e.estado === "esperando", id: "plan", qty: e.tamano && e.tamano.ok ? e.tamano.qty_btc : 0,
+    side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: ct(p.t), dash: e.estado === "esperando", est: e.estado, id: "plan", qty: e.tamano && e.tamano.ok ? e.tamano.qty_btc : 0,
     head: e.condicion ? `${e.dir > 0 ? "Si rompe" : "Si pierde"} ${fmt(e.trigger, 0)} →` : e.tipo === "límite" ? "Entrar (límite)" : "Entrar",
     rs: { stop: e.stop_reason, tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
 }
@@ -701,6 +701,16 @@ function planFrase(p) {   // frase llana del servidor; en condicional se parte e
   const parts = String(p.frase || p.titular || "").split(/ (?=Si compras: |Si vendes: )/);
   return parts.map((x, i) => `<p class="${i ? "pc-sub" : "pc-main"}">${esc(x)}</p>`).join("");
 }
+const SEM = { verde: ["ok", "🟢", (r) => `Hay movimiento: en 15 min el precio suele moverse ~${(+r.rango_esp_pct).toFixed(2)} % (cubre comisiones)`],
+  ambar: ["mid", "🟡", () => "Movimiento justo"], rojo: ["bad", "🔴", () => "Mercado lento: las comisiones se comerían la ganancia"] };
+function semChip(r) {
+  const c = r && SEM[r.color]; if (!c) return "";
+  return `<div class="pc-chips"><span class="chip ${c[0]}">${c[1]} ${esc(c[2](r))}</span></div>`;
+}
+function semDet(r) {
+  if (!r || !SEM[r.color]) return "";
+  return `<p class="pc-sub small">Recorrido a 15 min: prob. calibrada de que el rango supere ${(+r.umbral_pct).toFixed(2)} %: <b>${Math.round(r.prob * 100)} %</b> · rango esperado ~${(+r.rango_esp_pct).toFixed(2)} % · validación fuera de muestra: ${r.n_oos} casos (hasta ${esc(r.oos_hasta || "—")}), AUC ${r.auc_oos ? (+r.auc_oos).toFixed(2) : "—"}. No indica dirección.</p>`;
+}
 function planRender() {
   const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
   btn.textContent = plan.busy ? "Analizando…" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
@@ -708,11 +718,12 @@ function planRender() {
   if (!p) { el.hidden = true; return; }
   const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2"].includes(e.estado));
   const hora = new Date(p.t).toTimeString().slice(0, 8), fc = fin ? (fin.estado === "stop" ? "bad" : "good") : "";
-  const v = VALE[p.vale] || VALE.no, rrb = Math.max(...p.escenarios.map((e) => e.rr1)), fz = p.modo === "condicional" ? "sin inclinación clara" : p.fuerza;
+  const v = p.vale_motivo ? ["bad", "No (mercado lento)"] : (VALE[p.vale] || VALE.no), rrb = Math.max(...p.escenarios.map((e) => e.rr1)), fz = p.modo === "condicional" ? "sin inclinación clara" : p.fuerza;
   const fu = p.fuertes || {}, fuTxt = `Soporte fuerte: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "—"}</b> · Resistencia fuerte: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "—"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin " + fc : ""}`;
   el.innerHTML = `<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
     <div class="pc-dir ${cls}">${p.modo === "condicional" ? "ESPERAR" : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
+    ${semChip(p.recorrido)}
     ${planFrase(p)}
     <div class="pc-chips"><span class="chip ${v[0]}">Vale la pena: <b>${v[1]}</b> <small>(ganas ${rrb.toFixed(1)}× lo que arriesgas, tras comisiones)</small></span>
       <span class="chip">Inclinación: <b>${esc(fz)}</b></span></div>
@@ -720,6 +731,7 @@ function planRender() {
     <p class="pc-fuertes">${fuTxt}</p>
     <p class="pc-proy" id="planProy" hidden></p>
     <details class="pc-det"><summary>Ver detalles</summary>
+      ${semDet(p.recorrido)}
       ${p.escenarios.map((e) => planEsc(e)).join("")}
       <ul class="pc-why">${(p.razones || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
       ${(p.advertencias || []).map((w) => `<p class="pc-warn">${esc(w)}</p>`).join("")}</details>
