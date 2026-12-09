@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from ..config import ROOT
-from .train import auc, fit_logistic, predict_logistic
+from .train import apply_isotonic, auc, fit_isotonic, fit_logistic, predict_logistic
 
 DAY = 1440
 NAMES = ["r1", "r3", "r5", "r10", "r30", "d1", "d5", "d15", "cvd15", "imb5", "rv15", "rv60", "vol_rel", "vwap_d", "h_sin", "h_cos"]
@@ -331,7 +331,69 @@ def predict_ridge(m, X):
     return np.column_stack([np.ones(len(X)), (X - m["mu"]) / m["sd"]]) @ m["w"]
 
 
+def _thin(iso: dict, k: int = 60) -> dict:
+    n = len(iso["x"])
+    if n <= k:
+        return iso
+    ix = np.unique(np.linspace(0, n - 1, k).astype(int))
+    return {"x": [iso["x"][i] for i in ix], "y": [iso["y"][i] for i in ix]}
+
+
+def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int = 3, thr: float = 0.0025, h: int = 15, lam: float = 10.0, out: Path | None = None) -> dict:
+    """Entrena el modelo FINAL del semáforo (Objetivo B, feats_B): logística P(rango_h >= thr) + ridge del log-rango, ventana móvil `months`.
+    Calibración: isotónica sobre los últimos `cal_months` (OOS, ajuste con el resto + embargo); el modelo final se reajusta con toda la ventana."""
+    res = {"version": 1, "fecha": time.strftime("%Y-%m-%d", time.gmtime()), "h_min": h, "umbral_rango_pct": thr * 100, "ventana_meses": months,
+           "features": ["lrv15", "lrv60", "lrv1440", "lvolrel", "labs_r5", "labs_r30", "h_sin", "h_cos"] + [f"h{k}" for k in range(24)],
+           "cortes": {"verde": 0.8, "ambar": 0.5}, "simbolos": {}}
+    for s in symbols:
+        a = load_klines(s)
+        t = a["t"]
+        XB, _ = feats_B(a)
+        tg = build_targets(a, h)
+        idx = origins(t)
+        ym = np.log(tg["range"] + 1e-6)
+        yb = (tg["range"] >= thr).astype(float)
+        end = t[-1] - h * 60_000
+        ms = 30 * DAY * 60_000          # 30 días en ms
+        t0, tc = end - months * ms, end - cal_months * ms
+        win = idx[(t[idx] >= t0) & (t[idx] <= end)]
+        win = win[_ok(XB[win], ym[win])]
+        tr = win[t[win] < tc - (h + DAY) * 60_000]
+        te = win[t[win] >= tc]
+        m = fit_logistic(XB[tr], yb[tr], lam)
+        pte = predict_logistic(m, XB[te])
+        iso = fit_isotonic(pte, yb[te])
+        pc = apply_isotonic(iso, pte)
+        ece = float(((pc - yb[te]) ** 2).mean())
+        qs = np.quantile(pte, np.linspace(0, 1, 11))
+        dec = np.clip(np.searchsorted(qs, pte, side="right") - 1, 0, 9)
+        # rango esperado (%) por prob. calibrada: mediana empírica OOS del rango en cada decil
+        rx = [float(np.mean(pc[dec == d])) for d in range(10)]
+        ry = [float(np.median(tg["range"][te][dec == d]) * 100) for d in range(10)]
+        ry = list(np.maximum.accumulate(ry))
+        verde, ambar = res["cortes"]["verde"], res["cortes"]["ambar"]
+        gp = lambda lo, hi: (lambda k: {"n": int(k.sum()), "tasa_real": float(yb[te][k].mean()) if k.sum() else None})((pc >= lo) & (pc < hi))
+        mf = fit_logistic(XB[win], yb[win], lam)
+        rf = fit_ridge(XB[win], ym[win], lam)
+        res["simbolos"][s] = {
+            "logit": {k: np.asarray(v).tolist() for k, v in mf.items()}, "ridge": {k: np.asarray(v).tolist() for k, v in rf.items()},
+            "iso": _thin(iso), "rango_x": rx, "rango_y_pct": ry,
+            "oos": {"n": int(len(te)), "desde": time.strftime("%Y-%m-%d", time.gmtime(t[te[0]] / 1000)), "hasta": time.strftime("%Y-%m-%d", time.gmtime(t[te[-1]] / 1000)),
+                    "auc": auc(pte, yb[te].astype(int)), "base_rate": float(yb[te].mean()), "brier_calibrado": ece,
+                    "verde": gp(verde, 2), "ambar": gp(ambar, verde), "rojo": gp(-1, ambar)},
+            "n_entrenamiento": int(len(win)), "ult_vela_ms": int(t[-1])}
+        print(s, json.dumps(res["simbolos"][s]["oos"]), flush=True)
+    for dst in (out or ROOT / "data" / "semaforo.json", Path(__file__).resolve().parents[1] / "validated" / "semaforo.json"):
+        Path(dst).parent.mkdir(exist_ok=True)
+        Path(dst).write_text(json.dumps(res, indent=1, default=float))
+    return res
+
+
 def main(argv=None) -> dict:
+    import sys
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["semaforo"]:
+        return semaforo()
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT"])
     ap.add_argument("--years", nargs="+", type=int, default=[2022, 2023, 2024, 2025, 2026])

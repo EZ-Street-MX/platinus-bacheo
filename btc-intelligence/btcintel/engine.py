@@ -138,6 +138,8 @@ class Engine:
         except (OSError, ValueError):
             self.rangecast = None
         self._rango: tuple[int, dict | None] = (0, None)
+        self._sem: tuple[int, dict | None] = (0, None)
+        self._sem_cfg: dict | None = None
         self._fb_fact: dict = {}
         self.ctx_trades: deque[tuple[int, float, float, bool]] = deque(maxlen=20000)  # (t, precio, qty_btc, venta) para liqmap
         self.ctx: dict = {"niveles": [], "sesion": None, "next_funding_min": None, "liquidaciones_estimadas": None,
@@ -511,6 +513,7 @@ class Engine:
             return {"disponible": False, "motivo": "Aún no hay datos del mercado."}
         self._bias_tick(now)
         c, r = self.ctx or {}, self.rango(now) or {}
+        sem = self.semaforo(now)
         h1 = (r.get("horizontes") or {}).get("1h") or {}
         up = [((c.get(k) or {}).get("precio"), f"{n}") for k, n in (("nivel_clave", "nivel clave"), ("resistencia", "resistencia"))]
         dn = [((c.get(k) or {}).get("precio"), f"{n}") for k, n in (("nivel_clave", "nivel clave"), ("soporte", "soporte"))]
@@ -522,6 +525,11 @@ class Engine:
                            2 * (self.cfg.fee_bps + self.cfg.slippage_bps), up, dn, self.auto_size,
                            (lambda tp1, st: self._prob_rango(now, tp1, st)), now, self._fb_pesos())
         if plan.get("disponible"):
+            plan["recorrido"] = sem
+            if sem and sem.get("color") == "rojo":
+                plan["vale"] = "no"
+                plan["vale_motivo"] = "mercado lento"
+                plan.setdefault("advertencias", []).append("Mercado lento: en 15 min el precio suele moverse menos de lo que cuestan las comisiones.")
             plan["id"] = now
             try:
                 fb.plan_guardar(self.store.db, plan)        # persiste el plan (sobrevive reinicios) para medir su resultado
@@ -782,6 +790,23 @@ class Engine:
                          "bbw_pctile": round(pct_rank(f.bbw, len(f) - 1, 300), 3)}
         return out
 
+    def semaforo(self, now: int) -> dict | None:
+        """snapshot["semaforo"]: ¿hay recorrido a 15 min para cubrir comisiones? (btcintel/semaforo.py). None en sim o sin modelo."""
+        if self.cfg.mode == "sim":
+            return None
+        if now - self._sem[0] < 10_000:
+            return self._sem[1]
+        out = None
+        try:
+            from . import semaforo as sm
+            if self._sem_cfg is None:
+                self._sem_cfg = sm.cargar() or {}
+            out = sm.calcular(self.series[60_000].arrays(last=1500), self._sem_cfg, self.cfg.symbol, now)
+        except Exception:                      # nunca tumba el snapshot
+            out = None
+        self._sem = (now, out)
+        return out
+
     def rango(self, now: int) -> dict | None:
         """snapshot["rango"]: cuantiles de max/min y prob. calibrada de tocar nivel clave/soporte/resistencia. None sin flag válido."""
         if not self.rangecast or self.cfg.mode == "sim" or not self.price or self.price != self.price:
@@ -828,7 +853,7 @@ class Engine:
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
-            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "aprendizaje": self._aprend_cache(now),
+            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 
