@@ -443,7 +443,7 @@ def micro_evidence_at(hz: str, T: int, price: float, ref_price: float, book, liq
     No se reconstruyen muros ni operaciones grandes (necesitan estado del rastreador); la línea base lo refleja."""
     from . import market as mk
     w = MICRO_W[hz]
-    win = {"30s": 30_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}[hz] * 2
+    win = {"30s": 30_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}[hz] * 2
     out: list[Evidence] = []
     if book is not None:
         out += mk.book_evidence(book, w["book"])

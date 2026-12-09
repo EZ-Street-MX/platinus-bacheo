@@ -16,12 +16,16 @@ import math
 import json
 from pathlib import Path
 
+from . import prefs as pf
 from .config import ROOT, Settings
 from .storage import Store
 
-WEIGHTS = (("5m", 0.35), ("15m", 0.40), ("1h", 0.25))
-ENTER, WATCH, EXIT_FLIP = 0.35, 0.20, 0.20
+WEIGHTS = (("5m", 0.35), ("15m", 0.40), ("1h", 0.25))   # valores del estilo "intradia" (ver prefs.STYLES)
+ENTER, WATCH, EXIT_FLIP = 0.35, 0.20, 0.20            # ENTER/WATCH ahora salen de la frecuencia (prefs.FREQS)
 MAX_HOLD_MS = 90 * 60_000
+STRONG_LEVEL = 0.4          # fuerza mínima (levels.py) para usar un nivel como objetivo final
+MAGNET_MIN_USD = 5e6        # imán de liquidación estimado mínimo
+TARGET_MIN_R, TARGET_MAX_R = 2.0, 6.0   # el nivel debe estar más allá de 2R y antes de 6R
 EXIT_SHOW_MS = 5 * 60_000   # la orden de salir se muestra 5 min
 COOLDOWN_MS = 120_000
 SMOOTH_TAU_MS = 30_000  # suavizado del compuesto: el ruido segundo a segundo no cambia la recomendación
@@ -67,7 +71,7 @@ def simple_text(key: str, d: int, fallback: str) -> str:
     return SIMPLE.get((key, d), fallback)
 
 
-def load_validation(data_dir: Path = ROOT / "data") -> dict:
+def load_validation(data_dir: Path = ROOT / "data", prefs: dict | None = None) -> dict:
     """¿Está el asistente comprobado con datos REALES? Lee el reporte de backtest (15m es el horizonte del plan)."""
     p = Path(data_dir) / "backtest_report.json"
     try:
@@ -77,6 +81,15 @@ def load_validation(data_dir: Path = ROOT / "data") -> dict:
     if "SINTÉTICO" in rep.get("fuente", ""):
         return {"ok": False, "note": "Solo hay pruebas con datos sintéticos: no está comprobado."}
     h = rep.get("asistente")
+    if prefs is not None:   # con varias combinaciones (--barrer) "comprobado" aplica SOLO a la combinación elegida por el usuario
+        key = f"{prefs['estilo']}/{prefs['frecuencia']}"
+        combo = (rep.get("asistente_combinaciones") or {}).get(key)
+        if combo:
+            h = combo
+        elif h and h.get("estilo") is not None and (h["estilo"], h.get("frecuencia")) != (prefs["estilo"], prefs["frecuencia"]):
+            return {"ok": False, "note": f"El backtest real no incluye la combinación elegida ({key}). Ejecuta el barrido (--barrer)."}
+        elif h and h.get("estilo") is None and prefs["estilo"] != "intradia":   # reporte antiguo = estilo intradía
+            return {"ok": False, "note": f"El backtest real es de otro estilo, no de {key}."}
     if not h:   # se exige el backtest de la REGLA COMPLETA del asistente, no solo de las señales sueltas
         return {"ok": False, "note": "Falta el backtest de la regla completa del asistente con datos reales."}
     oos, comp = h.get("fuera_de_muestra", {}), h.get("comparacion", {})
@@ -88,12 +101,13 @@ def load_validation(data_dir: Path = ROOT / "data") -> dict:
 
 
 class Advisor:
-    def __init__(self, cfg: Settings, store: Store):
+    def __init__(self, cfg: Settings, store: Store, prefs: dict | None = None, prefs_path: Path | None = None):
         self.cfg, self.store = cfg, store
+        self.prefs_path, self._prefs_mtime = (Path(prefs_path) if prefs_path else None), None
+        self.set_prefs(prefs or (pf.load(self.prefs_path) if self.prefs_path else None))
         self.pos: dict | None = None
         self.last_exit_ms = -10**15
         self.last_change_ms = 0
-        self.validation = load_validation(cfg.calibration_path.parent)
         self.listeners: list = []
         self.last_action = "ESPERAR"
         self.comp_s: float | None = None        # compuesto suavizado (EMA en tiempo)
@@ -106,6 +120,31 @@ class Advisor:
         row = self.store.db.execute("SELECT MAX(close_t) FROM advice").fetchone()
         if row and row[0]:
             self.last_exit_ms = int(row[0])
+
+    # ---------- preferencias ----------
+    def set_prefs(self, prefs: dict | None) -> None:
+        self.prefs = pf.validate(prefs or pf.DEFAULT)
+        self.sty = pf.style_params(self.prefs["estilo"])
+        self.frq = pf.freq_params(self.prefs["frecuencia"])
+        self.enter, self.watch = self.frq["enter"], self.frq["watch"]
+        self.validation = load_validation(self.cfg.calibration_path.parent, self.prefs)
+
+    def _sync_prefs(self) -> None:
+        """Si data/prefs.json cambió (otro proceso o la web), se vuelve a leer."""
+        if not self.prefs_path:
+            return
+        try:
+            m = self.prefs_path.stat().st_mtime_ns
+        except OSError:
+            return
+        if m != self._prefs_mtime:
+            self._prefs_mtime = m
+            self.set_prefs(pf.load(self.prefs_path))
+
+    @staticmethod
+    def _dur(ms: int) -> str:
+        m = ms // 60_000
+        return f"{m // 60} h" if m >= 120 and m % 60 == 0 else f"{m} min"
 
     # ---------- persistencia ----------
     def _restore(self) -> dict | None:
@@ -140,10 +179,13 @@ class Advisor:
                 "net_pct": round(sum(x["result_pct"] for x in closed), 3) if closed else 0.0}
 
     # ---------- decisión ----------
-    def update(self, now: int, price: float, sigs: dict, data_ok: bool, data_note: str) -> dict:
-        avail = [(h, w) for h, w in WEIGHTS if sigs.get(h, {}).get("phase") not in (None, "calentando")]
-        hz = {h: {"bias": sigs[h]["bias"], "intensity": sigs[h]["intensity"]} for h in ("1m", "5m", "15m", "1h") if h in sigs}
-        base = {"t": now, "price": price, "horizons": hz, "validated": self.validation}
+    def update(self, now: int, price: float, sigs: dict, data_ok: bool, data_note: str, ctx: dict | None = None) -> dict:
+        """`ctx` (opcional): {"niveles": [niveles de levels.py], "liq": magnets(), "estructura_4h": {...}} para el objetivo final."""
+        self._sync_prefs()
+        sty = self.sty
+        avail = [(h, w) for h, w in sty["weights"] if sigs.get(h, {}).get("phase") not in (None, "calentando")]
+        hz = {h: {"bias": sigs[h]["bias"], "intensity": sigs[h]["intensity"]} for h in ("1m", "5m", "15m", "1h", "4h", "1d") if h in sigs}
+        base = {"t": now, "price": price, "horizons": hz, "validated": self.validation, "prefs": self.prefs}
         if self.pos and (not data_ok or len(avail) < 2):
             p = self.pos
             return {**base, "action": "LONG" if p["side"] > 0 else "SHORT", "state": "sin_datos",
@@ -162,7 +204,7 @@ class Advisor:
         tot = sum(w for _, w in avail)
         raw = sum(sigs[h]["score"] * w for h, w in avail) / tot
         comp, d, dense = self._stabilize(now, raw)
-        s5, s15, s1h = sigs.get("5m", {}), sigs.get("15m", {}), sigs.get("1h", {})
+        s5, s15 = sigs.get("5m", {}), sigs.get("15m", {})
         agree = sum(1 for h, _ in avail if (sigs[h]["score"] > 0.1) == (d > 0) and abs(sigs[h]["score"]) > 0.1)
         conf_score = int(min(100, abs(comp) * 120 + agree * 8))
         conf = {"label": "Alta" if conf_score >= 65 else "Media" if conf_score >= 40 else "Baja", "score": conf_score,
@@ -180,10 +222,10 @@ class Advisor:
             elif (price - p["tp2"]) * side >= 0:
                 res = self._close(now, price, "objetivo 2")
                 msg = ("SALIR", f"¡Objetivo final alcanzado! Resultado: {res['result_pct']:+.2f}%.")
-            elif now - p["open_t"] >= MAX_HOLD_MS:
+            elif now - p["open_t"] >= p.get("max_hold_ms", sty["max_hold_ms"]):
                 res = self._close(now, price, "tiempo")
-                msg = ("SALIR", f"Pasaron 90 min sin llegar al objetivo; mejor cerrar. Resultado: {res['result_pct']:+.2f}%.")
-            elif comp * side <= -EXIT_FLIP and now - p["open_t"] >= MIN_HOLD_MS:
+                msg = ("SALIR", f"Pasaron {self._dur(p.get('max_hold_ms', sty['max_hold_ms']))} sin llegar al objetivo; mejor cerrar. Resultado: {res['result_pct']:+.2f}%.")
+            elif comp * side <= -EXIT_FLIP and now - p["open_t"] >= sty["min_hold_ms"]:
                 res = self._close(now, price, "señales cambiaron")
                 msg = ("SALIR", f"Las señales cambiaron en contra. Cierra ahora. Resultado: {res['result_pct']:+.2f}%.")
             if msg:
@@ -204,28 +246,40 @@ class Advisor:
                                                          "Respeta el stop; no lo muevas en contra.")),
                     "why": why, "blocks": [], "confidence": conf, "pnl_pct": round(pnl, 3),
                     "plan": {"entry": p["entry"], "stop": p["stop"], "tp1": p["tp1"], "tp2": p["tp2"],
-                             "rr": round(abs(p["tp2"] - p["entry"]) / p["risk"], 2) if p["risk"] else None, "side": side}}
+                             "rr": round(abs(p["tp2"] - p["entry"]) / p["risk"], 2) if p["risk"] else None, "side": side,
+                             "tp2_nota": p.get("tp2_nota")}}
 
         # ---- sin posición: ¿entrar? ----
         blocks = []
         if not data_ok:
             blocks.append(f"Los datos llegan con retraso ({data_note}). No operes con información vieja.")
-        if s15.get("bias") == ("bajista" if d > 0 else "alcista"):
-            blocks.append("La tendencia de 15 minutos va en sentido contrario.")
-        if s1h.get("bias") == ("bajista" if d > 0 else "alcista") and s1h.get("intensity", 0) >= 35:
-            blocks.append("La tendencia de 1 hora va en contra con fuerza.")
-        chase = s5.get("phase") == "en_curso" and abs(s5.get("moved_atr") or 0) >= 2.5
+        against = "bajista" if d > 0 else "alcista"
+        for h, txt, strong in (("15m", "La tendencia de 15 minutos va en sentido contrario.", False),
+                               ("1h", "La tendencia de 1 hora va en contra con fuerza.", True),
+                               ("4h", "La tendencia de 4 horas va en sentido contrario.", False),
+                               ("1d", "La tendencia diaria va en contra con fuerza.", True)):
+            sg = sigs.get(h, {})
+            if h in sty["block"] and sg.get("bias") == against and (not strong or sg.get("intensity", 0) >= 35):
+                blocks.append(txt)
+        sc = sigs.get(sty["chase_hz"], {})
+        chase = sc.get("phase") == "en_curso" and abs(sc.get("moved_atr") or 0) >= 2.5
         if chase:
             blocks.append("El precio ya se movió mucho en poco tiempo: entrar ahora es perseguirlo. Mejor esperar un retroceso.")
         if any(e["key"] == "patron_spoofing" for e in s5.get("context", [])):
             blocks.append("Hay órdenes falsas (aparecen y desaparecen) en el libro: el mercado está engañoso.")
-        if now - self.last_exit_ms < COOLDOWN_MS:
+        if now - self.last_exit_ms < sty["cooldown_ms"]:
             blocks.append("Acabas de cerrar una operación: espera un par de minutos antes de la siguiente.")
-        plan = self._plan(price, d, s15 if s15.get("stop") else s5)
+        plan = self._plan(price, d, next((sigs[h] for h in sty["stop_hz"] if sigs.get(h, {}).get("stop")), {}), ctx)
+        rr_min = self.frq["rr_min"]
         if plan is None:
             blocks.append("No hay un punto claro para el stop.")
-        elif plan["rr"] < 1.5:
-            blocks.append(f"La ganancia posible no compensa el riesgo (relación {plan['rr']:.1f} a 1, mínimo 1.5).")
+        elif plan.get("small_move"):
+            blocks.append(f"El movimiento esperado es menor a {sty['tp1_min_pct']:g} % (el siguiente obstáculo está a "
+                          f"{plan['move_pct']:.2f} %): no vale la pena entrar.")
+        elif plan.get("too_wide"):
+            blocks.append(f"El stop necesario queda demasiado lejos para un objetivo de hasta {sty['tp2_max_pct']:g} %.")
+        elif plan["rr"] < rr_min:
+            blocks.append(f"La ganancia posible no compensa el riesgo (relación {plan['rr']:.1f} a 1, mínimo {rr_min:g}).")
 
         word = "subida" if d > 0 else "bajada"
         if self.level >= 2 and not blocks:
@@ -234,12 +288,14 @@ class Advisor:
                                         (d, now, p["entry"], p["stop"], p["tp1"], p["tp2"], comp))
             self.store.db.commit()
             self.pos = {"id": cur.lastrowid, "side": d, "open_t": now, "entry": p["entry"], "stop": p["stop"],
-                        "tp1": p["tp1"], "tp2": p["tp2"], "be": False, "risk": abs(p["entry"] - p["stop"])}
+                        "tp1": p["tp1"], "tp2": p["tp2"], "be": False, "risk": abs(p["entry"] - p["stop"]),
+                        "max_hold_ms": sty["max_hold_ms"], "tp2_nota": p.get("tp2_nota")}
             self.last_change_ms = now
             act = "LONG" if d > 0 else "SHORT"
             return self._emit({**base, "action": act, "state": "nueva",
                                "headline": "COMPRA (long): puede subir" if d > 0 else "VENDE (short): puede bajar",
-                               "reason": f"Las señales apuntan a {word} y el riesgo está controlado. " + (why[0] if why else ""),
+                               "reason": f"Las señales apuntan a {word} y el riesgo está controlado. " + (why[0] if why else "")
+                                         + (f" Objetivo final en {p['tp2_nota']}." if p.get("tp2_nota") else ""),
                                "why": why, "blocks": [], "plan": {**plan, "side": d}, "confidence": conf})
         if self.level >= 1:
             return {**base, "action": "VIGILAR", "dir": d,
@@ -264,7 +320,7 @@ class Advisor:
         self.last_t = now
         c = self.comp_s
         nd = (1 if c > 0 else -1) if self.dir == 0 else (-self.dir if c * self.dir < -DIR_HYST else self.dir)
-        lvl = 0 if c * nd <= 0 else 2 if abs(c) >= ENTER else 1 if abs(c) >= WATCH else 0
+        lvl = 0 if c * nd <= 0 else 2 if abs(c) >= self.enter else 1 if abs(c) >= self.watch else 0
         target = (nd, lvl)
         if target == (self.dir, self.level):
             self.cand = None
@@ -278,24 +334,83 @@ class Advisor:
                 self.dir, self.level, self.cand = nd, lvl, None
         return c, self.dir, dense
 
-    def _plan(self, price: float, d: int, s: dict) -> dict | None:
+    def _strong_target(self, price: float, d: int, risk: float, ctx: dict | None) -> tuple[float, str] | None:
+        """Nivel fuerte (levels.py) o imán de liquidación estimado entre 2R y 6R en la dirección: el más cercano."""
+        if not ctx or not risk:
+            return None
+        lo, hi = TARGET_MIN_R * risk, TARGET_MAX_R * risk
+        if self.sty.get("tp2_max_pct"):
+            hi = min(hi, price * self.sty["tp2_max_pct"] / 100)
+        cands = []
+        for x in ctx.get("niveles") or []:
+            dist = (x["price"] - price) * d
+            if x.get("strength", 0) >= STRONG_LEVEL and lo < dist < hi:
+                cands.append((dist, x["price"], self._level_name(x)))
+        mg = (ctx.get("liq") or {}).get("up" if d > 0 else "down") or []
+        for m in mg:
+            dist = (m["price"] - price) * d
+            if m.get("usd", 0) >= MAGNET_MIN_USD and lo < dist < hi:
+                cands.append((dist, m["price"], "el imán de liquidaciones estimado"))
+        if not cands:
+            return None
+        _, px, name = min(cands)
+        return px, f"{name} {px:,.0f}"
+
+    @staticmethod
+    def _level_name(x: dict) -> str:
+        lab, kind = x.get("label", ""), x.get("kind", "")
+        if kind in ("high", "low") and "ant" in lab:
+            return "el máximo de ayer" if kind == "high" else "el mínimo de ayer"
+        if kind in ("high", "low"):
+            return ("el máximo " if kind == "high" else "el mínimo ") + lab.split(" ", 1)[-1].replace("día", "de hoy") if lab else "un nivel clave"
+        return f"el nivel {lab}" if lab else "un nivel clave"
+
+    def targets(self, price: float, d: int, risk: float, s: dict | None, ctx: dict | None = None) -> dict:
+        """Múltiplos de R del estilo. El objetivo final se ajusta a una resistencia/soporte cercano o, si no hay, a un nivel
+        fuerte entre 2R y 6R (o 5 % en estilo largo). El final nunca queda antes del 1. Estilo largo: tp1 >= 1 % del precio.
+        Devuelve {tp1, tp2, nota, move_pct (recorrido al objetivo final antes de subirlo al mínimo), small_move, too_wide}."""
+        sty = self.sty
+        r1, r2 = sty["r"]
+        d1, d2 = r1 * risk, r2 * risk
+        cap = sty.get("tp2_max_pct")
+        floor1 = sty.get("tp1_min_pct")
+        if cap:
+            d2 = min(d2, price * cap / 100)
+        nota = None
+        lv = ((s or {}).get("levels") or {}).get("resistances" if d > 0 else "supports", [])
+        near = [x for x in lv if (x - price) * d > 1.2 * risk]
+        if near:
+            d2 = min(d2, (near[0] - price) * d)
+        else:
+            st = self._strong_target(price, d, risk, ctx)
+            if st:
+                d2, nota = (st[0] - price) * d, st[1]
+        move_pct = d2 / price * 100
+        if floor1:
+            d1 = max(d1, price * floor1 / 100)
+        too_wide = bool(cap) and d1 > price * cap / 100
+        d2 = max(d2, d1)
+        return {"tp1": price + d * d1, "tp2": price + d * d2, "nota": nota, "move_pct": move_pct,
+                "small_move": bool(floor1) and move_pct < floor1 - 1e-9, "too_wide": too_wide}
+
+    def _min_risk(self, price: float, atr: float) -> float:
+        """Distancia mínima del stop: >= ruido (ATR de la temporalidad del estilo) y >= 3 x (comisión+deslizamiento)."""
+        return max(self.sty["min_atr"] * atr, price * 3 * (self.cfg.fee_bps + self.cfg.slippage_bps) / 1e4)
+
+    def _plan(self, price: float, d: int, s: dict, ctx: dict | None = None) -> dict | None:
         stop = s.get("stop")
         atr = s.get("atr") or 0
         if not stop or not atr or (price - stop) * d <= 0:
             return None
-        risk = abs(price - stop)
+        risk = max(abs(price - stop), self._min_risk(price, atr))
+        stop = price - d * risk
         cost = price * 2 * (self.cfg.fee_bps + self.cfg.slippage_bps) / 1e4
-        tp1 = price + d * 1.5 * risk
-        tp2 = price + d * 2.5 * risk
-        # Si hay una resistencia/soporte antes del objetivo final, el objetivo se ajusta a ese nivel
-        lv = s.get("levels", {}).get("resistances" if d > 0 else "supports", [])
-        near = [x for x in lv if (x - price) * d > 1.2 * risk]
-        if near:
-            tp2 = min(tp2, near[0]) if d > 0 else max(tp2, near[0])
-        tp2 = max(tp2, tp1) if d > 0 else min(tp2, tp1)
-        rr = (abs(tp2 - price) - cost) / (risk + cost)
-        return {"entry": round(price, 1), "stop": round(stop, 1), "tp1": round(tp1, 1), "tp2": round(tp2, 1),
-                "rr": round(rr, 2), "risk_pct": round(risk / price * 100, 3)}
+        t = self.targets(price, d, risk, s, ctx)
+        rr = (abs(t["tp2"] - price) - cost) / (risk + cost)
+        return {"entry": round(price, 1), "stop": round(stop, 1), "tp1": round(t["tp1"], 1), "tp2": round(t["tp2"], 1),
+                "rr": round(rr, 2), "risk_pct": round(risk / price * 100, 3), "tp2_nota": t["nota"],
+                "move_pct": round(t["move_pct"], 2), "small_move": t["small_move"], "too_wide": t["too_wide"],
+                "estilo": self.prefs["estilo"]}
 
     def _why(self, sigs: dict, d: int) -> list[str]:
         seen, out = set(), []

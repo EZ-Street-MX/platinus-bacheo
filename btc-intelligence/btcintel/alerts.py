@@ -14,7 +14,7 @@ from .storage import Store
 log = logging.getLogger("btcintel.alerts")
 
 COOLDOWN_MS = {"30s": 180_000, "1m": 300_000, "5m": 900_000, "15m": 1_800_000, "1h": 5_400_000}
-OUTCOME_H = HORIZONS  # se mide el precio a +30s, +1m, +5m, +15m, +1h
+OUTCOME_H = {h: ms for h, ms in HORIZONS.items() if ms <= 3_600_000}  # 4h/1d: solo para el asistente; # se mide el precio a +30s, +1m, +5m, +15m, +1h
 
 
 class AlertManager:
@@ -37,7 +37,7 @@ class AlertManager:
         fired: list[dict] = []
         thr = self.cfg.alert_min_intensity
         for h, s in signals.items():
-            if s["phase"] == "calentando":
+            if s["phase"] == "calentando" or h not in COOLDOWN_MS:   # 4h/1d no generan alertas (solo asistente)
                 continue
             d = 1 if s["bias"] == "alcista" else -1 if s["bias"] == "bajista" else 0
             key = f"senal:{h}"

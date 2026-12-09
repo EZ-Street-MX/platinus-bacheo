@@ -44,6 +44,7 @@ from typing import Callable
 
 import numpy as np
 
+from .. import prefs as pf
 from ..advisor import Advisor
 from ..bars import Bar, bars_to_arrays, resample
 from ..config import Settings
@@ -52,9 +53,13 @@ from ..signals import HORIZON_TF, build_signal
 from ..storage import Store
 from .evaluate import wilson
 
-STEP_MS = 300_000           # se generan señales y se evalúan entradas en cada cierre de vela de 5 m
+STEP_MS = 300_000           # (estilos rápida/normal) señales y entradas en cada cierre de vela de 5 m
 M1 = 60_000
-HZ = ("5m", "15m", "1h")    # horizontes que pondera el asistente
+HZ = ("5m", "15m", "1h")    # horizontes que pondera el asistente (estilo normal)
+# Por estilo: horizontes que se calculan y paso de decisión. Larga decide en cierres de 1 h; los stops/objetivos se
+# simulan siempre vela a vela de 1 m.
+STYLE_BT = {"scalp": {"hz": ("5m", "15m"), "step": 300_000}, "intradia": {"hz": HZ, "step": 300_000},
+            "swing": {"hz": ("1h", "4h", "1d"), "step": 3_600_000}}
 DROP = ("explanation", "calibrated")   # campos de la señal que el asistente no usa (ahorra memoria)
 
 
@@ -108,40 +113,59 @@ def _signals_for(h: str, arr: dict, ks: np.ndarray, window: int, workers: int) -
 
 
 # ---------------- simulación ----------------
-def simulate(bars: list[Bar], cfg: Settings | None = None, window: int = 600, workers: int | None = None,
-             signals_fn: Callable[[int], dict] | None = None) -> tuple[list[Trade], dict]:
-    """Recorre las velas de 1 m y devuelve (operaciones cerradas, metadatos).
-    `signals_fn(T) -> sigs` sustituye a las señales calculadas (solo para pruebas de la lógica de ejecución)."""
-    cfg = cfg or Settings()
-    cost = 2 * (cfg.fee_bps + cfg.slippage_bps) / 1e4
+def prepare(bars: list[Bar], estilo: str, window: int = 600, workers: int | None = None) -> dict:
+    """Señales por paso de decisión del estilo (no dependen de la frecuencia: se reutilizan en el barrido)."""
+    cfgb = STYLE_BT[estilo]
+    step_ms = cfgb["step"]
     workers = workers if workers is not None else max(1, min(4, (os.cpu_count() or 1)))
     a = bars_to_arrays(bars)
+    close_t = a["t"] + M1
+    steps = np.where(close_t // step_ms != a["t"] // step_ms)[0]   # velas que cierran en (o cruzan) un múltiplo del paso
+    t0 = time.time()
+    sig_maps: dict[str, tuple[np.ndarray, dict[int, dict]]] = {}
+    for h in cfgb["hz"]:
+        tf = HORIZON_TF[h]
+        arr = a if tf == M1 else bars_to_arrays(resample(bars, tf))
+        ks = np.searchsorted(arr["t"], close_t[steps] - tf, side="right")   # nº de velas de tf cerradas en T
+        sig_maps[h] = (ks, _signals_for(h, arr, ks, window, workers))
+    return {"a": a, "close_t": close_t, "steps": steps, "sig_maps": sig_maps, "hz": cfgb["hz"], "segundos": time.time() - t0}
+
+
+def simulate(bars: list[Bar], cfg: Settings | None = None, window: int = 600, workers: int | None = None,
+             signals_fn: Callable[[int], dict] | None = None, estilo: str | None = None, frecuencia: str | None = None,
+             prep: dict | None = None) -> tuple[list[Trade], dict]:
+    """Recorre las velas de 1 m y devuelve (operaciones cerradas, metadatos).
+    `signals_fn(T) -> sigs` sustituye a las señales calculadas (solo para pruebas de la lógica de ejecución).
+    `estilo`/`frecuencia`: preferencias del asistente (por defecto las predeterminadas de prefs.DEFAULT)."""
+    cfg = cfg or Settings()
+    prefs = pf.validate({"estilo": estilo or pf.DEFAULT["estilo"], "frecuencia": frecuencia or pf.DEFAULT["frecuencia"]})
+    cost = 2 * (cfg.fee_bps + cfg.slippage_bps) / 1e4
+    a = bars_to_arrays(bars) if prep is None else prep["a"]
     t, o, hi, lo, c = (a[k] for k in ("t", "o", "h", "l", "c"))
     N = len(bars)
     close_t = t + M1
-    steps = np.where(close_t // STEP_MS != t // STEP_MS)[0]   # velas que cierran en (o cruzan) un múltiplo de 5 min
     t0 = time.time()
-
-    sig_maps: dict[str, tuple[np.ndarray, dict[int, dict]]] = {}
     if signals_fn is None:
-        for h in HZ:
-            tf = HORIZON_TF[h]
-            arr = a if tf == M1 else bars_to_arrays(resample(bars, tf))
-            ks = np.searchsorted(arr["t"], close_t[steps] - tf, side="right")   # nº de velas de tf cerradas en T
-            sig_maps[h] = (ks, _signals_for(h, arr, ks, window, workers))
-    t_sig = time.time() - t0
+        prep = prep or prepare(bars, prefs["estilo"], window, workers)
+        steps, sig_maps, hzs = prep["steps"], prep["sig_maps"], prep["hz"]
+        t_sig = prep["segundos"]
+    else:
+        step_ms = STYLE_BT[prefs["estilo"]]["step"]
+        steps = np.where(close_t // step_ms != t // step_ms)[0]
+        t_sig = 0.0
 
     def sigs_at(si: int) -> dict:
         if signals_fn is not None:
             return signals_fn(int(close_t[steps[si]]))
-        s = {h: sig_maps[h][1][int(sig_maps[h][0][si])] for h in HZ}
-        s["1m"] = {**s["5m"], "horizon": "1m"}
+        s = {h: sig_maps[h][1][int(sig_maps[h][0][si])] for h in hzs}
+        if "5m" in s:
+            s["1m"] = {**s["5m"], "horizon": "1m"}
         return s
 
     trades: list[Trade] = []
     with tempfile.TemporaryDirectory() as td:
         store = Store(Path(td) / "assistant_bt.sqlite", "backtest")
-        adv = Advisor(cfg, store)
+        adv = Advisor(cfg, store, prefs=prefs)
         cur: dict | None = None       # operación abierta: {side, t_signal, j_in, entry}
         sigs: dict | None = None
         step_of = {int(j): si for si, j in enumerate(steps)}
@@ -199,9 +223,10 @@ def simulate(bars: list[Bar], cfg: Settings | None = None, window: int = 600, wo
                     cur = {"side": adv.pos["side"], "t_signal": T, "j_in": j + 1, "entry": float(o[j + 1])}
         store.db.close()
 
-    meta = {"velas_1m": N, "pasos_5m": int(len(steps)), "inicio": int(t[0]) if N else None,
+    meta = {"estilo": prefs["estilo"], "frecuencia": prefs["frecuencia"], "velas_1m": N, "pasos_decision": int(len(steps)),
+            "paso_min": STYLE_BT[prefs["estilo"]]["step"] // 60_000, "inicio": int(t[0]) if N else None,
             "fin": int(close_t[-1]) if N else None, "abierta_al_final_descartada": cur is not None,
-            "segundos_senales": round(t_sig, 1), "segundos_total": round(time.time() - t0, 1),
+            "segundos_senales": round(t_sig, 1), "segundos_total": round(time.time() - t0 + t_sig, 1),
             "costo_ida_y_vuelta_bps": round(cost * 1e4, 3), "precio_inicio": float(c[0]) if N else None,
             "precio_fin": float(c[-1]) if N else None}
     return trades, meta
@@ -281,6 +306,18 @@ def report(trades: list[Trade], meta: dict, n_blocks: int = 6, n_perm: int = 200
 
 
 def run(bars: list[Bar], cfg: Settings | None = None, window: int = 600, workers: int | None = None,
-        n_blocks: int = 6, n_perm: int = 2000) -> dict:
-    trades, meta = simulate(bars, cfg, window=window, workers=workers)
+        n_blocks: int = 6, n_perm: int = 2000, estilo: str | None = None, frecuencia: str | None = None,
+        prep: dict | None = None) -> dict:
+    trades, meta = simulate(bars, cfg, window=window, workers=workers, estilo=estilo, frecuencia=frecuencia, prep=prep)
     return report(trades, meta, n_blocks=n_blocks, n_perm=n_perm)
+
+
+def sweep(bars: list[Bar], cfg: Settings | None = None, window: int = 600, workers: int | None = None,
+          n_blocks: int = 6, n_perm: int = 2000, estilos=None, frecuencias=None) -> dict[str, dict]:
+    """Las combinaciones estilo x frecuencia. Las señales se calculan una vez por estilo. Clave: "estilo/frecuencia"."""
+    out: dict[str, dict] = {}
+    for e in estilos or list(pf.STYLES):
+        prep = prepare(bars, e, window, workers)
+        for f in frecuencias or list(pf.FREQS):
+            out[f"{e}/{f}"] = run(bars, cfg, window, workers, n_blocks, n_perm, estilo=e, frecuencia=f, prep=prep)
+    return out

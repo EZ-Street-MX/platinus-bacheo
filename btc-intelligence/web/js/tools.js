@@ -22,9 +22,10 @@
   const bar = $("toolbar");
   bar.innerHTML = TOOLS.map((t) => `<button type="button" data-k="${t.k}" aria-pressed="false"><i>${t.ic}</i><span>${t.lb}</span></button>`).join("")
     + `<button type="button" id="paneH" title="Altura de los paneles inferiores"><i>↕</i><span>Alto paneles</span></button>`;
+  const pb = document.querySelector(".predbtns"); if (pb) { pb.classList.add("inbar"); bar.appendChild(pb); }   // 🔮 Predecir / Borrar dibujo (app.js)
   function paintBar() { bar.querySelectorAll("button[data-k]").forEach((b) => b.setAttribute("aria-pressed", isOn(b.dataset.k) ? "true" : "false")); }
   bar.addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
+    const b = e.target.closest("button"); if (!b || (!b.dataset.k && b.id !== "paneH")) return;
     if (b.id === "paneH") { phi = (phi + 1) % PH.length; localStorage.setItem("paneH", phi); layoutPanes(); return; }
     setTool(b.dataset.k, !isOn(b.dataset.k));
   });

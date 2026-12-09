@@ -89,7 +89,8 @@ class BinanceFeeds:
     async def backfill(self, klines_only: bool = False, lim_cap: int = 1500) -> None:
         st = self.e.feed("rest")
         base = self.cfg.fut_rest
-        for iv, tf, lim in (("1m", 60_000, 1500), ("5m", 300_000, 1500), ("15m", 900_000, 1500), ("1h", 3_600_000, 1000)):
+        for iv, tf, lim in (("1m", 60_000, 1500), ("5m", 300_000, 1500), ("15m", 900_000, 1500), ("1h", 3_600_000, 1000),
+                           ("4h", 14_400_000, 1000), ("1d", 86_400_000, 500)):
             lim = min(lim, lim_cap)
             try:
                 r = await self.http.get(f"{base}/fapi/v1/klines", params={"symbol": self.cfg.symbol, "interval": iv, "limit": lim})

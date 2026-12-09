@@ -2,7 +2,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const LC = window.LightweightCharts;
-const TF_MS = { "5s": 5e3, "15s": 15e3, "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 36e5 };
+const TF_MS = { "5s": 5e3, "15s": 15e3, "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5, "1d": 864e5 };
 const TZ = -new Date().getTimezoneOffset() * 60; // las gráficas muestran hora local
 const C = { up: "#16c784", down: "#f0465a", warn: "#f5b80b", muted: "#8a93a3", line: "#262c36" };
 const state = { tf: "5m", times: [], advice: null, expert: localStorage.getItem("expert") === "1", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
@@ -110,6 +110,7 @@ async function loadChart(tf, opts = {}) {
   candles.setData(cd); volume.setData(vd); if (cvdS) cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
   updateLiveIndicators(state.lastBar);
   refreshMarkers();
+  if (pred.data) drawPred();
   if (opts.keep && !atRT && vis) { try { ts.setVisibleRange(vis); } catch (e) { /* */ } }
   else ts.scrollToRealTime();
   bus.emit("loaded", { tfChanged });
@@ -310,7 +311,7 @@ const PHASE = { en_curso: "Movimiento en curso", anticipacion: "Anticipación", 
 const KIND = { anticipa: "anticipa", confirma: "confirma", contexto: "contexto" };
 
 function renderSignals(sigs) {
-  const order = ["30s", "1m", "5m", "15m", "1h"];
+  const order = ["30s", "1m", "5m", "15m", "1h", "4h", "1d"];
   $("signals").innerHTML = order.map((h) => {
     const s = sigs[h]; if (!s) return "";
     const col = s.bias === "alcista" ? C.up : s.bias === "bajista" ? C.down : C.warn;
@@ -449,6 +450,7 @@ function onSnapshotRender(s) {
   renderHeader(s);
   if (s.price === s.price && s.price != null) setPrice(s.price);
   if (s.advice) renderAdvice(s.advice);
+  if (s.direccion) renderDirection(s.direccion);
   renderAccount(s.account);
   syncPosLines((s.account && s.account.lines) || []);
   if (s.signals && Object.keys(s.signals).length) {
@@ -491,6 +493,71 @@ const ACT = { LONG: ["long", "COMPRAR", "long · ganas si sube"], SHORT: ["short
   ESPERAR: ["wait", "ESPERAR", "no hagas nada por ahora"], VIGILAR: ["watch", "ATENTO", "aún no entres"], SALIR: ["exit", "CERRAR", "sal de la operación"] };
 const pct = (a, b) => `${((a / b - 1) * 100).toFixed(2)}%`;
 
+function renderDirection(d) {
+  if (!d || !d.dir) return;
+  const bar = $("dirBar"), up = d.dir_code > 0, dn = d.dir_code < 0;
+  bar.className = `dirbar ${up ? "up" : dn ? "down" : "flat"}`;
+  $("dirNow").textContent = up ? "Ahora: LONG ▲" : dn ? "Ahora: SHORT ▼" : "Sin ventaja clara";
+  if (d.since_ms && d.dir_code) {
+    const t = new Date(d.since_ms), hh = `${p2(t.getHours())}:${p2(t.getMinutes())}`;
+    $("dirSince").textContent = `desde ${hh} a ${fmt(d.start_price, 0)}` + (d.invalidation ? ` · inválido si ${up ? "baja" : "sube"} de ${fmt(d.invalidation, 0)}` : "");
+  } else $("dirSince").textContent = (d.reasons && d.reasons[0]) || "";
+  const r = d.estadisticas && d.estadisticas.resumen;
+  $("dirStats").textContent = r && r.n > 0 ? `Cambios pasados: ${r.aciertos} de ${r.n} llegaron a ±1 % a favor en 24 h (no es una probabilidad)`
+    : "Aún sin historial de aciertos";
+  $("dirBar").title = (d.reasons || []).concat(d.avisos || []).join("\n");
+}
+
+/* ---------------- predicción dibujada en la gráfica ---------------- */
+const pred = { series: [], lines: [], data: null };
+function predClear() {
+  pred.series.forEach((s) => { try { chart.removeSeries(s); } catch (e) { /* */ } }); pred.series = [];
+  pred.lines.forEach((l) => { try { candles.removePriceLine(l); } catch (e) { /* */ } }); pred.lines = [];
+  $("predClear").hidden = true;
+}
+function interp(pts, t) {   // pts: [[t_ms, precio]] ordenados
+  if (t <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) { const [t0, v0] = pts[i - 1], [t1, v1] = pts[i]; return v0 + (v1 - v0) * (t - t0) / (t1 - t0); }
+  return pts[pts.length - 1][1];
+}
+function drawPred() {
+  predClear();
+  const p = pred.data, tf = TF_MS[state.tf], lb = state.lastBar;
+  if (!p || !p.disponible || !lb) return;
+  if (tf < 3e5) { toast({ title: "Predicción", text: "Cambia la gráfica a 5m o más para ver el dibujo." }); return; }
+  const H = 24 * 36e5, n = Math.min(Math.ceil(H / tf), 600), step = H / n, t0 = lb.t;
+  const T = (j) => t0 + j * step;
+  const mk = (pts, opt, j0 = 0) => {
+    const s = chart.addSeries(LC.LineSeries, { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...opt });
+    const px0 = p.price, d = [{ time: ct(t0), value: px0 }];
+    for (let j = 1; j <= n; j++) d.push({ time: ct(T(j)), value: interp(pts, p.t0 + j * step) });
+    s.setData(d); pred.series.push(s); return s;
+  };
+  const col = p.dir_code > 0 ? C.up : p.dir_code < 0 ? C.down : "#9aa4b2";
+  const label = `Predicción ${hhmmss(p.t).slice(0, 5)} · ${p.validado_real ? "comprobada" : "no validada"}`;
+  const c = mk(p.linea_central, { color: col, lineWidth: 2, lineStyle: 1, lastValueVisible: true, title: label });
+  mk(p.bandas["80"].hi, { color: "rgba(154,164,178,.7)", lineWidth: 1, lineStyle: 2 });
+  mk(p.bandas["80"].lo, { color: "rgba(154,164,178,.7)", lineWidth: 1, lineStyle: 2 });
+  const pl = (price, color, title, style, w = 1, ax = true) => price && pred.lines.push(candles.createPriceLine({ price, color, lineWidth: w, lineStyle: style, axisLabelVisible: ax, title }));
+  if (p.target) {
+    pl(p.target.price, C.up, `objetivo ${p.target.dist_pct}%`, 0, 2);
+    pl(p.target.lo, "rgba(22,199,132,.45)", "", 3, 1, false); pl(p.target.hi, "rgba(22,199,132,.45)", "", 3, 1, false);
+  }
+  pl(p.invalidation, C.down, "invalidación", 0, 2);
+  $("predClear").hidden = false;
+  try { chart.timeScale().setVisibleRange({ from: ct(t0 - 70 * tf), to: ct(T(n) + 2 * step) }); } catch (e) { /* */ }
+}
+async function predict() {
+  if (document.body.classList.contains("expert") && !document.querySelector('.grid > .card[data-pane="chart"].show') && matchMedia("(max-width:720px)").matches) showTab("chart");
+  if (TF_MS[state.tf] < 36e5) await loadChart("1h");   // el dibujo es de 24 h: se ve proporcionado en 1h
+  document.querySelectorAll("#tfs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === state.tf));
+  try { pred.data = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
+  if (!pred.data.disponible) { toast({ title: "Predicción", text: pred.data.motivo || "Sin datos suficientes." }); return; }
+  drawPred();
+}
+$("predBtn").onclick = predict; $("dirPredict").onclick = predict;
+$("predClear").onclick = () => { pred.data = null; predClear(); try { chart.timeScale().scrollToRealTime(); } catch (e) { /* */ } };
+
 function renderAdvice(a) {
   if (!a || !a.action) return;
   const prev = state.advice; state.advice = a;
@@ -510,13 +577,16 @@ function renderAdvice(a) {
   else pn.hidden = true;
   // plan
   const p = a.plan, show = p && ["LONG", "SHORT", "VIGILAR"].includes(a.action);
-  $("heroPlan").hidden = !show;
+  const tent = a.action === "VIGILAR";   // en VIGILAR el plan NO es una orden: se atenúa y no dice "Entrar"
+  $("heroPlan").hidden = !show; $("heroPlan").classList.toggle("dim", tent);
   if (show) {
     const sideTxt = p.side > 0 ? "baja" : "sube";
-    $("heroPlan").innerHTML = `<div class="tile"><label>${a.state === "activa" ? "Entraste en" : "Entrar en"}</label><b>${fmt(p.entry, 0)}</b></div>
+    $("heroPlan").innerHTML = (tent ? `<div class="plan-title">Plan si se confirma (todavía NO entres)</div>` : "") +
+      `<div class="tile"><label>${a.state === "activa" ? "Entraste en" : tent ? "Precio ahora" : "Entrar en"}</label><b>${fmt(p.entry, 0)}</b></div>
       <div class="tile stop"><label>Salir si ${sideTxt} a (stop)</label><b>${fmt(p.stop, 0)}</b><small>${pct(p.stop, p.entry)}</small></div>
       <div class="tile tp"><label>Objetivo 1 (asegura)</label><b>${fmt(p.tp1, 0)}</b><small>${pct(p.tp1, p.entry)}</small></div>
-      <div class="tile tp"><label>Objetivo 2 (final)</label><b>${fmt(p.tp2, 0)}</b><small>${pct(p.tp2, p.entry)}</small></div>`;
+      <div class="tile tp"><label>Objetivo 2 (final)</label><b>${fmt(p.tp2, 0)}</b><small>${pct(p.tp2, p.entry)}</small></div>`
+      + (p.tp2_nota ? `<div class="plan-title">Objetivo final en ${esc(p.tp2_nota)}</div>` : "");
   }
   // confianza
   const cf = a.confidence;
@@ -527,7 +597,7 @@ function renderAdvice(a) {
   const items = (a.why || []).map((w) => `<li>${esc(w)}</li>`).concat((a.blocks || []).map((b) => `<li class="block">⏸ ${esc(b)}</li>`));
   $("heroWhy").hidden = !items.length; $("whyList").innerHTML = items.join("");
   // temporalidades
-  const NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora" };
+  const NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora", "4h": "4 horas", "1d": "1 día" };
   $("hzChips").innerHTML = Object.entries(a.horizons || {}).map(([h, x]) => {
     const c = x.bias === "alcista" ? "up" : x.bias === "bajista" ? "down" : "flat", ar = c === "up" ? "▲" : c === "down" ? "▼" : "■";
     return `<div class="hzc ${c}" title="${x.bias} ${x.intensity}/100"><b>${ar}</b>${NAME[h] || h}</div>`;
@@ -536,7 +606,7 @@ function renderAdvice(a) {
 }
 
 /* ---------------- calculadora: monto + apalancamiento ---------------- */
-const calc = { margin: +(localStorage.getItem("cMargin") || 100), lev: +(localStorage.getItem("cLev") || 5), side: localStorage.getItem("cSide") || "auto", t: null };
+const calc = { manual: localStorage.getItem("cManual"), margin: +(localStorage.getItem("cMargin") || 100), lev: +(localStorage.getItem("cLev") || 5), side: localStorage.getItem("cSide") || "auto", t: null };
 $("cMargin").value = calc.margin; $("cLev").value = calc.lev; $("cLevTxt").textContent = `×${calc.lev}`;
 document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b.dataset.side === calc.side));
 function calcChanged() {
@@ -548,14 +618,18 @@ function calcChanged() {
 $("cMargin").addEventListener("input", calcChanged); $("cLev").addEventListener("input", calcChanged);
 $("cSide").addEventListener("click", (e) => {
   if (!e.target.dataset.side) return; calc.side = e.target.dataset.side;
+  if (calc.side !== "auto") { calc.manual = calc.side; localStorage.setItem("cManual", calc.manual); }
   document.querySelectorAll("#cSide button").forEach((b) => b.classList.toggle("on", b === e.target)); calcChanged();
 });
 async function runCalc() {
   let r;
-  try { r = await (await fetch(`/api/plan?margin=${calc.margin}&leverage=${calc.lev}&side=${calc.side}`)).json(); } catch (e) { return; }
+  // En "Lo que diga el asistente" solo se adopta LONG/SHORT con una entrada real (nueva/activa); en ATENTO/ESPERAR no cambia de lado.
+  const st = state.advice && state.advice.state, entry = st === "nueva" || st === "activa";
+  const side = calc.side === "auto" && !entry && calc.manual ? calc.manual : calc.side;
+  try { r = await (await fetch(`/api/plan?margin=${calc.margin}&leverage=${calc.lev}&side=${side}`)).json(); } catch (e) { return; }
   const out = $("cOut");
   runRisk(r);
-  if (!r.ok) { out.innerHTML = `<div class="empty">${esc(r.msg || "Sin datos")}</div>`; return; }
+  if (!r.ok) { out.innerHTML = `<div class="empty">${esc(r.waiting ? "Esperando señal del asistente (aún no hay una entrada confirmada)." : r.msg || "Sin datos")}</div>`; return; }
   const dir = r.side > 0 ? "LONG" : "SHORT", col = r.side > 0 ? C.up : C.down;
   const verdict = { ok: "✓ Operación con riesgo controlado", riesgo: "⚠ Riesgosa: revisa los avisos", peligro: "⛔ Peligrosa: no la hagas así" }[r.level];
   out.innerHTML = `<div class="grid2">
@@ -649,6 +723,19 @@ async function loadJournal() {
 }
 $("journal").addEventListener("toggle", () => { if ($("journal").open) loadJournal(); });
 setInterval(() => { if ($("journal").open) loadJournal(); }, 30000);
+
+/* ---------------- preferencias: tipo de operación y frecuencia ---------------- */
+async function loadPrefs() {
+  try { const p = await (await fetch("/api/prefs")).json(); $("pStyle").value = p.estilo; $("pFreq").value = p.frecuencia; } catch (e) { /* opcional */ }
+}
+async function savePrefs() {
+  try {
+    await fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estilo: $("pStyle").value, frecuencia: $("pFreq").value }) });
+  } catch (e) { return; }
+  setTimeout(() => { loadAdvisor(); runCalc(); }, 1200);   // el motor recalcula cada 1 s
+}
+$("pStyle").addEventListener("change", savePrefs); $("pFreq").addEventListener("change", savePrefs);
 
 async function loadAdvisor() {
   try {
@@ -758,7 +845,7 @@ function scheduleRetry() {
 // Rellena huecos tras una reconexión o al volver a la app: velas, alertas, asistente y calculadora.
 function resync(force) {
   const now = Date.now(); if (!force && now - lastSync < 1500) return; lastSync = now;
-  loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); load24h(); runCalc();
+  loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); loadPrefs(); load24h(); runCalc();
 }
 function wake() { backoff = 1000; connect(); resync(true); }   // Safari mata el WebSocket en segundo plano
 document.addEventListener("visibilitychange", () => {
@@ -845,7 +932,7 @@ async function load24h() {
 }
 (async function init() {
   connect();
-  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); setTimeout(runCalc, 1500);
+  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs(); setTimeout(runCalc, 1500);
   setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
 

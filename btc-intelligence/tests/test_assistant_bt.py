@@ -1,14 +1,17 @@
 """Pruebas de LÓGICA del backtest de la regla completa del asistente. Los datos sintéticos no prueban ventaja real."""
+import functools
 import math
 import random
 
 import pytest
 
 from btcintel.backtest.__main__ import synthetic
-from btcintel.backtest.assistant_bt import report, simulate
+from btcintel.backtest.assistant_bt import report, simulate as _simulate
 from btcintel.bars import Bar
 from btcintel.config import Settings
 
+# Estas pruebas se escribieron para el estilo intradía; el predeterminado ahora es "swing" (cambio de valores por defecto).
+simulate = functools.partial(_simulate, estilo="intradia", frecuencia="conservador")
 T0 = 1_699_999_800_000   # múltiplo de 5 min
 
 

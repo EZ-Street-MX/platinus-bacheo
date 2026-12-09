@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGE
     intensity INTEGER, price REAL, title TEXT, text TEXT, snapshot TEXT, outcome TEXT);
 CREATE TABLE IF NOT EXISTS advice(id INTEGER PRIMARY KEY AUTOINCREMENT, side INTEGER, open_t INTEGER, entry REAL,
     stop REAL, tp1 REAL, tp2 REAL, comp REAL, close_t INTEGER, exit REAL, result_pct REAL, why_exit TEXT);
+CREATE TABLE IF NOT EXISTS bias_changes(t INTEGER, dir INTEGER, price REAL, score REAL, event TEXT);
+CREATE TABLE IF NOT EXISTS bias_state(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS predictions(id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, price REAL, dir INTEGER,
+    target REAL, invalidation REAL, bands TEXT, source TEXT, validated INTEGER);
 CREATE TABLE IF NOT EXISTS paper(id INTEGER PRIMARY KEY AUTOINCREMENT, horizon TEXT, side INTEGER, open_t INTEGER,
     entry REAL, stop REAL, close_t INTEGER, exit REAL, net_bps REAL, reason TEXT, intensity INTEGER);
 """

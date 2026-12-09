@@ -9,6 +9,8 @@ import json
 import time
 from collections import deque
 
+from pathlib import Path
+
 import numpy as np
 
 from . import extras as ex
@@ -19,6 +21,7 @@ from . import market as mk
 from . import structure as stc
 from . import tools as tl
 from .advisor import Advisor
+from .bias import DirectionBias, bias_stats, evaluate_changes, projection
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import BIN_FRAC, LiquidityTracker, OrderBook
@@ -30,8 +33,18 @@ from .risk import evaluate, position_guidance, position_lines, targets, technica
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
 from .storage import Store
 
-CHART_TFS = {"5s": 5_000, "15s": 15_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
+CHART_TFS = {"5s": 5_000, "15s": 15_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000,
+            "4h": 14_400_000, "1d": 86_400_000}
 TF_NAME = {v: k for k, v in CHART_TFS.items()}
+
+
+def bias_validated(path) -> bool:
+    """El sesgo solo se llama "comprobado" con un backtest REAL (data/bias_report.json: datos_reales y comprobado)."""
+    try:
+        r = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return False
+    return bool(r.get("datos_reales") and r.get("comprobado"))
 
 
 def now_ms() -> int:
@@ -76,7 +89,13 @@ class Engine:
         self.signals: dict[str, dict] = {}
         self.heat_col: dict = {}
         self.alerts = AlertManager(cfg, self.store)
-        self.advisor = Advisor(cfg, self.store)
+        self.advisor = Advisor(cfg, self.store, prefs_path=cfg.db_path.parent / "prefs.json")
+        self.bias = self._restore_bias()
+        self.direction: dict = {}
+        self._bias_step: int | None = None
+        self._bias_saved = len(self.bias.changes)
+        self._bias_json: str | None = None
+        self._bias_stats: dict | None = None
         self.account = None   # se asigna en el arranque (BinanceAccount o SimAccount)
         self._pos_state = None
         self._bias_state: dict = {}  # (lado, entrada), stops: para detectar cuándo abres/cierras tu operación
@@ -229,6 +248,7 @@ class Engine:
         self._extras_tick(now)
         try:
             self._context_tick(now)
+            self._bias_tick(now)
         except Exception:  # noqa: BLE001 — contexto informativo: nunca debe romper el ciclo
             import logging
             logging.getLogger("btcintel.engine").exception("error en contexto")
@@ -259,13 +279,85 @@ class Engine:
                                                      "oi": self.oi[-1][1] if self.oi else None,
                                                      "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3) if price_1h_ago else None})
         ok, note = self.data_health(now)
-        self.advice = self.advisor.update(now, self.price, sigs, ok, note)
+        self.advice = self.advisor.update(now, self.price, sigs, ok, note, self.advice_ctx())
         self._position_alerts(now)
         self._detect_position_changes(now)
         self.alerts.track(now, self.price)
         if time.time() - self.store.last_flush >= 2:
             self.store.flush()
         return self.snapshot(now)
+
+    # ---------- sesgo direccional (bias.py): LONG / SHORT / SIN VENTAJA persistente ----------
+    def _restore_bias(self) -> DirectionBias:
+        db = self.store.db
+        try:
+            row = db.execute("SELECT v FROM bias_state WHERE k='st'").fetchone()
+            ch = [{"t": r[0], "dir": r[1], "price": r[2], "score": r[3], "event": r[4]}
+                  for r in db.execute("SELECT t, dir, price, score, event FROM bias_changes ORDER BY t")]
+            if row:
+                return DirectionBias.from_dict({"st": json.loads(row[0]), "changes": ch})
+            if ch:
+                return DirectionBias.from_dict({"changes": ch})
+        except Exception:  # noqa: BLE001 — un estado dañado no debe impedir arrancar
+            pass
+        return DirectionBias()
+
+    def _bias_series(self) -> dict:
+        return {"1h": self.series[3_600_000].arrays(), "15m": self.series[900_000].arrays(),
+                "1m": self.series[60_000].arrays()}
+
+    def _bias_tick(self, now: int) -> None:
+        step = now // 900_000
+        if step == self._bias_step and self.direction:
+            return
+        sb = self._bias_series()
+        out = self.bias.update(now, sb, {"funding": self.funding.get("rate")})
+        self._bias_step = step
+        db = self.store.db
+        for c in self.bias.changes[self._bias_saved:]:
+            db.execute("INSERT INTO bias_changes(t, dir, price, score, event) VALUES(?,?,?,?,?)",
+                       (c["t"], c["dir"], c["price"], c["score"], c.get("event")))
+        stj = json.dumps(self.bias.st, default=float)
+        if len(self.bias.changes) != self._bias_saved or stj != self._bias_json:
+            db.execute("INSERT OR REPLACE INTO bias_state(k, v) VALUES('st', ?)", (stj,))
+            db.commit()
+            self._bias_json, self._bias_saved = stj, len(self.bias.changes)
+            self._bias_stats = None
+        if self._bias_stats is None or step % 4 == 0:   # estadísticas de cambios pasados: se recalculan cada hora
+            try:
+                evals = evaluate_changes(self.bias.changes, sb["15m"])
+                st = bias_stats(evals)
+                b24 = st["24h"]["todos"]
+                self._bias_stats = {"por_horizonte": st, "resumen": {
+                    "horizonte": "24h", "meta": "+1 % antes que -1 %", "n": b24["aciertos"] + b24["fallos"],
+                    "aciertos": b24["aciertos"], "cambios_totales": len(self.bias.changes)}}
+            except Exception:  # noqa: BLE001
+                self._bias_stats = {"por_horizonte": {}, "resumen": {"n": 0, "aciertos": 0, "cambios_totales": 0}}
+        self.direction = {**out, "estadisticas": self._bias_stats, "validado": bias_validated(ROOT / "data" / "bias_report.json")}
+
+    def prediction(self, now: int | None = None) -> dict:
+        """Proyección para dibujar en la gráfica (bias.projection) con los datos actuales; se guarda para medir después."""
+        now = now or now_ms()
+        if self.price != self.price:
+            return {"disponible": False, "motivo": "Aún no hay datos del mercado."}
+        self._bias_tick(now)
+        pr = projection(self.direction, self._bias_series(), self.volmodel if self.cfg.mode != "sim" else None, now_ms=now)
+        if not pr.get("disponible"):
+            return pr
+        pr["validado_real"] = bool(self.direction.get("validado"))
+        tg = pr.get("target")
+        pr["id"] = self.store.db.execute(
+            "INSERT INTO predictions(t, price, dir, target, invalidation, bands, source, validated) VALUES(?,?,?,?,?,?,?,?)",
+            (now, pr["price"], pr["dir_code"], tg["price"] if tg else None, pr.get("invalidation"),
+             json.dumps({"80": pr["bandas"]["80"], "95": pr["bandas"]["95"]}), pr.get("fuente_bandas"),
+             int(pr["validado_real"]))).lastrowid
+        self.store.db.commit()
+        pr["t"] = now
+        return pr
+
+    def advice_ctx(self) -> dict:
+        """Niveles clave e imán de liquidaciones estimado (si ya se calcularon) para el objetivo final del asistente."""
+        return {"niveles": (self._ctx_levels or {}).get("levels", []), "liq": getattr(self, "_ctx_mag", None)}
 
     # ---------- contexto informativo (niveles, liquidaciones estimadas, estructura); no afecta recomendaciones ni score ----------
     def _context_tick(self, now: int) -> None:
@@ -450,7 +542,7 @@ class Engine:
             "liquidations": list(self.liqs)[-30:],
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
-            "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
+            "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "account": self.account_view(), "contexto": self.ctx,
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
@@ -552,24 +644,28 @@ class Engine:
             return {"ok": False, "msg": "Aún no hay datos del mercado."}
         adv = self.advice or {}
         if side == "auto":
-            if adv.get("action") in ("LONG", "SHORT", "VIGILAR") and adv.get("plan"):
+            if adv.get("state") in ("nueva", "activa") and adv.get("plan"):   # VIGILAR no es una orden de entrada
                 d = adv["plan"]["side"]
             else:
-                return {"ok": False, "msg": "El asistente no recomienda entrar ahora. Elige LONG o SHORT para calcular "
-                                            "el stop de una operación tuya."}
+                return {"ok": False, "waiting": True,
+                        "msg": "Esperando señal: el asistente aún no recomienda entrar. Elige LONG o SHORT para calcular "
+                               "el stop de una operación tuya."}
         else:
             d = 1 if side == "long" else -1
-        s15, s5 = self.signals.get("15m"), self.signals.get("5m")
+        sty = self.advisor.sty
+        sa, sb = (self.signals.get(h) for h in sty["stop_hz"][:2])   # señal del estilo y su respaldo
         p = adv.get("plan") if side == "auto" else None
         if p and adv.get("state") == "activa":
             entry, stop, tp1, tp2 = p["entry"], p["stop"], p["tp1"], p["tp2"]
             why = "stop del plan del asistente"
         else:
             entry = self.price
-            stop, why = technical_stop(entry, d, s15, s5)
+            stop, why = technical_stop(entry, d, sa, sb, atr_min=sty["min_atr"],
+                                       min_dist=self.advisor._min_risk(entry, (sa or sb or {}).get("atr") or 0))
             if stop is None:
                 return {"ok": False, "msg": why}
-            tp1, tp2 = targets(entry, d, stop, s15)
+            t = self.advisor.targets(entry, d, abs(entry - stop), sa, self.advice_ctx())
+            tp1, tp2 = round(t["tp1"], 1), round(t["tp2"], 1)
         acc = self.account_view() or {}
         avail = acc.get("available") if acc.get("status") == "ok" else None
         ev = evaluate(margin, leverage, d, entry, stop, tp1, tp2, self.cfg.fee_bps, self.cfg.slippage_bps, available=avail)

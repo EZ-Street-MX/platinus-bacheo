@@ -16,6 +16,7 @@ import random
 import time
 from pathlib import Path
 
+from .. import prefs as pf
 from ..bars import Bar
 from ..config import ROOT, Settings
 from . import assistant_bt
@@ -46,6 +47,9 @@ def main() -> None:
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--write-calibration", action="store_true")
     ap.add_argument("--asistente", action="store_true", help="backtest de la regla completa del asistente (velas de 1 m)")
+    ap.add_argument("--estilo", choices=list(pf.STYLES), default=pf.DEFAULT["estilo"], help="scalp | intradia | swing (larga)")
+    ap.add_argument("--frecuencia", choices=list(pf.FREQS), default=pf.DEFAULT["frecuencia"])
+    ap.add_argument("--barrer", action="store_true", help="con --asistente: las 9 combinaciones estilo x frecuencia")
     ap.add_argument("--workers", type=int, default=None, help="procesos para calcular señales (por defecto hasta 4)")
     ap.add_argument("--out", default=str(ROOT / "data" / "backtest_report.json"))
     a = ap.parse_args()
@@ -70,10 +74,20 @@ def main() -> None:
     if a.asistente:
         bars = synthetic(60_000) if a.synthetic else load_klines(a.symbol, "1m", a.months)
         print(f"[asistente] {len(bars)} velas de 1m; simulando la regla completa…", flush=True)
-        rep = assistant_bt.run(bars, cfg, workers=a.workers, n_blocks=a.folds)
-        report["asistente"] = rep
-        print(json.dumps({"asistente": {k: rep[k] for k in ("fuera_de_muestra", "comparacion", "resumen", "segundos_total")}},
-                         ensure_ascii=False, indent=1))
+        keys = ("estilo", "frecuencia", "fuera_de_muestra", "comparacion", "resumen", "segundos_total")
+        if a.barrer:
+            combos = assistant_bt.sweep(bars, cfg, workers=a.workers, n_blocks=a.folds)
+            report["asistente_combinaciones"] = combos
+            rep = combos[f"{a.estilo}/{a.frecuencia}"]
+            for k, r in combos.items():
+                o, rs = r["fuera_de_muestra"], r["resumen"]
+                print(f"[{k}] n={o.get('n', 0)} acierto={o.get('acierto_dir')} neto_medio_bps={o.get('neto_medio_bps')} "
+                      f"neto_total_pct={o.get('neto_total_pct')} p_aleatorio={(r.get('comparacion') or {}).get('p_valor_vs_aleatorio')} "
+                      f"duracion_min={rs.get('duracion_media_min')}", flush=True)
+        else:
+            rep = assistant_bt.run(bars, cfg, workers=a.workers, n_blocks=a.folds, estilo=a.estilo, frecuencia=a.frecuencia)
+        report["asistente"] = rep   # la combinación elegida (la validación del asistente usa la del usuario)
+        print(json.dumps({"asistente": {k: rep[k] for k in keys}}, ensure_ascii=False, indent=1))
         if not report["horizontes"]:   # solo asistente: conservar horizontes previos del mismo periodo y fuente
             try:
                 old = json.loads(Path(a.out).read_text())

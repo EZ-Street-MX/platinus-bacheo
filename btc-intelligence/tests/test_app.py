@@ -43,7 +43,7 @@ def test_server_sim_smoke(tmp_path, monkeypatch):
         assert h["mode"] == "sim" and h["price"] > 0
         assert len(c.get("/api/candles?tf=1m").json()) > 100
         s = c.get("/api/snapshot").json()
-        assert set(s["signals"]) == {"30s", "1m", "5m", "15m", "1h"}
+        assert set(s["signals"]) == {"30s", "1m", "5m", "15m", "1h", "4h", "1d"}   # 4h y 1d añadidos para el estilo largo
         with c.websocket_connect("/ws") as ws:
             assert ws.receive_json()["type"] == "snapshot"
             types = {ws.receive_json()["type"] for _ in range(12)}

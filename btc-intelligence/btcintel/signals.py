@@ -25,7 +25,8 @@ def score_learned(evs, model):
     return f(evs, model)
 
 # horizonte -> temporalidad de velas (ms) y nº de velas que cubre el horizonte
-HORIZON_TF: dict[str, int] = {"30s": 5_000, "1m": 15_000, "5m": 60_000, "15m": 300_000, "1h": 900_000}
+HORIZON_TF: dict[str, int] = {"30s": 5_000, "1m": 15_000, "5m": 60_000, "15m": 300_000, "1h": 900_000,
+                              "4h": 3_600_000, "1d": 14_400_000}
 # Peso de los datos de microestructura por horizonte (el libro importa en segundos, el OI en horas)
 MICRO_W: dict[str, dict[str, float]] = {
     "30s": {"book": 1.2, "walls": 1.0, "big": 1.2, "liq": 1.2, "oi": 0.0, "fund": 0.0},
@@ -33,6 +34,9 @@ MICRO_W: dict[str, dict[str, float]] = {
     "5m": {"book": 0.5, "walls": 0.8, "big": 0.7, "liq": 1.0, "oi": 0.8, "fund": 0.3},
     "15m": {"book": 0.0, "walls": 0.5, "big": 0.4, "liq": 0.8, "oi": 1.0, "fund": 0.5},
     "1h": {"book": 0.0, "walls": 0.3, "big": 0.0, "liq": 0.5, "oi": 1.0, "fund": 0.8},
+    # 4h/1d: la microestructura casi no importa; funding / OI / posicionamiento pesan algo más
+    "4h": {"book": 0.0, "walls": 0.1, "big": 0.0, "liq": 0.3, "oi": 1.0, "fund": 1.0},
+    "1d": {"book": 0.0, "walls": 0.0, "big": 0.0, "liq": 0.2, "oi": 1.0, "fund": 1.2},
 }
 # Evidencias de contexto adicionales (extras.py): peso 0 en TODOS los horizontes hasta que `learn --from-db` las valide con
 # datos reales grabados. Con peso 0 no se añaden al score ni a las listas pro/contra; solo se graban y se muestran en el panel.

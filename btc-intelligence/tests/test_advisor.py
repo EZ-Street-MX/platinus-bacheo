@@ -14,7 +14,8 @@ def S(score, bias=None, phase="formandose", stop=None, moved=0.5, price=100_000.
 
 def mk(tmp_path):
     cfg = Settings()
-    return Advisor(cfg, Store(tmp_path / "adv.sqlite", "test"))
+    # Estos casos se escribieron para el estilo intradía; el predeterminado ahora es "swing" (1–5 %), ver tests/test_prefs.py
+    return Advisor(cfg, Store(tmp_path / "adv.sqlite", "test"), prefs={"estilo": "intradia", "frecuencia": "normal"})
 
 
 def sigs(v5, v15, v1h, **kw):
@@ -81,6 +82,7 @@ def test_refuses_when_fees_eat_the_profit(tmp_path):
     s = sigs(0.6, 0.6, 0.4)
     for h in s:
         s[h]["stop"] = 100_000 - 150
+        s[h]["atr"] = 100.0          # ATR chico: el piso de ruido (1 ATR, 3 x costos = 150) no ensancha el stop
     r = a.update(0, 100_000, s, True, "")
     assert r["action"] != "LONG" and any("compensa" in b for b in r["blocks"])
 
@@ -111,8 +113,8 @@ def test_restore_keeps_breakeven_and_cooldown(tmp_path):
     a = mk(tmp_path)
     a.update(0, 100_000, sigs(0.6, 0.6, 0.4), True, "")
     a.update(60_000, 100_000 + 1.5 * 400 + 1, sigs(0.6, 0.6, 0.4), True, "")
-    b = Advisor(a.cfg, a.store)                                          # reinicio
+    b = Advisor(a.cfg, a.store, prefs=a.prefs)                                          # reinicio
     assert b.pos["be"] is True
     b.update(90_000, 99_990, sigs(0.6, 0.6, 0.4), True, "")
-    c = Advisor(a.cfg, a.store)
+    c = Advisor(a.cfg, a.store, prefs=a.prefs)
     assert c.last_exit_ms == 90_000

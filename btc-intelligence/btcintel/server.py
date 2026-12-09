@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import footprint as fpm
 from . import tools as tl
+from . import prefs as pf
 from .alerts import paper_stats
 from .config import ROOT, Settings
 from .engine import CHART_TFS, Engine, now_ms
@@ -245,6 +246,30 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def advisor_hist(limit: int = 30):
         return JSONResponse(clean({"current": engine.advice, "history": engine.advisor.history(max(1, min(limit, 500))),
                                    "validation": engine.advisor.validation}))
+
+    prefs_path = cfg.db_path.parent / "prefs.json"
+
+    @app.get("/api/prefs")
+    async def prefs_get():
+        return {**engine.advisor.prefs, "estilos": {k: v["label"] for k, v in pf.STYLES.items()},
+                "frecuencias": {k: v["label"] for k, v in pf.FREQS.items()}}
+
+    @app.post("/api/prefs")
+    async def prefs_set(request: Request):
+        try:
+            body = await request.json()
+            clean_p = pf.validate(body)
+        except ValueError as ex:   # incluye JSON inválido
+            raise HTTPException(400, str(ex)) from ex
+        pf.save(prefs_path, clean_p)
+        engine.advisor.set_prefs(clean_p)
+        engine.advisor._prefs_mtime = prefs_path.stat().st_mtime_ns
+        return {**clean_p, "ok": True}
+
+    @app.get("/api/prediction")
+    async def prediction():
+        """Proyección del sesgo direccional para dibujar en la gráfica. Cada llamada se guarda (tabla predictions)."""
+        return JSONResponse(clean(engine.prediction()))
 
     @app.get("/api/journal")
     async def journal_api():

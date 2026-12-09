@@ -30,7 +30,7 @@ class SimFeed:
         """Historia sintética previa para que todos los horizontes tengan datos al arrancar."""
         now = int(time.time() * 1000)
         r = self.rng
-        for tf, n in ((60_000, 1500), (300_000, 1500), (900_000, 1500), (3_600_000, 1000), (5_000, 300), (15_000, 300)):
+        for tf, n in ((60_000, 1500), (300_000, 1500), (900_000, 1500), (3_600_000, 1000), (14_400_000, 1000), (86_400_000, 500), (5_000, 300), (15_000, 300)):
             px = self.px
             bars = []
             t0 = now - now % tf - n * tf

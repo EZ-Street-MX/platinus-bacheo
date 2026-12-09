@@ -26,7 +26,8 @@ def liquidation_price(entry: float, side: int, leverage: float, mmr: float = MMR
     return entry * (1 + 1 / leverage) / (1 + mmr)
 
 
-def technical_stop(price: float, side: int, sig15: dict | None, sig5: dict | None = None) -> tuple[float | None, str]:
+def technical_stop(price: float, side: int, sig15: dict | None, sig5: dict | None = None, atr_min: float = 0.75,
+                   min_dist: float = 0.0) -> tuple[float | None, str]:
     """Stop basado en estructura del mercado (no en el dinero): soporte/resistencia de 15m o ATR."""
     s = sig15 if sig15 and sig15.get("atr") else sig5
     if not s or not s.get("atr"):
@@ -46,7 +47,7 @@ def technical_stop(price: float, side: int, sig15: dict | None, sig5: dict | Non
             stop = price - side * 1.5 * atr
             why = "a 1,5 veces el movimiento típico de 15 minutos (ATR)"
     dist = abs(price - stop)
-    dist = min(max(dist, 0.75 * atr), 3 * atr)    # ni tan pegado que lo saque el ruido, ni tan lejos
+    dist = min(max(dist, atr_min * atr, min_dist), max(3 * atr, atr_min * atr, min_dist))    # ni tan pegado que lo saque el ruido, ni tan lejos
     return round(price - side * dist, 1), why
 
 

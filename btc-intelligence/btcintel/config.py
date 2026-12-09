@@ -49,7 +49,8 @@ def _b(name: str, default: bool) -> bool:
 
 
 # Horizontes de análisis: nombre -> (milisegundos, temporalidad de velas usada)
-HORIZONS: dict[str, int] = {"30s": 30_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
+HORIZONS: dict[str, int] = {"30s": 30_000, "1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000,
+                            "4h": 14_400_000, "1d": 86_400_000}
 
 
 @dataclass
