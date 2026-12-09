@@ -67,23 +67,29 @@ def evaluate(margin: float, leverage: float, side: int, entry: float, stop: floa
     lev = max(1.0, float(leverage))
     notional = margin * lev
     qty = notional / entry
-    d_stop = abs(entry - stop) / entry
-    cost = notional * 2 * (fee_bps + slip_bps) / 1e4
-    loss = notional * d_stop + cost
-    g1 = notional * abs(tp1 - entry) / entry - cost
-    g2 = notional * abs(tp2 - entry) / entry - cost
+    adverse_stop = max(0.0, (entry - stop) * side / entry)
+    cost_frac = 2 * (fee_bps + slip_bps) / 1e4
+    cost = notional * cost_frac
+    stop_net = (stop - entry) * side * qty - cost
+    loss = max(0.0, -stop_net)
+    g1 = (tp1 - entry) * side * qty - cost
+    g2 = (tp2 - entry) * side * qty - cost
+    breakeven = entry * (1 + side * cost_frac)
+    rr1 = g1 / loss if adverse_stop and loss > 0 else None
+    rr2 = g2 / loss if adverse_stop and loss > 0 else None
     liq = liq_override if liq_override else liquidation_price(entry, side, lev, mmr)
     d_liq = abs(entry - liq) / entry if math.isfinite(liq) and liq > 0 else 1.0
-    max_safe = max(1, math.floor(1 / (LIQ_BUFFER * d_stop + mmr))) if d_stop > 0 else 1
+    liq_buffer = LIQ_BUFFER * adverse_stop + mmr
+    max_safe = min(125, max(1, math.floor(1 / liq_buffer))) if liq_buffer > 0 else 125
     # Recomendado: perder como máximo MAX_LOSS_FRAC del monto si toca el stop, sin pasar del límite seguro ni de ×20
-    per_x = d_stop + 2 * (fee_bps + slip_bps) / 1e4
+    per_x = loss / notional
     rec = max(1, min(max_safe, REC_CAP, math.floor(MAX_LOSS_FRAC / per_x))) if per_x > 0 else 1
     liq_before_stop = (side > 0 and liq >= stop) or (side < 0 and liq <= stop)
     warns, level = [], "ok"
     if liq_before_stop:
         warns.append(f"PELIGRO: con ×{lev:g} te liquidan en {liq:,.0f}, ANTES de llegar al stop. Baja a ×{max_safe} o menos.")
         level = "peligro"
-    elif d_liq < LIQ_BUFFER * d_stop:
+    elif d_liq < LIQ_BUFFER * adverse_stop:
         warns.append(f"La liquidación ({liq:,.0f}) está muy cerca del stop. Recomendado: máximo ×{max_safe}.")
         level = "riesgo"
     if loss / margin > 0.5 and not liq_before_stop:
@@ -103,7 +109,10 @@ def evaluate(margin: float, leverage: float, side: int, entry: float, stop: floa
         level = "riesgo" if level == "ok" else level
     return {"margin": round(margin, 2), "leverage": lev, "side": side, "entry": round(entry, 1), "stop": round(stop, 1),
             "tp1": round(tp1, 1), "tp2": round(tp2, 1), "qty_btc": round(qty, 4), "notional": round(notional, 2),
-            "stop_pct": round(d_stop * 100, 3), "loss_usdt": round(loss, 2), "loss_pct_margin": round(loss / margin * 100, 1),
+            "stop_pct": round(abs(entry - stop) / entry * 100, 3),
+            "loss_usdt": round(loss, 2), "loss_pct_margin": round(loss / margin * 100, 1),
+            "stop_net_usdt": round(stop_net, 2), "breakeven": round(breakeven, 1),
+            "rr1_net": round(rr1, 2) if rr1 is not None else None, "rr2_net": round(rr2, 2) if rr2 is not None else None,
             "gain1_usdt": round(g1, 2), "gain2_usdt": round(g2, 2), "fees_usdt": round(cost, 2),
             "liq": round(liq, 1) if math.isfinite(liq) else None, "liq_pct": round(d_liq * 100, 2),
             "max_safe_leverage": max_safe, "rec_leverage": rec, "level": level, "warnings": warns,
