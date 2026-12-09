@@ -53,16 +53,17 @@ const LY = (() => {
     ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, range: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
     st = Object.assign({}, MIN);
     for (const [old, k] of [["showNk", "key"], ["showMicro", "micro"], ["showPos", "mypos"], ["showLvl", "lvl"]]) if (ls(old) != null) st[k] = ls(old) === "1" ? 1 : 0;
     try { const t = JSON.parse(ls("tools2") || "{}") || {}, m = t[ls("expert") === "1" ? "expert" : "simple"] || {}; for (const k in m) if (KEYS.includes(k)) st[k] = m[k] ? 1 : 0; } catch (e) { /* */ }
-    if (ls("predOn") === "1") { st.pred = 1; st.range = 1; }
+    if (ls("predOn") === "1") { st.pred = 1; }
     try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ }
   }
+  if (!ls("lyfix2")) { st.mypos = 1; st.range = 0; try { localStorage.setItem("lyfix2", "1"); localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } }   // migra: mi operación visible, abanico azul apagado
   const save = () => { try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } };
   const emit = (k) => subs.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
   return {
@@ -625,7 +626,7 @@ async function predict(restore) {
   try { p = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
   if (my !== pred.seq) return;   // se pulsó Borrar/Predecir de nuevo mientras cargaba
   if (!p.disponible) { if (!restore) toast({ title: "Predicción", text: p.motivo || "Sin datos suficientes." }); return; }
-  pred.data = p; pred.on = true; localStorage.setItem("predOn", "1"); LY.set("pred", true); LY.set("range", true);
+  pred.data = p; pred.on = true; localStorage.setItem("predOn", "1"); LY.set("pred", true);
   PosTool.setSetup(predBoxes(p));   // cada pulsación reemplaza la anterior
   predPanel(p); predPaint();
   if (p.stats) $("predStats").textContent = predStatsTxt(p.stats);
@@ -869,6 +870,16 @@ function renderAutoSize(u) {
 $("eyeBtn").onclick = () => { document.body.classList.toggle("hideamt"); localStorage.setItem("hideamt", document.body.classList.contains("hideamt") ? "1" : "0"); };
 if (localStorage.getItem("hideamt") === "1") document.body.classList.add("hideamt");
 const INCOME = { REALIZED_PNL: "Ganancia/pérdida realizada", FUNDING_FEE: "Funding", COMMISSION: "Comisión", TRANSFER: "Transferencia", INSURANCE_CLEAR: "Liquidación (seguro)" };
+function posCells(me, a, g) {   // stop / objetivo / liquidación de mi operación con % desde el precio y $ de ganancia o pérdida
+  const px = me.mark || state.lastPrice || me.entry, q = Math.abs(me.amt), sd = me.amt > 0 ? 1 : -1, oo = a.open_orders || [];
+  const st = oo.find((o) => /STOP/.test(o.type) && !/TAKE/.test(o.type)), tp = oo.find((o) => /TAKE_PROFIT/.test(o.type));
+  const cell = (n, lvl, col) => {
+    if (!(lvl > 0)) return `<span>${n}<b>—</b></span>`;
+    const pc = (lvl / px - 1) * 100, d = (lvl - me.entry) * sd * q;
+    return `<span>${n}<b style="color:${col}">${fmt(lvl, 0)}</b><i>${pc >= 0 ? "+" : ""}${fmt(pc, 2)}% · ${d >= 0 ? "+" : "−"}$${fmt(Math.abs(d), 2)}</i></span>`;
+  };
+  return cell(st ? "Tu stop" : "Stop sugerido", st ? st.stopPrice : g.suggested_stop, C.down) + cell("Objetivo", tp ? tp.stopPrice : 0, C.up) + cell("Liquidación", me.liq, C.warn);
+}
 function renderAccount(a) {
   const body = $("acctBody");
   const pb = $("heroPos");
@@ -904,8 +915,8 @@ function renderAccount(a) {
     const g = a.guidance;
     pb.hidden = false;
     pb.innerHTML = `<div class="ph"><span>TU POSICIÓN: <span style="color:${me.amt > 0 ? C.up : C.down}">${me.amt > 0 ? "LONG" : "SHORT"}</span> ×${me.leverage || "?"}</span>
-      <span class="pnlv amt" style="color:${me.pnl >= 0 ? C.up : C.down}">${me.pnl >= 0 ? "+" : ""}$${fmt(me.pnl, 2)}</span></div>
-      <div class="pg"><span>Entrada<b>${fmt(me.entry, 0)}</b></span><span>Stop sugerido<b style="color:${C.down}">${fmt(g.suggested_stop, 0)}</b></span><span>Liquidación<b style="color:${C.warn}">${me.liq ? fmt(me.liq, 0) : "—"}</b></span></div>
+      <span class="pnlv amt" style="color:${me.pnl >= 0 ? C.up : C.down}">${me.pnl >= 0 ? "+" : ""}$${fmt(me.pnl, 2)} <small>(${me.pnl >= 0 ? "+" : ""}${fmt(me.margin > 0 ? me.pnl / me.margin * 100 : 0, 1)}%)</small></span></div>
+      <div class="pg"><span>Entrada<b>${fmt(me.entry, 0)}</b></span>${posCells(me, a, g)}</div>
       ${g.messages.map(([k, m]) => `<div class="msg ${k}">${esc(m)}</div>`).join("")}`;
   } else pb.hidden = true;
 }

@@ -33,7 +33,7 @@ const PosTool = (() => {
     const y = (p) => candles.priceToCoordinate(p), yA = y(z.zona.lo), yB = y(z.zona.hi); if (yA == null || yB == null) return;
     const ts = chart.timeScale(), i0 = idxOfSec(ct(z.zona.t)), xs = i0 < 0 ? 0 : ts.logicalToCoordinate(i0), r = xRange(z, width), xa = Math.max(0, xs == null ? 0 : xs);
     const yy = Math.min(yA, yB), hh = Math.max(2, Math.abs(yA - yB)), ww = Math.max(0, r.x1 - xa);
-    ctx.fillStyle = "rgba(150,160,178,.24)"; ctx.fillRect(xa, yy, ww, hh);
+    ctx.fillStyle = "rgba(150,160,178,.06)"; ctx.fillRect(xa, yy, ww, hh);
     ctx.strokeStyle = "rgba(150,160,178,.55)"; ctx.lineWidth = 1; ctx.strokeRect(xa, yy, ww, hh);
     ctx.fillStyle = "rgba(190,198,212,.9)"; ctx.font = `600 9px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillText(`zona ${z.zona.dir > 0 ? "demanda" : "oferta"} ${z.zona.tf}`, xa + 3, yy + 2);
@@ -51,36 +51,37 @@ const PosTool = (() => {
     if (b.tp2) L.push({ k: "tp2", g: 1, t: narrow ? `Ganancia 2 ${nf(b.tp2)} ${pc(b.tp2)} ${usd(m.g2)}` : `Ganancia 2: ${nf(b.tp2)} (${pc(b.tp2)}) · ${usd(m.g2)}${r.tp2 ? " · " + r.tp2 : ""}` });
     L.push({ k: "tp", g: 1, t: narrow ? `Ganancia ${b.tp2 ? "1 " : ""}${nf(b.tp)} ${pc(b.tp)} ${usd(m.g1)}` : `Ganancia${b.tp2 ? " 1" : ""}: ${nf(b.tp)} (${pc(b.tp)}) · ${usd(m.g1)}${r.tp1 ? " · " + r.tp1 : ""}` });
     }
-    L.push({ k: "entry", g: 0, t: narrow ? `${head}` : `${head} · ganas ${rr == null ? "—" : rr.toFixed(1)}× lo que arriesgas · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
-    L.push({ k: "sl", g: -1, t: narrow ? `Salir si pierde ${nf(b.sl)} ${pc(b.sl)} ${usd(-m.loss)}` : `Salir si pierde: ${nf(b.sl)} (${pc(b.sl)}) · ${usd(-m.loss)}${r.stop ? " · " + r.stop : ""}` });
+    L.push({ k: "entry", g: 0, t: narrow ? `Entrar ${nf(b.entry)}` : `${head} · ganas ${rr == null ? "—" : rr.toFixed(1)}× lo que arriesgas · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
+    L.push({ k: "sl", g: -1, t: narrow ? `Stop ${nf(b.sl)} ${usd(-m.loss)}` : `Salir si pierde: ${nf(b.sl)} (${pc(b.sl)}) · ${usd(-m.loss)}${r.stop ? " · " + r.stop : ""}` });
     return L;
   }
   function drawSetup(ctx, b, width) {
     const y = (p) => candles.priceToCoordinate(p), yE = y(b.entry), yT = y(b.tp), yS = y(b.sl), yT2 = b.tp2 ? y(b.tp2) : null;
     if (yE == null || yT == null || yS == null) return;
-    const { x0, x1 } = xRange(b, width); if (x1 <= x0) return;
+    let { x0, x1 } = xRange(b, width);
+    const xl = state.times.length ? chart.timeScale().logicalToCoordinate(idxOfSec(state.times[state.times.length - 1])) : null;   // solo a la derecha de la última vela (no tapa velas)
+    x0 = Math.max(x0, xl == null ? 0 : xl + 6, width - 150); x1 = width; if (x1 <= x0) return;
     const w = x1 - x0, box = (ya, yb, col) => { ctx.fillStyle = col; ctx.fillRect(x0, Math.min(ya, yb), w, Math.abs(yb - ya)); };
-    if (yT2 != null) box(yT, yT2, "rgba(22,199,132,.08)");
-    box(yE, yT, "rgba(22,199,132,.18)"); box(yE, yS, "rgba(240,70,90,.18)");
+    box(yE, yT, "rgba(22,199,132,.06)"); box(yE, yS, "rgba(240,70,90,.06)");
     const dash = b.dash ? [5, 4] : [];
-    const edge = (ya, yb, col) => { ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.strokeRect(x0 + .5, Math.min(ya, yb), w - 1, Math.abs(yb - ya)); ctx.restore(); };
-    edge(yE, yT, "#16c784"); edge(yE, yS, "#f0465a"); if (yT2 != null) edge(yT, yT2, "rgba(22,199,132,.6)");
-    const line = (yy, col, d) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.restore(); };
+    const edge = (ya, yb, col) => { ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, Math.min(ya, yb), w - 1, Math.abs(yb - ya)); ctx.restore(); };
+    edge(yE, yT, "rgba(22,199,132,.45)"); edge(yE, yS, "rgba(240,70,90,.45)");
+    const line = (yy, col, d) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = .6; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.restore(); };
     line(yT, "#16c784", []); if (yT2 != null) line(yT2, "#16c784", [3, 3]); line(yS, "#f0465a", []); line(yE, "#e8ebf0", [6, 3]);
     // etiquetas: sin encimarse (>= 17 px entre sí), dentro de la vista y abreviadas si la gráfica es angosta
     const narrow = width < 560, L = labelsOf(b, narrow), ys = { tp2: yT2, tp: yT, entry: yE, sl: yS }, up = b.side > 0;
     L.forEach((l) => { l.y = ys[l.k] + (l.k === "entry" ? 0 : (l.g > 0 ? (up ? -10 : 10) : (up ? 10 : -10))); });
     const order = L.slice().sort((a, c) => a.y - c.y);
     for (let i = 1; i < order.length; i++) if (order[i].y - order[i - 1].y < 17) order[i].y = order[i - 1].y + 17;
-    ctx.font = `600 10px ${FONT}`;
+    ctx.font = `600 9px ${FONT}`;
     L.forEach((l) => {
-      const tw = ctx.measureText(l.t).width + 10, lx = Math.max(4, Math.min(Math.max(x0, 0) + 6, width - tw - 54));
+      const tw = ctx.measureText(l.t).width + 10, lx = Math.max(4, width - tw - 50);
       if (l.soft) { ctx.save(); ctx.globalAlpha = .55; pill(ctx, lx, l.y, l.t, "rgba(22,199,132,.35)", "#cfeee0"); ctx.restore(); return; }
-      pill(ctx, lx, l.y, l.t, l.g > 0 ? "rgba(22,199,132,.95)" : l.g < 0 ? "rgba(240,70,90,.95)" : "rgba(40,46,58,.96)", l.g > 0 ? "#06140d" : "#fff");
+      ctx.save(); ctx.globalAlpha = .6; pill(ctx, lx, l.y, l.t, l.g > 0 ? "rgba(22,199,132,.55)" : l.g < 0 ? "rgba(240,70,90,.55)" : "rgba(40,46,58,.7)", "#e8ebf0", `600 9px ${FONT}`); ctx.restore();
     });
     // agarraderas (dedo) junto al borde derecho de la caja
-    const grip = (yy, col, txt) => { const gx = Math.max(x0 + 2, x1 - 46); ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(gx, yy - 11, 44, 22, 11) : ctx.rect(gx, yy - 11, 44, 22); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("⇅ " + txt, gx + 22, yy + 0.5); };
+    const grip = (yy, col, txt) => { const gx = Math.max(x0 + 2, x1 - 46); ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(gx, yy - 11, 44, 22, 11) : ctx.rect(gx, yy - 11, 44, 22); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = `700 11px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("⇅ " + txt, gx + 22, yy + 0.5); ctx.restore(); };
     grip(yT, "rgba(22,199,132,.95)", "TP"); grip(yS, "rgba(240,70,90,.95)", "SL"); grip(yE, "rgba(80,90,110,.98)", "E");
   }
 

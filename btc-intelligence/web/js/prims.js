@@ -294,24 +294,15 @@ class RangeBand extends Prim {
     const i0 = idxOfSec(state.times[state.times.length - 1]), x0 = ts.logicalToCoordinate(i0), px = state.snap.price, y0 = y(px); if (x0 == null || y0 == null) return;
     const P = hs.map((n) => ({ n, x: ts.logicalToCoordinate(i0 + FAN_H[n] / tf), c: H[n].cierre.map(y) })).filter((o) => o.x != null && o.c.every((v) => v != null));
     if (!P.length) return;
-    const poly = (ia, ib, fill) => {
-      ctx.beginPath(); ctx.moveTo(x0, y0);
-      for (const o of P) ctx.lineTo(o.x, o.c[ia]);
-      for (let k = P.length - 1; k >= 0; k--) ctx.lineTo(P[k].x, P[k].c[ib]);
-      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
-    };
+    const edge = (i, dash, col) => { ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); for (const o of P) ctx.lineTo(o.x, o.c[i]); ctx.stroke(); ctx.setLineDash([]); };
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, width, 4000); ctx.clip();
-    poly(0, 4, "rgba(76,141,255,.14)"); poly(1, 3, "rgba(76,141,255,.22)");
-    ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(190,210,255,.85)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x0, y0);
-    for (const o of P) ctx.lineTo(o.x, o.c[2]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.font = `600 9px ${FONT}`; ctx.fillStyle = "rgba(190,210,255,.9)"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    edge(0, [], "rgba(150,180,240,.28)"); edge(4, [], "rgba(150,180,240,.28)"); edge(2, [3, 4], "rgba(190,210,255,.3)");   // solo contorno fino 10-90 y mediana, sin relleno
+    ctx.font = `600 9px ${FONT}`; ctx.fillStyle = "rgba(190,210,255,.5)"; ctx.textAlign = "center"; ctx.textBaseline = "top";
     for (const o of P) { if (o.x < width - 14) ctx.fillText(o.n, o.x, Math.max(o.c[0], o.c[4]) + 3); }
     const ref = P.find((o) => o.n === "1h") || P[P.length - 1], c = H[ref.n].cierre, top = Math.min(...P.map((o) => o.c[4]));
     const money = (v) => "$" + fmt(v, 0), f = `600 10px ${FONT}`, ty = (height || 400) - 80;
-    const lines = [`Rango probable · en ${ref.n}: ${money(c[0])}–${money(c[4])}`, "(8 de cada 10 veces el precio quedó dentro)"];
-    const st = window.RT && RT.stats(); if (st && st.n) lines.push(`Aciertos del rango (últimas ${st.n}): ${st.k}/${st.n}`);
-    lines.push("Línea punteada = centro estadístico, no dirección");
-    lines.forEach((t, k) => { ctx.font = f; const w = ctx.measureText(t).width + 10; pill(ctx, Math.max(2, width - w - 4), ty + k * 17, t, k === 0 ? "rgba(32,48,86,.94)" : "rgba(32,38,52,.88)", k === 0 ? "#cfe0ff" : "#a9b4c8", f); });
+    const lines = [`Rango probable en ${ref.n}: ${money(c[0])}–${money(c[4])} (8 de 10 veces)`];
+    lines.forEach((t, k) => { ctx.font = f; const w = ctx.measureText(t).width + 10; pill(ctx, Math.max(2, width - w - 4), ty + k * 17, t, "rgba(32,48,86,.55)", "rgba(207,224,255,.7)", f); });
     ctx.restore();
     if (!pred.on) return;
     const T = {}; for (const name of ["4h", "24h"]) for (const [k, v] of Object.entries((H[name] && H[name].toque) || {})) (T[v.precio] = T[v.precio] || { k, p: {}, n: H[name].n_cal }).p[name] = v.prob;

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css?v=20">
+<link rel="stylesheet" href="/static/style.css?v=23">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -42,6 +42,7 @@
   <section class="card hero" data-pane="assist" id="hero">
     <div class="hero-top"><span id="heroSince" class="muted small"></span><span id="valBadge" class="vbadge xp">—</span>
       <button id="dirPredict" class="btn ghost xp" aria-pressed="false" title="Dibuja u oculta en la gráfica el plan de entrada, stop y objetivos">🔮 Predecir</button></div>
+    <div id="heroPos" class="posbox" hidden></div>
     <button id="analyzeBtn" class="analyze-btn" type="button">Analizar ahora</button>
     <div id="planCard" class="plancard" hidden></div>
     <p id="planHint" class="muted small plan-hint">Pulsa el botón: calcula en este instante un plan concreto de entrada, stop y objetivos para scalping 1m/5m.</p>
@@ -61,7 +62,6 @@
       <details id="sigHist" class="why sighist"><summary id="sigSum">Historial de señales</summary><div id="sigList"></div></details>
       <details id="heroWhy" class="why" hidden><summary>Razones</summary><ul id="whyList"></ul></details>
     </div>
-    <div id="heroPos" class="posbox" hidden></div>
     <div id="heroConf" class="conf xp" hidden></div>
     <div id="hzChips" class="hz-chips xp flexx"></div>
     <div id="ctxLine" class="ctx-line muted xp" hidden></div>
@@ -198,10 +198,10 @@
 </div>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js?v=20"></script>
-<script src="/static/js/prims.js?v=20"></script>
-<script src="/static/js/position.js?v=20"></script>
-<script src="/static/js/tools.js?v=20"></script>
-<script src="/static/js/hilo.js?v=20"></script>
+<script src="/static/app.js?v=23"></script>
+<script src="/static/js/prims.js?v=23"></script>
+<script src="/static/js/position.js?v=23"></script>
+<script src="/static/js/tools.js?v=23"></script>
+<script src="/static/js/hilo.js?v=23"></script>
 </body>
 </html>

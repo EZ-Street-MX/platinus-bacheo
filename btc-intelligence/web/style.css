@@ -248,10 +248,10 @@ body.expert .signals-card{max-height:none}
 .verdict.ok{background:var(--up-a);color:var(--up)}.verdict.riesgo{background:var(--warn-a);color:var(--warn)}.verdict.peligro{background:var(--down-a);color:var(--down)}
 .verdict ul{margin:4px 0 0;padding-left:18px;color:var(--text)}
 .uselev{margin-left:6px;font-size:11px;padding:2px 8px}
-.posbox{margin-top:10px;border:2px solid var(--accent);border-radius:12px;padding:10px 12px;background:rgba(76,141,255,.07)}
+.posbox{margin:0 0 10px;border:2px solid var(--accent);border-radius:12px;padding:10px 12px;background:rgba(76,141,255,.07)}
 .posbox .ph{display:flex;justify-content:space-between;align-items:baseline;font-weight:700}
 .posbox .pnlv{font-size:20px}
-.posbox .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;margin:8px 0;color:var(--muted)}
+.posbox .pg{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;margin:8px 0;color:var(--muted)}
 .posbox .pg b{display:block;color:var(--text);font-size:13px}
 .msg{font-size:13px;padding:6px 8px;border-radius:7px;margin-top:5px}
 .msg.peligro{background:var(--down-a);color:#ff8f9c}.msg.riesgo{background:var(--warn-a);color:var(--warn)}.msg.ok{background:var(--up-a);color:var(--up)}.msg.info{background:var(--panel2)}
@@ -479,3 +479,5 @@ body.posdrag{overscroll-behavior:none}
 .chart.mv{touch-action:none}
 .chip,.chip b,.chip small{text-transform:none;letter-spacing:0}
 .pc-proy{margin:6px 0;padding:6px 8px;border-radius:6px;background:rgba(76,141,255,.12);font-size:13px}
+.posbox .pg i{display:block;font-style:normal;font-size:11px}
+.posbox .pnlv small{font-size:12px}
