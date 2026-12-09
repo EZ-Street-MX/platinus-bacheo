@@ -299,6 +299,9 @@ def nivel_clave(levels: list[dict], px: float, now_ms: int, a: dict | None = Non
             best.append(top)
     if best:
         out["nivel_clave"] = pack(max(best, key=lambda c: (c[0], -abs(c[1] - px))))
+    for k, v in out.items():                       # jerarquía: el nivel clave es nivel 1 (fuerte); soporte/resistencia, nivel 2
+        if isinstance(v, dict) and "precio" in v:
+            v["nivel"] = 1 if k == "nivel_clave" else 2
     return out
 
 

@@ -111,6 +111,13 @@ def _touches(b: dict, d: float, h: float, tipo: str, tol: float) -> int:
     return n
 
 
+def nivel_de(fuerza: float, n_razones: int, tf: str) -> int:
+    """Jerarquía visual 1 fuerte / 2 medio / 3 menor por confluencia y temporalidad (NO es probabilidad de rebote)."""
+    if fuerza >= 0.7 and n_razones >= 2 and (tf == "5m" or fuerza >= 0.85):
+        return 1
+    return 2 if (fuerza >= 0.5 or tf == "5m") else 3
+
+
 def compute_tf(tf: str, a1: dict, now_ms: int, absorb=None, liqs=None) -> list[dict]:
     """Zonas de la temporalidad `tf` ('1m'|'5m'); a1 = arrays 1m (se descartan las no cerradas)."""
     n = int((a1["t"] + MIN_MS <= now_ms).sum())
@@ -165,7 +172,8 @@ def compute_tf(tf: str, a1: dict, now_ms: int, absorb=None, liqs=None) -> list[d
         if roto:
             fuerza *= 0.8
         zones.append({"desde": round(d, 1), "hasta": round(h, 1), "tipo": tipo, "fuerza": round(fuerza, 2), "toques": tq,
-                      "razones": [LBL[k] for k in sorted(kinds, key=lambda k: -kinds[k])], "roto": roto})
+                      "razones": [LBL[k] for k in sorted(kinds, key=lambda k: -kinds[k])], "roto": roto,
+                      "nivel": nivel_de(fuerza, len(kinds), tf)})
     out: list[dict] = []
     for tipo in ("soporte", "resistencia"):
         z = sorted((x for x in zones if x["tipo"] == tipo), key=lambda x: abs((x["desde"] + x["hasta"]) / 2 - px))

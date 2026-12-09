@@ -22,6 +22,56 @@ AVISO = ("Las señales de dirección no tienen ventaja comprobada (docs/research
          "este plan limita el riesgo, no predice.")
 
 
+VALE_SI, VALE_JUSTO = 1.2, 0.8   # R:R neto (tras comisiones): >= 1.2 "sí", >= 0.8 "justo", menos "no"
+
+
+def vale_de(rr: float) -> str:
+    return "sí" if rr >= VALE_SI else "justo" if rr >= VALE_JUSTO else "no"
+
+
+def _m(e: dict, clave: str, pct: float) -> str:
+    """Monto en dólares si hay tamaño calculado; si no, el porcentaje del precio de entrada."""
+    t = e.get("tamano")
+    v = t.get(clave) if isinstance(t, dict) and t.get("ok") else None
+    return f"~${abs(v):,.0f}" if v is not None and abs(v) >= 0.5 else (f"~${abs(v):,.2f}" if v is not None else f"~{abs(pct):.2f} %")
+
+
+def _frase_lado(e: dict, ahora_txt: bool = True) -> str:
+    """Instrucción en lenguaje llano de un escenario: qué hacer, cuándo salir (stop) y dónde tomar ganancia."""
+    d, ent = e["dir"], e["entry"]
+    pc = lambda v: (v / ent - 1) * 100                                                          # noqa: E731
+    sale = "sube" if d < 0 else "baja"
+    sal = f"Sal si {sale} a ${e['stop']:,.0f} (pierdes {_m(e, 'perdida_usdt', pc(e['stop']))})."
+    gan = (f"Toma ganancia en ${e['tp1']:,.0f} (ganas {_m(e, 'ganancia_tp1_usdt', pc(e['tp1']))}) "
+           f"o ${e['tp2']:,.0f} (ganas {_m(e, 'ganancia_tp2_usdt', pc(e['tp2']))}).")
+    return f"{sal} {gan}"
+
+
+def _frase(out: dict) -> str:
+    escs = out["escenarios"]
+    if out["modo"] == "direccional":
+        e = escs[0]
+        acc = "COMPRAR (LONG)" if e["dir"] > 0 else "VENDER (SHORT)"
+        cuando = (f"si el precio {'baja' if e['dir'] > 0 else 'sube'} a ${e['entry']:,.0f}" if e["tipo"] == "límite"
+                  else f"ahora, cerca de ${e['entry']:,.0f}")
+        return f"{acc} {cuando}. {_frase_lado(e)}"
+    lg = next(e for e in escs if e["dir"] > 0)
+    sh = next(e for e in escs if e["dir"] < 0)
+    return (f"Espera: si cierra arriba de ${lg['trigger']:,.0f} → comprar; si cae abajo de ${sh['trigger']:,.0f} → vender. "
+            f"Si compras: {_frase_lado(lg)} Si vendes: {_frase_lado(sh)}")
+
+
+def _fuertes(zonas: list[dict], px: float, up, dn) -> dict:
+    """Soporte/resistencia fuertes más cercanos: zonas nivel 1; si no hay, el nivel clave del contexto."""
+    f1 = [z for z in zonas if z.get("nivel") == 1]
+    s = max((z for z in f1 if z["hasta"] < px), key=lambda z: z["hasta"], default=None)
+    r = min((z for z in f1 if z["desde"] > px), key=lambda z: z["desde"], default=None)
+    ks = max((p for p, w in dn if w == "nivel clave"), default=None)
+    kr = min((p for p, w in up if w == "nivel clave"), default=None)
+    return {"soporte": round(s["hasta"], 1) if s else (round(ks, 1) if ks else None),
+            "resistencia": round(r["desde"], 1) if r else (round(kr, 1) if kr else None)}
+
+
 def puntaje(direction: dict | None, flujo: dict | None) -> float:
     """Mezcla de sesgo (bias.score, [-1,1]) y flujo (orderflow.score, [-1,1]); solo las fuentes disponibles."""
     s = f = None
@@ -75,7 +125,7 @@ def lado(d: int, entry: float, zonas: list[dict], atr: float, costo_bps: float, 
         pro = [z for z in zonas if (z["hasta"] <= entry + 1e-9 if d > 0 else z["desde"] >= entry - 1e-9)]
         ref = min(pro, key=lambda z: abs(entry - (z["hasta"] if d > 0 else z["desde"])), default=None)
     min_r = max(STOP_MIN_ATR * atr, 2 * cost)
-    stop_why = f"{STOP_MIN_ATR:g}×ATR 5m (ruido)"
+    stop_why = "distancia mínima por el ruido normal del precio"
     stop = entry - d * min_r
     if ref is not None:
         far = (ref["desde"] - STOP_MARGEN_ATR * atr) if d > 0 else (ref["hasta"] + STOP_MARGEN_ATR * atr)
@@ -84,7 +134,7 @@ def lado(d: int, entry: float, zonas: list[dict], atr: float, costo_bps: float, 
             if r <= STOP_MAX_ATR * atr:
                 stop, stop_why = far, f"detrás de {_ref(ref)}"
             else:
-                stop, stop_why = entry - d * STOP_FALLBACK_ATR * atr, f"{STOP_FALLBACK_ATR:g}×ATR 5m (la zona queda muy lejos)"
+                stop, stop_why = entry - d * STOP_FALLBACK_ATR * atr, "distancia por el ruido normal (la zona queda muy lejos)"
     risk = d * (entry - stop)
     # --- objetivo 1: siguiente zona micro en contra del lado, con recorrido mínimo
     tmin = max(TP1_MIN_R * risk, 2.5 * cost)
@@ -193,6 +243,12 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
     for e in escs:
         if e["rr1"] < 1.0:
             out["advertencias"].append(f"{e['dir_name']}: R:R neto {e['rr1']:.2f} (<1): los costos ({e['costo_pct']:.2f} % ida y vuelta) pesan mucho frente al recorrido.")
+    for e in escs:
+        e["vale"] = vale_de(e["rr1"])
+    out["vale"] = prin["vale"] if out["modo"] == "direccional" else max((e["vale"] for e in escs), key=("no", "justo", "sí").index)
+    out["inclinacion"] = out["fuerza"] if out["modo"] == "direccional" else "sin inclinación"
+    out["frase"] = _frase(out)
+    out["fuertes"] = _fuertes(zonas, px, up, dn)
     out["estado"] = "esperando" if out["modo"] == "condicional" or prin["tipo"] == "límite" else "abierto"
     for e in escs:
         e["estado"] = "esperando" if (out["modo"] == "condicional" or e["tipo"] == "límite") else "abierto"

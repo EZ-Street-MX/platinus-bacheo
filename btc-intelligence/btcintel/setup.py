@@ -300,43 +300,39 @@ def _triggers(c1: dict, px: float, levels: list[dict]) -> tuple[float, float]:
 
 
 def _texto(esc: list[dict], dir_name: str) -> list[str]:
-    def sal(e):
-        return (f"Si sale mal: {'si baja de' if e['dir'] > 0 else 'si sube de'} {_f(e['stop'])} ({_pct(e['stop_dist_pct'])}), "
-                f"{e['stop_reason']}, sal de la operación.")
-
-    def obj(e):
-        s = f"Objetivo 1: {_f(e['tp1'])} ({_pct(e['tp1_dist_pct'])}) en {e['tp_reasons'][0]}."
+    """Texto llano: primero la acción (comprar/vender, salida, ganancias); el detalle técnico queda en las razones de cada nivel."""
+    def plan(e):
+        corto = e["dir"] < 0
+        s = f"Sal si {'sube' if corto else 'baja'} a ${_f(e['stop'])} ({_pct(e['stop_dist_pct'])}). "
+        s += f"Toma ganancia en ${_f(e['tp1'])} ({_pct(e['tp1_dist_pct'])})"
         if e["tp2"]:
-            s += f" Objetivo 2: {_f(e['tp2'])} ({_pct(e['tp2_dist_pct'])}) en {e['tp_reasons'][1]}."
-        return s + f" Relación riesgo/beneficio {e['rr1']:.1f} a 1."
+            s += f" o ${_f(e['tp2'])} ({_pct(e['tp2_dist_pct'])})"
+        return s + "."
+
+    def accion(e):
+        return "COMPRAR (LONG)" if e["dir"] > 0 else "VENDER (SHORT)"
     out: list[str] = []
     if dir_name == "SIN VENTAJA":
-        out.append("Ahora no hay ventaja clara de tendencia: lo mejor es esperar a que el precio defina hacia dónde va.")
+        out.append("Ahora no hay una dirección clara: lo mejor es esperar a que el precio se defina.")
         for e in esc:
             if e["id"] == "principal":
-                out.append(f"Setup técnico (sin confirmación de tendencia): {e['dir_name']} "
-                           f"{'ahora' if e['tipo'] == 'ahora' else 'si retrocede a ' + _f(e['entry'])}. "
-                           f"Entrada {_f(e['entry'])}. {obj(e)} {sal(e)}")
+                cu = "ahora" if e["tipo"] == "ahora" else f"si el precio {'baja' if e['dir'] > 0 else 'sube'} a ${_f(e['entry'])}"
+                out.append(f"Opción técnica (sin confirmación de tendencia): {accion(e)} {cu}. {plan(e)}")
                 continue
             lado = "arriba" if e["dir"] > 0 else "abajo"
             if not e["operable"]:
-                out.append(f"Si rompe {lado} de {_f(e['trigger'])}: {e['motivo']}.")
+                out.append(f"Si cierra {lado} de ${_f(e['trigger'])}: no conviene operar ({e['motivo']}).")
                 continue
-            out.append(f"Si rompe {lado} de {_f(e['trigger'])} y cierra una vela de 1h {'por encima' if e['dir'] > 0 else 'por debajo'}: "
-                       f"{e['dir_name']}. Entrada {_f(e['entry'])}. {obj(e)} {sal(e)}")
+            out.append(f"Si cierra {lado} de ${_f(e['trigger'])}: {accion(e)}. {plan(e)}")
     else:
         e = esc[0]
         if not e["operable"]:
-            out.append(f"El sesgo es {dir_name}, pero {e['motivo']}.")
+            out.append(f"La inclinación es {'a subir' if e['dir'] > 0 else 'a bajar'}, pero no conviene operar: {e['motivo']}.")
         else:
-            out.append(f"Qué esperar: el sesgo es {dir_name} ({'alcista' if e['dir'] > 0 else 'bajista'}); se busca que el precio "
-                       f"{'suba' if e['dir'] > 0 else 'baje'} hacia {_f(e['tp1'])}.")
-            out.append(f"Dónde entrar: {'ahora, cerca de' if e['tipo'] == 'ahora' else 'espera el retroceso a'} {_f(e['entry'])}"
-                       f"{'' if e['tipo'] == 'ahora' else ' (borde de la zona; no entres antes)'}.")
-            out.append(sal(e))
-            out.append(obj(e))
+            cu = f"ahora, cerca de ${_f(e['entry'])}" if e["tipo"] == "ahora" else f"si el precio {'baja' if e['dir'] > 0 else 'sube'} a ${_f(e['entry'])} (no entres antes)"
+            out.append(f"{accion(e)} {cu}. {plan(e)}")
     if any(e.get("tp_estimado") and any(e["tp_estimado"]) for e in esc if e["operable"]):
-        out.append("Las zonas de liquidaciones son una ESTIMACIÓN, no posiciones reales.")
+        out.append("Las zonas de liquidaciones son una estimación, no posiciones reales.")
     out.append(AVISO)
     return out
 

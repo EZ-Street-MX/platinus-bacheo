@@ -80,6 +80,9 @@ const chart = LC.createChart($("chart"), {
   grid: { vertLines: { color: "#1b2029" }, horzLines: { color: "#1b2029" } },
   rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line, timeVisible: true, secondsVisible: true, rightOffset: 6 },
   crosshair: { mode: 0 },
+  // Mover la gráfica arriba/abajo: con ratón arrastrando; con dedo solo si "Mover" está activo (si no, el dedo hace scroll de la página); el eje de precios siempre escala/mueve
+  handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+  handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } },
 });
 const candles = chart.addSeries(LC.CandlestickSeries, { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down });
 const volume = chart.addSeries(LC.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
@@ -96,6 +99,27 @@ function ensureCvd(on) {
   } else if (!on && cvdS) { chart.removeSeries(cvdS); cvdS = null; }
   bus.emit("panes");
 }
+/* botones "Mover" (el dedo arrastra la gráfica arriba/abajo) y "Auto" (reajusta el rango de precios solo) */
+const mv = { on: false };
+function chartVertPaint() {
+  const manual = !chart.priceScale("right").options().autoScale;
+  $("mvBtn").classList.toggle("on", mv.on); $("mvBtn").setAttribute("aria-pressed", mv.on ? "true" : "false");
+  $("mvBtn").textContent = mv.on ? "Fijar" : "Mover"; $("autoBtn").classList.toggle("on", !manual);
+  $("chart").classList.toggle("mv", mv.on);
+}
+$("mvBtn").onclick = () => { mv.on = !mv.on; chart.applyOptions({ handleScroll: { vertTouchDrag: mv.on } }); chartVertPaint(); };
+$("autoBtn").onclick = () => { chart.priceScale("right").applyOptions({ autoScale: true }); chartVertPaint(); };
+{ // al empezar un arrastre vertical (ratón; dedo solo con "Mover") se apaga el autoajuste para que la gráfica siga al dedo
+  let d0 = null;
+  $("chart").addEventListener("pointerdown", (e) => { d0 = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" }; }, { passive: true });
+  $("chart").addEventListener("pointermove", (e) => {
+    if (!d0 || (d0.touch && !mv.on) || Math.abs(e.clientY - d0.y) < 5 || Math.abs(e.clientY - d0.y) < Math.abs(e.clientX - d0.x)) return;
+    if (chart.priceScale("right").options().autoScale) { chart.priceScale("right").applyOptions({ autoScale: false }); chartVertPaint(); }
+  }, { passive: true });
+  addEventListener("pointerup", () => { d0 = null; }); addEventListener("pointercancel", () => { d0 = null; });
+}
+for (const ev of ["pointerup", "wheel", "touchend", "dblclick"]) $("chart").addEventListener(ev, () => setTimeout(chartVertPaint, 60), { passive: true });
+chartVertPaint();
 const markersApi = LC.createSeriesMarkers ? LC.createSeriesMarkers(candles, []) : null;
 
 function volBar(b) { return { time: ct(b.t), value: b.v, color: (2 * b.bv - b.v) >= 0 ? "rgba(22,199,132,.45)" : "rgba(240,70,90,.45)" }; }
@@ -199,21 +223,21 @@ function rebuildLines() {
   const k = c && c.nivel_clave;
   if (LY.get("key") && k && !inZone(k.precio)) {   // si coincide con una zona dibujada, la zona lleva la marca ★ y no se repite la línea
     const rz = (k.razones || []).join(" + ");
-    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 2, dash: k.roto ? [5, 4] : [], label: `Clave ${f0(k.precio)}${k.roto ? " (roto)" : ""}`, pr: 80, tip: `Nivel clave ${k.tipo}${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 3, dash: k.roto ? [5, 4] : [], label: `★ ${k.tipo === "soporte" ? "S1" : "R1"} fuerte ${f0(k.precio)}${k.roto ? " (roto)" : ""}`, pr: 80, tip: `${k.tipo === "soporte" ? "Soporte" : "Resistencia"} fuerte (nivel 1, nivel clave)${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
   }
   const p = state.advice && state.advice.plan;
   if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
     const t = state.advice.action === "VIGILAR" ? " ?" : "";
-    for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrada", 0], [p.stop, "rgba(240,70,90,.75)", "Stop", 0], [p.tp1, "rgba(22,199,132,.7)", "Obj 1", 1], [p.tp2, "rgba(22,199,132,.7)", "Obj 2", 0]])
+    for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrar", 0], [p.stop, "rgba(240,70,90,.75)", "Salir si pierde", 0], [p.tp1, "rgba(22,199,132,.7)", "Ganancia 1", 1], [p.tp2, "rgba(22,199,132,.7)", "Ganancia 2", 0]])
       if (v) it.push({ price: v, color: col, w: 1, dash: d ? [4, 4] : [], label: `${lb}${t} ${f0(v)}`, pr: 60, tip: `Plan del asistente: ${lb.toLowerCase()} ${f0(v)}` });
   }
   if (LY.get("sr")) {
     const sg = snap?.signals?.["15m"]?.levels, cand = [];
-    if (c) for (const x of [c.soporte, c.resistencia]) if (x) cand.push([x.precio, x.tipo === "soporte"]);
-    if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false])); }
-    for (const [v, sup] of cand) {
-      if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => o.pr === 30 && near(o.price, v))) continue;
-      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},.4)`, w: 1, dash: [3, 4], label: `${sup ? "S" : "R"} ${f0(v)}`, pr: 30, tip: `${sup ? "Soporte" : "Resistencia"} ${f0(v)}` });
+    if (c) for (const x of [c.soporte, c.resistencia]) if (x) cand.push([x.precio, x.tipo === "soporte", 2]);
+    if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true, 3])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false, 3])); }
+    for (const [v, sup, n] of cand) {   // nivel 2 medio: línea media sólida; nivel 3 menor: fina punteada
+      if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => (o.pr === 30 || o.pr === 40) && near(o.price, v))) continue;
+      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: `${sup ? "S" : "R"}${n} ${NIVEL_TXT[n]} ${f0(v)}`, pr: n === 2 ? 40 : 30, tip: `${sup ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f0(v)}` });
     }
   }
   if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: String(x.label).slice(0, 14), pr: 10, tip: String(x.label) });
@@ -579,7 +603,7 @@ function predBoxes(p) {
   const last = state.times.length ? state.times[state.times.length - 1] : ct(p.t);
   return (p.escenarios || []).filter((e) => e.operable).map((e) => ({
     side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: last, dash: e.tipo !== "ahora", id: e.id,
-    head: e.tipo === "si rompe" ? `Si rompe ${fmt(e.trigger, 0)} →` : e.tipo === "retroceso" ? "Entrada límite" : "Entrada",
+    head: e.tipo === "si rompe" ? `Si rompe ${fmt(e.trigger, 0)} →` : e.tipo === "retroceso" ? "Entrar (espera el retroceso)" : "Entrar",
     tag: e.tecnico ? "setup técnico" : null, zona: e.zona,
     rs: { stop: (e.stop_reason || "").replace(/ \+ margen$/, ""), tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
 }
@@ -618,13 +642,13 @@ predPaint(); predStats();
 
 /* ---------------- "Analizar ahora": plan concreto 1m/5m calculado al pulsar (POST /api/analizar); queda fijo hasta nueva pulsación ---------------- */
 const plan = { data: null, sig: "", busy: false };
-const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Objetivo 1 alcanzado", obj2: "Objetivo 2 alcanzado",
-  stop: "Stop tocado: el plan falló", cancelado: "Cancelado (se activó el otro lado)" };
+const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Ganancia 1 alcanzada", obj2: "Ganancia 2 alcanzada",
+  stop: "Salida por pérdida tocada: el plan falló", cancelado: "Cancelado (se activó el otro lado)" };
 const planSig = (p) => `${p.id}|${(p.escenarios || []).map((e) => e.estado).join(",")}`;
 function planBoxes(p) {
   return (p.escenarios || []).filter((e) => e.estado !== "cancelado").map((e) => ({
     side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: ct(p.t), dash: e.estado === "esperando", id: "plan", qty: e.tamano && e.tamano.ok ? e.tamano.qty_btc : 0,
-    head: e.condicion ? `${e.dir > 0 ? "Si rompe" : "Si pierde"} ${fmt(e.trigger, 0)} →` : e.tipo === "límite" ? "Entrada límite" : "Entrada",
+    head: e.condicion ? `${e.dir > 0 ? "Si rompe" : "Si pierde"} ${fmt(e.trigger, 0)} →` : e.tipo === "límite" ? "Entrar (límite)" : "Entrar",
     rs: { stop: e.stop_reason, tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
 }
 function planEsc(e) {
@@ -632,12 +656,17 @@ function planEsc(e) {
   const t = (c, lb, v) => `<div class="tile ${c}"><label>${lb}</label><b>$${fmt(v, 0)}</b><small>${pc(v)}</small></div>`;
   const u = e.tamano && e.tamano.ok ? e.tamano : null, usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
   return `<div class="pc-esc ${cls}${e.estado === "cancelado" ? " off" : ""}">
-    ${e.condicion ? `<div class="pc-cond"><b>${esc(e.condicion)}</b></div>` : ""}
-    <div class="plan">${t("", e.tipo === "límite" ? "Entrada (límite)" : e.condicion ? "Entrada (al romper)" : "Entrada (mercado)", e.entry)}${t("stop", "Stop", e.stop)}${t("tp", "Obj. 1", e.tp1)}${t("tp", "Obj. 2", e.tp2)}</div>
-    <p class="pc-rr">R:R neto <b>${e.rr1.toFixed(2)}</b> (obj.1) · <b>${e.rr2.toFixed(2)}</b> (obj.2) · riesgo ${e.riesgo_pct.toFixed(2)} % · costos ${e.costo_pct.toFixed(2)} %</p>
+    ${e.condicion ? `<div class="pc-cond"><b>${e.dir > 0 ? "Comprar" : "Vender"}: ${esc(e.condicion)}</b></div>` : ""}
+    <div class="plan">${t("", e.tipo === "límite" ? "Entrar (límite)" : e.condicion ? "Entrar (al romper)" : "Entrar (ahora)", e.entry)}${t("stop", "Salir si pierde", e.stop)}${t("tp", "Ganancia 1", e.tp1)}${t("tp", "Ganancia 2", e.tp2)}</div>
+    <p class="pc-rr">Relación ganancia/pérdida tras comisiones: <b>${e.rr1.toFixed(2)}</b> (ganancia 1) · <b>${e.rr2.toFixed(2)}</b> (ganancia 2) · pérdida ${e.riesgo_pct.toFixed(2)} % · comisiones ${e.costo_pct.toFixed(2)} %</p>
     ${u ? `<p class="pc-size">Tamaño: <b>${u.qty_btc} BTC</b> · margen $${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} ×${fmt(u.apalancamiento, 0)} · pierdes −${usd(u.perdida_usdt)} · ganas +${usd(u.ganancia_usdt)}${u.sin_cuenta ? " <span class='muted'>(por cada 100 USDT)</span>" : ""}</p>` : ""}
-    ${e.prob ? `<p class="pc-prob">Prob. de tocar obj. 1 en 1 h: <b>${e.prob.p_obj1} %</b> · de tocar el stop en 1 h: <b>${e.prob.p_stop} %</b> <span class="muted">(calibrado)</span></p>` : ""}
-    <p class="muted small">Stop: ${esc(e.stop_reason)} · Obj. 1: ${esc(e.tp_reasons[0])} · Obj. 2: ${esc(e.tp_reasons[1])}</p></div>`;
+    ${e.prob ? `<p class="pc-prob">Probabilidad de llegar a ganancia 1 en 1 h: <b>${e.prob.p_obj1} %</b> · de tocar la salida por pérdida: <b>${e.prob.p_stop} %</b> <span class="muted">(calibrado)</span></p>` : ""}
+    <p class="muted small">Salida: ${esc(e.stop_reason)} · Ganancia 1: ${esc(e.tp_reasons[0])} · Ganancia 2: ${esc(e.tp_reasons[1])}</p></div>`;
+}
+const VALE = { "sí": ["ok", "Sí"], justo: ["mid", "Justo"], no: ["bad", "No"] };
+function planFrase(p) {   // frase llana del servidor; en condicional se parte en líneas
+  const parts = String(p.frase || p.titular || "").split(/ (?=Si compras: |Si vendes: )/);
+  return parts.map((x, i) => `<p class="${i ? "pc-sub" : "pc-main"}">${esc(x)}</p>`).join("");
 }
 function planRender() {
   const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
@@ -646,14 +675,21 @@ function planRender() {
   if (!p) { el.hidden = true; return; }
   const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2"].includes(e.estado));
   const hora = new Date(p.t).toTimeString().slice(0, 8), fc = fin ? (fin.estado === "stop" ? "bad" : "good") : "";
+  const v = VALE[p.vale] || VALE.no, rrb = Math.max(...p.escenarios.map((e) => e.rr1)), fz = p.modo === "condicional" ? "sin inclinación clara" : p.fuerza;
+  const fu = p.fuertes || {}, fuTxt = `Soporte fuerte: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "—"}</b> · Resistencia fuerte: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "—"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin " + fc : ""}`;
   el.innerHTML = `<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
-    <div class="pc-dir ${cls}">${p.modo === "condicional" ? "SIN LADO CLARO" : p.dir_name}<small>${p.modo === "condicional" ? "plan condicional de dos lados" : `inclinación ${esc(p.fuerza)} · ${esc(p.escenarios[0].tipo)}`}</small></div>
+    <div class="pc-dir ${cls}">${p.modo === "condicional" ? "ESPERAR" : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
+    ${planFrase(p)}
+    <div class="pc-chips"><span class="chip ${v[0]}">Vale la pena: <b>${v[1]}</b> <small>(ganas ${rrb.toFixed(1)}× lo que arriesgas, tras comisiones)</small></span>
+      <span class="chip">Inclinación: <b>${esc(fz)}</b></span></div>
     <div class="pc-state ${fc}">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
-    ${p.escenarios.map((e) => planEsc(e)).join("")}
-    <ul class="pc-why">${(p.razones || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
-    ${(p.advertencias || []).map((w) => `<p class="pc-warn">${esc(w)}</p>`).join("")}
-    <p class="pc-aviso muted small">${esc(p.aviso)}</p>`;
+    <p class="pc-fuertes">${fuTxt}</p>
+    <details class="pc-det"><summary>Ver detalles</summary>
+      ${p.escenarios.map((e) => planEsc(e)).join("")}
+      <ul class="pc-why">${(p.razones || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+      ${(p.advertencias || []).map((w) => `<p class="pc-warn">${esc(w)}</p>`).join("")}</details>
+    <p class="pc-aviso muted small">Sin ventaja comprobada: el plan limita la pérdida, no predice.</p>`;
   planAge();
 }
 function planAge() {
@@ -732,7 +768,7 @@ function renderHero(s) {
   }
   const pl = $("heroPlan"), tile = (cl, lb, v) => (v == null ? "" : `<div class="tile ${cl}"><label>${lb}</label><b>$${fmt(v, 0)}</b></div>`);
   pl.hidden = !setup; pl.classList.toggle("dim", !!tent);
-  if (setup) pl.innerHTML = tile("", "Entrada", setup.entry) + tile("stop", "Stop", setup.stop) + tile("tp", "Obj. 1", setup.tp1) + tile("tp", "Obj. 2", setup.tp2);
+  if (setup) pl.innerHTML = tile("", "Entrar", setup.entry) + tile("stop", "Salir si pierde", setup.stop) + tile("tp", "Ganancia 1", setup.tp1) + tile("tp", "Ganancia 2", setup.tp2);
   renderDist(setup, side, tent);
   $("heroChange").hidden = !cambia; $("heroChange").innerHTML = cambia ? `<b>Cambia si…</b> ${esc(cambia)}` : "";
   $("heroWhy").hidden = !why.length; $("whyList").innerHTML = why.map((w) => `<li${w.startsWith("⏸") ? ' class="block"' : ""}>${esc(w)}</li>`).join("");

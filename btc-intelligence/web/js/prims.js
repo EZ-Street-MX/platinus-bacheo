@@ -302,27 +302,33 @@ class RangeBand extends Prim {
 }
 
 /* ---------- soportes/resistencias intradía (snapshot.micro): cajas horizontales, solo en 1m y 5m; la lista ya viene filtrada (microShown, app.js) ---------- */
+const NIVEL_TXT = { 1: "fuerte", 2: "medio", 3: "menor" };
 class MicroZones extends Prim {
   constructor() { super("bottom"); this.zones = []; this.rects = []; }
+  /* jerarquía: nivel 1 fuerte (confluencia alta o nivel clave) · 2 medio · 3 menor; el nivel viene del servidor (micro_levels.nivel_de), no es probabilidad */
+  nivel(z, star) { return star ? 1 : z.nivel || (z.fuerza >= 0.7 ? 1 : z.fuerza >= 0.5 ? 2 : 3); }
   draw(ctx, { width }) {
     this.rects = [];
     const k = LY.get("key") && state.snap?.contexto?.nivel_clave, f = (v) => Math.round(v).toLocaleString("en-US"), placed = [];
-    const rows = this.zones.map((z) => ({ z, y1: candles.priceToCoordinate(z.hasta), y2: candles.priceToCoordinate(z.desde) })).filter((r) => r.y1 != null && r.y2 != null);
-    for (const { z, y1, y2 } of rows) {
-      const c = z.tipo === "soporte" ? COL.buy : COL.sell, h = Math.max(3, y2 - y1), star = !!(k && k.precio >= z.desde && k.precio <= z.hasta);
-      ctx.fillStyle = `rgba(${c},${0.04 + 0.12 * z.fuerza + (star ? 0.04 : 0)})`; ctx.fillRect(0, y1, width, h);   // opacidad = confluencia (no probabilidad de rebote)
-      ctx.strokeStyle = `rgba(${c},${0.2 + 0.35 * z.fuerza + (star ? 0.2 : 0)})`; ctx.lineWidth = star ? 1.5 : 1; ctx.setLineDash(z.roto ? [4, 3] : []);
+    const isStar = (z) => !!(k && k.precio >= z.desde && k.precio <= z.hasta);
+    const rows = this.zones.map((z) => { const star = isStar(z); return { z, star, n: this.nivel(z, star), y1: candles.priceToCoordinate(z.hasta), y2: candles.priceToCoordinate(z.desde) }; }).filter((r) => r.y1 != null && r.y2 != null);
+    for (const { z, star, n, y1, y2 } of rows) {
+      const c = z.tipo === "soporte" ? COL.buy : COL.sell, h = Math.max(3, y2 - y1), kb = n === 1 ? 0.12 : n === 2 ? 0.04 : 0;
+      ctx.fillStyle = `rgba(${c},${0.03 + 0.1 * z.fuerza + kb})`; ctx.fillRect(0, y1, width, h);   // opacidad = confluencia (no probabilidad de rebote)
+      ctx.strokeStyle = `rgba(${c},${n === 1 ? 0.95 : n === 2 ? 0.6 : 0.35})`; ctx.lineWidth = n === 1 ? 3 : n === 2 ? 1.5 : 1;
+      ctx.setLineDash(z.roto ? [4, 3] : n === 3 ? [2, 3] : []);
       ctx.strokeRect(0, y1, width, h); ctx.setLineDash([]);
-      this.rects.push({ y1, y2: y1 + h, tip: `${z.tipo === "soporte" ? "Soporte" : "Resistencia"} ${f(z.desde)}–${f(z.hasta)}${star ? " (nivel clave)" : ""} · ${(z.razones || []).slice(0, 4).join(" + ")}${z.toques ? " · ×" + z.toques + " toques" : ""}${z.roto ? " · roto" : ""}` });
+      this.rects.push({ y1, y2: y1 + h, tip: `${z.tipo === "soporte" ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f(z.desde)}–${f(z.hasta)}${star ? " · nivel clave" : ""} · ${(z.razones || []).slice(0, 4).join(" + ")}${z.toques ? " · ×" + z.toques + " toques" : ""}${z.roto ? " · roto" : ""}` });
     }
-    rows.sort((a, b) => b.z.fuerza - a.z.fuerza);   // etiqueta corta; si dos quedan a < 14 px se oculta la de menor fuerza
-    ctx.font = `600 10px ${FONT}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-    for (const { z, y1, y2 } of rows) {
+    rows.sort((a, b) => a.n - b.n || b.z.fuerza - a.z.fuerza);   // etiqueta corta; si dos quedan a < 14 px se oculta la del nivel menor
+    ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    for (const { z, star, n, y1, y2 } of rows) {
       const ym = (y1 + Math.max(y2, y1 + 3)) / 2; if (placed.some((p) => Math.abs(p - ym) < 14)) continue; placed.push(ym);
-      const c = z.tipo === "soporte" ? COL.buy : COL.sell, star = !!(k && k.precio >= z.desde && k.precio <= z.hasta);
-      const txt = `${star ? "★ " : ""}${z.tipo === "soporte" ? "S" : "R"} ${f(z.desde)}–${f(z.hasta)}${z.roto ? " (roto)" : ""}`;
+      const c = z.tipo === "soporte" ? COL.buy : COL.sell, sr = z.tipo === "soporte" ? "S" : "R";
+      const txt = `${n === 1 ? "★ " : ""}${sr}${n} ${NIVEL_TXT[n]} ${f(z.desde)}–${f(z.hasta)}${z.roto ? " (roto)" : ""}`;
+      ctx.font = `${n === 1 ? 700 : 600} ${n === 3 ? 9 : 10}px ${FONT}`;
       ctx.fillStyle = "rgba(20,24,32,.7)"; ctx.fillRect(3, ym - 7, ctx.measureText(txt).width + 6, 14);   // fondo: que la cuadrícula no tache el texto
-      ctx.fillStyle = `rgba(${c},.95)`; ctx.fillText(txt, 6, ym);
+      ctx.fillStyle = `rgba(${c},${n === 3 ? 0.7 : 0.98})`; ctx.fillText(txt, 6, ym);
     }
   }
 }
