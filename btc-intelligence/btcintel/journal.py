@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import risk
 
@@ -165,7 +165,7 @@ def stats(trips: list[dict], advice: list[dict] | None = None) -> dict:
             break
     by_h, by_d = defaultdict(lambda: [0, 0.0]), defaultdict(lambda: [0, 0.0])
     for t in trips:
-        d = datetime.fromtimestamp(t["close_t"] / 1000, timezone.utc)
+        d = datetime.fromtimestamp(t["close_t"] / 1000, UTC)
         by_h[d.hour][0] += 1
         by_h[d.hour][1] += t["net_pnl"]
         by_d[d.weekday()][0] += 1
@@ -194,7 +194,7 @@ def mistakes(trips: list[dict], balance: float | None = None) -> list[dict]:
     if nostop:
         out.append({"tipo": "sin_stop", "nivel": "peligro",
                     "texto": f"{len(nostop)} de {len(known)} operaciones no tenían stop loss. Un stop limita lo que puedes perder: ponlo siempre al entrar."})
-    rev = [b for a, b in zip(ts, ts[1:]) if a["net_pnl"] < 0 and 0 <= b["open_t"] - a["close_t"] <= REVENGE_WINDOW_MS]
+    rev = [b for a, b in zip(ts, ts[1:], strict=False) if a["net_pnl"] < 0 and 0 <= b["open_t"] - a["close_t"] <= REVENGE_WINDOW_MS]
     if rev:
         rl = sum(1 for b in rev if b["net_pnl"] < 0)
         out.append({"tipo": "revancha", "nivel": "riesgo",
