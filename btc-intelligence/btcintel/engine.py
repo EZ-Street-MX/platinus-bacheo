@@ -123,6 +123,8 @@ class Engine:
                           "icebergs": [], "estructura": None}
         self._ctx_t = {"niveles": 0, "liq": 0, "rec": 0}
         self._ctx_levels: dict | None = None
+        self._nk: dict | None = None
+        self._nk_bar = -1
         self._ctx_mag: dict | None = None
         self._ctx_struct_bar = None
         self.x = ex.ExtraState()               # contexto adicional (extras.py); vacío si los feeds están apagados
@@ -495,6 +497,7 @@ class Engine:
             c["niveles"] = [{"price": round(x["price"], 1), "kind": x["kind"], "label": x["label"], "strength": x["strength"],
                              "dist_pct": round((x["price"] / px - 1) * 100, 3)} for x in sorted(top, key=lambda x: x["price"])]
             c["sesion"], c["next_funding_min"] = kl["session"], kl["next_funding_min"]
+        self._nivel_clave_tick(now, px)
         if now - T["liq"] >= 30_000:
             T["liq"] = now
             m = lm.estimate_map(list(self.oi), list(self.ctx_trades), list(self.liqs), price=px, now=now)
@@ -523,6 +526,19 @@ class Engine:
         if now - T["rec"] >= 60_000 and self._ctx_levels and px == px:
             T["rec"] = now
             self._record_ctx(now)
+
+    def _nivel_clave_tick(self, now: int, px: float) -> None:
+        """snapshot.contexto.nivel_clave: se recalcula al cerrar cada vela de 15m; entre cierres solo se actualiza distancia/roto."""
+        bar = now // 900_000
+        if self._ctx_levels and px == px and (bar != self._nk_bar or self._nk is None):
+            self._nk_bar = bar
+            of = self.orderflow or {}
+            self._nk = lv.nivel_clave(self._ctx_levels["levels"], px, now, self.series[60_000].arrays(), list(self.liqs)[-100:],
+                                      self._ctx_mag, of.get("absorcion"), of.get("oi_delta"))
+        if self._nk is not None:
+            t = lv.nivel_clave_tick(self._nk, px)
+            self.ctx["nivel_clave"] = t["nivel_clave"]
+            self.ctx["soporte"], self.ctx["resistencia"] = t["soporte"], t["resistencia"]
 
     @staticmethod
     def _map_bins(m: dict, px: float, n: int = 24) -> list[dict]:

@@ -73,3 +73,43 @@ def test_nearest_and_evidence():
     kl = {"levels": [{"price": 60_003, "kind": "vah", "strength": .4, "label": "VAH día"}]}
     ev = L.context_evidence(kl, a)
     assert ev and all(e.weight == 0 and e.kind == "contexto" for e in ev)
+
+
+def _lv(p, s=0.6, kind="poc"):
+    return {"price": p, "kind": kind, "strength": s, "label": f"{kind} {p}"}
+
+
+def test_nivel_clave_elige_mas_fuerte_y_razones_reales():
+    lv = [_lv(59_800, 0.55, "poc"), _lv(59_500, 0.7, "low"), _lv(60_300, 0.6, "vah")]
+    r = L.nivel_clave(lv, 60_000, 0, liqs=[{"price": 59_800, "usd": 1e6}])
+    k = r["nivel_clave"]
+    assert k["precio"] == 59_800 and k["tipo"] == "soporte"      # 0.55+0.2 > 0.7
+    assert "liquidaciones reales" in k["razones"] and "POC" in k["razones"]
+    assert r["resistencia"]["precio"] == 60_300
+
+
+def test_nivel_clave_null_sin_fuerza():
+    r = L.nivel_clave([_lv(59_900, 0.3, "round")], 60_000, 0)
+    assert r["nivel_clave"] is None and r["soporte"] is None
+
+
+def test_nivel_clave_roto_cambia_rol():
+    r = L.nivel_clave([_lv(59_800, 0.7)], 60_000, 0)
+    t = L.nivel_clave_tick(r, 59_700)
+    assert t["nivel_clave"]["roto"] and t["nivel_clave"]["tipo"] == "resistencia"
+    assert L.nivel_clave_tick(r, 59_900)["nivel_clave"]["roto"] is False
+
+
+def test_nivel_clave_estable_en_engine():
+    from btcintel.engine import Engine
+    e = Engine.__new__(Engine)
+    e._ctx_levels = {"levels": [_lv(59_800, 0.7)]}; e._nk = None; e._nk_bar = -1
+    e.orderflow = None; e._ctx_mag = None; e.liqs = []; e.ctx = {}
+    e.series = {60_000: type("S", (), {"arrays": lambda s: {"h": [], "l": []}})()}
+    e._nivel_clave_tick(1_000_000, 60_000.0)
+    first = e._nk
+    e._ctx_levels = {"levels": [_lv(59_900, 0.9)]}
+    e._nivel_clave_tick(1_000_000 + 60_000, 60_000.0)      # misma vela de 15m: no recalcula
+    assert e._nk is first and e.ctx["nivel_clave"]["precio"] == 59_800
+    e._nivel_clave_tick(1_000_000 + 900_000, 60_000.0)     # nueva vela: recalcula
+    assert e.ctx["nivel_clave"]["precio"] == 59_900

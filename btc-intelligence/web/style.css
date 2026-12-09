@@ -420,3 +420,8 @@ body.posdrag{overscroll-behavior:none}
 .toolbar #layersBtn.open{color:var(--text);border-color:var(--accent)}
 .hero-flow{margin:4px 0 0;font-size:12px;color:var(--muted)}.hero-flow b{color:var(--text)}
 .hero-flow .fl-s{font-weight:700}.hero-flow .fl-s.up{color:var(--up,#16c784)}.hero-flow .fl-s.down{color:var(--down,#f0465a)}
+.hero-key{margin:4px 0;padding:4px 8px;border-left:3px solid #8a93a3;font-size:13px;font-weight:600;border-radius:4px;background:rgba(138,147,163,.08)}
+.hero-key.soporte{border-color:#16c784}.hero-key.resistencia{border-color:#f0465a}
+.hero-key.near{background:rgba(245,184,11,.14);animation:nkp 1.6s ease-in-out infinite}
+.hero-key.broke{background:rgba(240,70,90,.14)}
+@keyframes nkp{50%{box-shadow:0 0 0 2px rgba(245,184,11,.35)}}

@@ -177,6 +177,33 @@ function paintLvlToggle() { const b = $("lvlToggle"); b.setAttribute("aria-press
 $("lvlToggle").onclick = () => { state.showLvl = !state.showLvl; localStorage.setItem("showLvl", state.showLvl ? "1" : "0"); paintLvlToggle(); syncLevelLines(); };
 paintLvlToggle();
 
+/* ---- nivel clave (snapshot.contexto.nivel_clave): visible por defecto, apagable; soporte/resistencia principales en línea fina ---- */
+state.showNk = localStorage.getItem("showNk") !== "0";
+const nkLines = new Map();
+const NK_COL = { soporte: "#16c784", resistencia: "#f0465a" };
+const nkTxt = (k) => `${fmt(k.precio, 0)} · ${k.tipo}${k.roto ? " (roto)" : ""}`;
+function syncNkLines() {
+  const c = state.snap?.contexto, want = new Map();
+  if (state.showNk && c) {
+    const k = c.nivel_clave;
+    for (const [x, key] of [[c.soporte, "S"], [c.resistencia, "R"]]) if (x && !(k && x.precio === k.precio)) want.set(`${key}|${x.precio}`, { price: x.precio, color: NK_COL[x.tipo] + "88", lineWidth: 1, lineStyle: 2, title: x.tipo === "soporte" ? "Soporte" : "Resist." });
+    if (k) want.set(`K|${k.precio}|${k.tipo}`, { price: k.precio, color: NK_COL[k.tipo], lineWidth: 3, lineStyle: k.roto ? 2 : 0, title: `Nivel clave ${nkTxt(k)}` });
+  }
+  for (const [id, pl] of nkLines) if (!want.has(id)) { try { candles.removePriceLine(pl); } catch (e) { /* */ } nkLines.delete(id); }
+  for (const [id, o] of want) if (!nkLines.has(id)) nkLines.set(id, candles.createPriceLine({ ...o, axisLabelVisible: true }));
+}
+function renderNivelClave(c) {
+  const el = $("heroKey"), k = c && c.nivel_clave;
+  if (!k) { el.hidden = true; el.textContent = ""; return; }
+  const d = k.distancia_pct, rz = (k.razones || []).join(" + ");
+  el.hidden = false;
+  el.className = `hero-key ${k.tipo}${k.cerca ? " near" : ""}${k.roto ? " broke" : ""}`;
+  el.textContent = `Nivel clave: $${fmt(k.precio, 0)} ${k.tipo}${k.roto ? " (roto)" : ""} (${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${rz ? " · " + rz : ""}${k.cerca && !k.roto ? " · ¡cerca!" : ""}`;
+}
+function paintNkToggle() { const b = $("nkToggle"); b.setAttribute("aria-pressed", state.showNk ? "true" : "false"); b.style.opacity = state.showNk ? "1" : ".5"; }
+$("nkToggle").onclick = () => { state.showNk = !state.showNk; localStorage.setItem("showNk", state.showNk ? "1" : "0"); paintNkToggle(); syncNkLines(); };
+paintNkToggle();
+
 /* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; interruptor persistente ---- */
 const POS_STYLE = { entrada: ["#6ea8ff", 2, 1], stop: [C.down, 0, 2], objetivo: [C.up, 0, 1], liquidacion: ["#ff8c1a", 2, 1] };
 const posLines = new Map();   // clave "kind|precio|label" -> priceLine
@@ -457,6 +484,8 @@ function onSnapshotRender(s) {
     if (state.expert) setLevels(s.signals["15m"]);
   }
   renderContext(s.contexto);
+  renderNivelClave(s.contexto);
+  syncNkLines();
   syncLevelLines();
   bus.emit("snap", s);
   renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);

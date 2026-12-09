@@ -232,3 +232,92 @@ def context_evidence(kl: dict, a: dict, tol_pct: float = 0.0005) -> list[Evidenc
         elif (c[-3:] < p).all():
             ev.append(Evidence("ctx_poc_acc", -1, 0.4, "contexto", "Aceptación bajo POC del día", 0.0))
     return ev
+
+
+# ----------------------------------------------------------------------------- nivel clave (el más relevante ahora)
+NK_MIN = 0.5          # fuerza mínima para ser nivel clave (heurística, no probabilidad)
+NK_NEAR_PCT = 0.0015  # a ≤ 0.15 % del nivel: "cerca"
+NK_BREAK_PCT = 0.0005  # cruce > 0.05 % al otro lado = roto
+_NK_RAZON = {"poc": "POC", "vah": "VAH", "val": "VAL", "hvn": "HVN", "lvn": "LVN", "vwap": "VWAP", "vwap_band": "VWAP σ",
+             "round": "número redondo", "high": "swing", "low": "swing", "open": "apertura"}
+
+
+def _toques(a: dict | None, price: float, n: int = 4320, tol: float = 0.0005) -> int:
+    """Velas de 1m (últimas n) cuyo rango tocó el nivel ±tol. Real (histórico)."""
+    if not a or not len(a.get("h", [])):
+        return 0
+    h, l = np.asarray(a["h"], float)[-n:], np.asarray(a["l"], float)[-n:]
+    return int(((h >= price * (1 - tol)) & (l <= price * (1 + tol))).sum())
+
+
+def nivel_clave(levels: list[dict], px: float, now_ms: int, a: dict | None = None, liqs: list | None = None,
+                mag: dict | None = None, absorcion: list | None = None, oi_delta: float | None = None,
+                min_strength: float = NK_MIN) -> dict:
+    """Devuelve {"nivel_clave": dict|None, "soporte": dict|None, "resistencia": dict|None, "t_calc": ms}.
+    Candidatos: 2 niveles más cercanos con fuerza ≥ min arriba y 2 abajo; gana el más fuerte (empate: el más cercano).
+    Fuerza = fuerza heurística del nivel + bonos por liquidaciones REALES (+0.2) / estimadas (+0.1) / absorción (+0.15)
+    cerca del nivel (≤ 0.15 %). Razones solo de fuentes presentes. Sin nivel con fuerza mínima → None (no se inventa)."""
+    liqs, absorcion = liqs or [], absorcion or []
+    est = [x for k in ("up", "down") for x in ((mag or {}).get(k) or [])]
+    cands = []
+    for x in levels:
+        p = x["price"]
+        if abs(p / px - 1) > 0.03:
+            continue
+        razones, f = [], x["strength"]
+        near = [y for y in levels if abs(y["price"] - p) / p < CONF_PCT]
+        for y in near:
+            r = _NK_RAZON.get(y["kind"])
+            if r and r not in razones:
+                razones.append(r)
+        real = [e for e in liqs if abs(e["price"] / p - 1) <= NK_NEAR_PCT]
+        if real:
+            f += 0.2
+            razones.append("liquidaciones reales")
+        if any(abs(m["price"] / p - 1) <= NK_NEAR_PCT for m in est):
+            f += 0.1
+            razones.append("liquidaciones estimadas")
+        ab = [z for z in absorcion if z.get("precio") and abs(z["precio"] / p - 1) <= NK_NEAR_PCT]
+        if ab:
+            f += 0.15
+            razones.append("absorción")
+        if oi_delta is not None and (est and any(abs(m["price"] / p - 1) <= NK_NEAR_PCT for m in est)):
+            razones.append("OI")
+        cands.append((min(1.0, f), p, razones, x))
+    def pack(c) -> dict:
+        f, p, raz, _ = c
+        return {"precio": round(p, 1), "tipo": "soporte" if p < px else "resistencia", "fuerza": round(f, 3),
+                "distancia_pct": round((p / px - 1) * 100, 3), "razones": raz, "toques": _toques(a, p),
+                "roto": False, "cerca": abs(p / px - 1) <= NK_NEAR_PCT}
+    out: dict = {"nivel_clave": None, "soporte": None, "resistencia": None, "t_calc": int(now_ms)}
+    best = []
+    for tipo, sel in (("soporte", lambda c: c[1] < px), ("resistencia", lambda c: c[1] > px)):
+        side = sorted((c for c in cands if sel(c) and c[0] >= min_strength), key=lambda c: abs(c[1] - px))[:2]
+        if side:
+            top = max(side, key=lambda c: (c[0], -abs(c[1] - px)))
+            out[tipo] = pack(top)
+            best.append(top)
+    if best:
+        out["nivel_clave"] = pack(max(best, key=lambda c: (c[0], -abs(c[1] - px))))
+    return out
+
+
+def nivel_clave_tick(st: dict | None, px: float) -> dict | None:
+    """Actualiza distancia/cerca con el precio actual sin recalcular; si el precio cruza el nivel clave (> 0.05 %)
+    lo marca roto y cambia su rol (soporte↔resistencia) hasta el próximo recálculo. Devuelve copia."""
+    if not st:
+        return st
+    out = dict(st)
+    k = out.get("nivel_clave")
+    if k:
+        k = dict(k)
+        p = k["precio"]
+        orig = k.get("tipo_orig", k["tipo"])
+        if (orig == "soporte" and px < p * (1 - NK_BREAK_PCT)) or (orig == "resistencia" and px > p * (1 + NK_BREAK_PCT)):
+            k["roto"], k["tipo_orig"], k["tipo"] = True, orig, "resistencia" if orig == "soporte" else "soporte"
+        elif k.get("roto"):
+            k["tipo"] = "resistencia" if orig == "soporte" else "soporte"
+        k["distancia_pct"] = round((p / px - 1) * 100, 3)
+        k["cerca"] = abs(p / px - 1) <= NK_NEAR_PCT
+        out["nivel_clave"] = k
+    return out
