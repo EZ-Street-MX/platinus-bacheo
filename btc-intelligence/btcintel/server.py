@@ -181,6 +181,32 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return JSONResponse(clean({"current": engine.advice, "history": engine.advisor.history(max(1, min(limit, 500))),
                                    "validation": engine.advisor.validation}))
 
+    @app.get("/api/journal")
+    async def journal_api():
+        """Diario automático (solo lectura): operaciones de la cuenta (en sim, la cuenta DEMO) + historial del asistente."""
+        from .journal import journal
+        a = engine.account.public() if engine.account is not None else {}
+        if a.get("status") != "ok":
+            return JSONResponse(clean({"ok": False, "demo": bool(a.get("demo")), "msg": a.get("msg") or "Cuenta no conectada.",
+                                       "balance": None}))
+        bal = a.get("wallet")
+        j = journal(a.get("trades", []), a.get("income", []), None, engine.advisor.history(500)["items"], bal)
+        return JSONResponse(clean({"ok": True, "demo": bool(a.get("demo")), "balance": bal, "stats": j["stats"],
+                                   "mistakes": j["mistakes"], "trips": j["trips"][-20:],
+                                   "open_positions": len(a.get("positions", [])), "open_orders": len(a.get("open_orders", []))}))
+
+    @app.get("/api/risk-size")
+    async def risk_size(risk_pct: float = 1.0, entry: float = 0.0, stop: float = 0.0, balance: float = 0.0):
+        """Tamaño para arriesgar X % del saldo. Con la cuenta conectada usa el saldo real; si no, el `balance` recibido."""
+        from .journal import size_by_risk
+        if not (0 < risk_pct <= 10):
+            raise HTTPException(400, "risk_pct debe estar entre 0 y 10")
+        a = engine.account.public() if engine.account is not None else {}
+        real = a.get("wallet") if a.get("status") == "ok" else None
+        bal = real if real else balance
+        r = size_by_risk(bal, risk_pct, entry, stop, engine.cfg.fee_bps, engine.cfg.slippage_bps)
+        return JSONResponse(clean({**r, "balance": bal, "balance_real": bool(real)}))
+
     @app.get("/api/plan")
     async def plan(margin: float = 100.0, leverage: float = 5.0, side: str = "auto"):
         if not (0 < margin < 10_000_000) or not (1 <= leverage <= 125) or side not in ("auto", "long", "short"):

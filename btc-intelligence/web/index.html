@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css?v=3">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -54,11 +54,14 @@
         <label>Apalancamiento <b id="cLevTxt">×5</b><input id="cLev" type="range" min="1" max="50" step="1"></label>
       </div>
       <div class="seg" id="cSide"><button data-side="auto" class="on">Lo que diga el asistente</button><button data-side="long">LONG</button><button data-side="short">SHORT</button></div>
+      <label class="cRiskL"><input id="cRisk" type="checkbox"> Arriesgar 1 % de mi saldo <small class="muted" id="cRiskNote"></small></label>
+      <div id="cRiskOut" class="calc-out"></div>
       <div id="cOut" class="calc-out"></div>
     </div>
     <div id="heroConf" class="conf" hidden></div>
     <details id="heroWhy" class="why" hidden><summary>¿Por qué?</summary><ul id="whyList"></ul></details>
     <div id="hzChips" class="hz-chips"></div>
+    <div id="ctxLine" class="ctx-line muted" hidden></div>
     <div id="help" class="help">
       <b>Cómo usarlo</b>
       <ol><li><span class="g">Verde · COMPRAR (long)</span>: ganas si el precio sube. <span class="r">Rojo · VENDER (short)</span>: ganas si baja. <span class="y">Amarillo · ESPERAR</span>: no hagas nada.</li>
@@ -72,6 +75,7 @@
   <section class="card acct" data-pane="assist" id="acct">
     <div class="card-h"><h3>Mi cuenta de Binance <small class="muted">solo lectura</small></h3><span><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button> <button id="eyeBtn" class="btn ghost" title="Ocultar/mostrar montos">👁</button></span></div>
     <div id="acctBody"><div class="empty">Cargando…</div></div>
+    <details id="journal" class="journal"><summary>Mi diario</summary><div id="jBody" class="muted small">Ábrelo para ver tus operaciones.</div></details>
   </section>
 
   <section class="card hist" data-pane="assist">
@@ -86,7 +90,7 @@
         <button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="1m">1m</button>
         <button data-tf="5m" class="on">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button>
       </div>
-      <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button></div>
+      <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span><button id="lvlToggle" class="btn ghost adv-inline" aria-pressed="false" title="Mostrar/ocultar niveles clave (POC, VWAP, máx/mín...)">Niveles clave</button><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button></div>
     </div>
     <div id="chart" class="chart"></div>
   </section>
@@ -117,6 +121,12 @@
     <div class="card-h"><h3>Libro de órdenes</h3><small id="imb" class="muted"></small></div>
     <div id="book" class="book"></div>
     <div id="walls" class="walls"></div>
+  </section>
+
+  <section class="card liqmap-card adv" data-pane="book">
+    <div class="card-h"><h3>Liquidaciones <small class="muted">ESTIMACIÓN (no medida)</small></h3><small id="liqNote" class="muted"></small></div>
+    <div id="liqmap" class="liqmap"></div>
+    <div id="icebergs" class="walls"></div>
   </section>
 
   <section class="card big-card adv" data-pane="flow">
@@ -170,6 +180,6 @@
 </div>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js?v=3"></script>
+<script src="/static/app.js?v=4"></script>
 </body>
 </html>

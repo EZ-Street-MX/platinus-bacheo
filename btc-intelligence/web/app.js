@@ -155,6 +155,21 @@ function setLevels(sig) {
   sig.levels.resistances.slice(0, 2).forEach((x) => add(x, "rgba(240,70,90,.45)", "R"));
 }
 
+/* ---- niveles clave (snapshot.contexto.niveles): solo modo experto, interruptor persistente (apagado por defecto) ---- */
+state.showLvl = localStorage.getItem("showLvl") === "1";
+const lvlLines = new Map();
+const LVL_COL = { poc: "rgba(245,184,11,.55)", vah: "rgba(110,168,255,.45)", val: "rgba(110,168,255,.45)", vwap: "rgba(180,120,255,.55)", high: "rgba(138,147,163,.5)", low: "rgba(138,147,163,.5)" };
+function syncLevelLines() {
+  const want = new Map();
+  const list = (state.expert && state.showLvl && state.snap?.contexto?.niveles) || [];
+  for (const x of list) want.set(`${x.price}|${x.label}`, x);
+  for (const [k, pl] of lvlLines) if (!want.has(k)) { try { candles.removePriceLine(pl); } catch (e) { /* */ } lvlLines.delete(k); }
+  for (const [k, x] of want) if (!lvlLines.has(k)) lvlLines.set(k, candles.createPriceLine({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.35)", lineWidth: 1, lineStyle: 1, axisLabelVisible: false, title: String(x.label).slice(0, 18) }));
+}
+function paintLvlToggle() { const b = $("lvlToggle"); b.setAttribute("aria-pressed", state.showLvl ? "true" : "false"); b.style.opacity = state.showLvl ? "1" : ".5"; }
+$("lvlToggle").onclick = () => { state.showLvl = !state.showLvl; localStorage.setItem("showLvl", state.showLvl ? "1" : "0"); paintLvlToggle(); syncLevelLines(); };
+paintLvlToggle();
+
 /* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; interruptor persistente ---- */
 const POS_STYLE = { entrada: ["#6ea8ff", 2, 1], stop: [C.down, 0, 2], objetivo: [C.up, 0, 1], liquidacion: ["#ff8c1a", 2, 1] };
 const posLines = new Map();   // clave "kind|precio|label" -> priceLine
@@ -434,7 +449,34 @@ function onSnapshotRender(s) {
     renderSignals(s.signals);
     if (state.expert) setLevels(s.signals["15m"]);
   }
+  renderContext(s.contexto);
+  syncLevelLines();
   renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);
+}
+
+/* ---------------- contexto informativo (no cambia la recomendación) ---------------- */
+const ARROW = { alcista: "↑", bajista: "↓", rango: "↔" };
+function renderContext(c) {
+  const el = $("ctxLine");
+  if (!c) { el.hidden = true; return; }
+  const parts = [];
+  if (c.sesion) parts.push(`Sesión: ${esc(c.sesion)}` + (c.next_funding_min != null && c.next_funding_min <= 60 ? ` · funding en ${c.next_funding_min} min` : ""));
+  const tf = c.estructura && c.estructura.por_tf;
+  if (tf) parts.push("Estructura: " + ["15m", "1h", "4h"].filter((k) => tf[k]).map((k) => `${k} ${ARROW[tf[k].trend] || "↔"}`).join(" · "));
+  el.hidden = !parts.length;
+  el.innerHTML = parts.map((x) => `<div>${x}</div>`).join("");
+  renderLiqMap(c);
+}
+function renderLiqMap(c) {
+  const L = c.liquidaciones_estimadas, el = $("liqmap");
+  if (!L || !L.mapa || !L.mapa.length) { el.innerHTML = `<div class="empty">Reuniendo datos (OI y operaciones)…</div>`; $("icebergs").innerHTML = ""; return; }
+  const mx = Math.max(...L.mapa.map((b) => b.long_usd + b.short_usd), 1), px = state.snap?.price;
+  const rows = L.mapa.slice().reverse().map((b) => `<div class="lr"><span>${fmt(b.price, 0)}</span><span class="bars"><i class="bl" style="width:${(b.long_usd / mx * 100).toFixed(1)}%"></i><i class="bs" style="width:${(b.short_usd / mx * 100).toFixed(1)}%"></i></span><span>${usd(b.long_usd + b.short_usd)}</span></div>`);
+  el.innerHTML = rows.join("");
+  const mg = (k, n) => (L[k] || []).slice(0, 1).map((x) => `${n} ${fmt(x.price, 0)} (${x.dist_pct >= 0 ? "+" : ""}${x.dist_pct.toFixed(2)}%, ~${usd(x.usd)})`).join("");
+  $("liqNote").textContent = [mg("up", "imán ↑"), mg("down", "imán ↓")].filter(Boolean).join(" · ") + " · rojo = largos, verde = cortos";
+  const ice = c.icebergs || [];
+  $("icebergs").innerHTML = ice.length ? "Icebergs recientes: " + ice.map((e) => `<span class="tag ${e.side === "buy" ? "up" : "down"}">${e.side === "buy" ? "compra" : "venta"} oculta ${fmt(e.price, 1)} · ${usd(e.executed_usd)}</span>`).join(" ") : "Sin icebergs detectados.";
 }
 
 /* ---------------- asistente ---------------- */
@@ -505,6 +547,7 @@ async function runCalc() {
   let r;
   try { r = await (await fetch(`/api/plan?margin=${calc.margin}&leverage=${calc.lev}&side=${calc.side}`)).json(); } catch (e) { return; }
   const out = $("cOut");
+  runRisk(r);
   if (!r.ok) { out.innerHTML = `<div class="empty">${esc(r.msg || "Sin datos")}</div>`; return; }
   const dir = r.side > 0 ? "LONG" : "SHORT", col = r.side > 0 ? C.up : C.down;
   const verdict = { ok: "✓ Operación con riesgo controlado", riesgo: "⚠ Riesgosa: revisa los avisos", peligro: "⛔ Peligrosa: no la hagas así" }[r.level];
@@ -521,6 +564,18 @@ async function runCalc() {
       ${calc.lev !== r.rec_leverage ? `<button class="btn uselev" onclick="document.getElementById('cLev').value=${r.rec_leverage};document.getElementById('cLev').dispatchEvent(new Event('input'))">Usar ×${r.rec_leverage}</button>` : ""}</div>
     <div class="verdict ${r.level}"><b>${verdict}</b>${r.warnings.length ? `<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>
     <div class="muted small" style="margin-top:6px">En Binance: coloca la orden <b style="color:${col}">${dir}</b> con ×${calc.lev} y añade un <b>Stop Market</b> en <b>${fmt(r.stop, 0)}</b> (marca "Reducir solo / Cerrar posición").</div>`;
+}
+state.risk1 = localStorage.getItem("cRisk") === "1"; $("cRisk").checked = state.risk1;
+$("cRisk").addEventListener("change", (e) => { state.risk1 = e.target.checked; localStorage.setItem("cRisk", state.risk1 ? "1" : "0"); runCalc(); });
+async function runRisk(r) {
+  const box = $("cRiskOut");
+  if (!state.risk1 || !r || !r.ok) { box.innerHTML = ""; $("cRiskNote").textContent = ""; return; }
+  let q;
+  try { q = await (await fetch(`/api/risk-size?risk_pct=1&entry=${r.entry}&stop=${r.stop}&balance=${calc.margin}`)).json(); } catch (e) { return; }
+  $("cRiskNote").textContent = q.balance_real ? "(con tu saldo real)" : "(con el monto escrito: cuenta no conectada)";
+  if (!q.ok) { box.innerHTML = `<div class="msg riesgo">${esc((q.warnings || ["No se pudo calcular."]).join(" "))}</div>`; return; }
+  box.innerHTML = `<div class="muted small">Para perder como máximo 1 % ($${fmt(q.loss_usdt, 2)}) si salta el stop en ${fmt(r.stop, 0)}: <b style="color:var(--text)">${q.qty} BTC</b> (≈ $${fmt(q.notional, 0)}), apalancamiento ×${q.leverage}, margen $${fmt(q.margin, 2)}.</div>
+    ${(q.warnings || []).map((w) => `<div class="msg riesgo">${esc(w)}</div>`).join("")}`;
 }
 setInterval(runCalc, 3000);
 
@@ -544,7 +599,7 @@ function renderAccount(a) {
   const mv = [...(a.trades || []).map((t) => ({ t: t.t, txt: `${t.side === "BUY" ? "Compra" : "Venta"} ${t.qty} BTC a ${fmt(t.price, 1)}`, v: t.pnl - (t.fee_asset === "USDT" ? t.fee : 0) })),
     ...(a.income || []).filter((x) => x.type !== "COMMISSION" && x.type !== "REALIZED_PNL").map((x) => ({ t: x.t, txt: INCOME[x.type] || x.type, v: x.amount }))]
     .sort((x, y) => y.t - x.t).slice(0, 15);
-  const ord = (a.open_orders || []).map((o) => `<div class="li"><span class="t">${esc(o.type)}</span><span>${o.side === "BUY" ? "Compra" : "Venta"} ${o.qty || ""} ${o.stopPrice ? "· activa en " + fmt(o.stopPrice, 0) : o.price ? "· a " + fmt(o.price, 0) : ""}</span><span></span></div>`).join("");
+  const ord = (a.open_orders || []).map((o) => `<div class="li"><span class="t">${esc(({STOP_MARKET: "Stop", STOP: "Stop", TRAILING_STOP_MARKET: "Stop móvil", TAKE_PROFIT_MARKET: "Objetivo", TAKE_PROFIT: "Objetivo", LIMIT: "Límite", MARKET: "Mercado"})[o.type] || o.type)}</span><span>${o.side === "BUY" ? "Compra" : "Venta"} ${o.qty || ""} ${o.stopPrice ? "· activa en " + fmt(o.stopPrice, 0) : o.price ? "· a " + fmt(o.price, 0) : ""}</span><span></span></div>`).join("");
   body.innerHTML = `${a.demo ? '<div class="msg riesgo">CUENTA DEMO sintética (modo simulador)</div>' : ""}
     ${a.ip_restricted === false ? '<div class="msg riesgo">Tu clave no está restringida a tu IP. Es recomendable restringirla en Binance.</div>' : ""}
     <div class="kp"><div class="vbox"><h4>Saldo futuros</h4><div class="v amt">$${fmt(a.wallet, 2)}</div></div>
@@ -568,6 +623,25 @@ function renderAccount(a) {
       ${g.messages.map(([k, m]) => `<div class="msg ${k}">${esc(m)}</div>`).join("")}`;
   } else pb.hidden = true;
 }
+
+/* ---------------- mi diario (solo lectura) ---------------- */
+async function loadJournal() {
+  const box = $("jBody");
+  let j;
+  try { j = await (await fetch("/api/journal")).json(); } catch (e) { box.textContent = "No se pudo cargar el diario."; return; }
+  if (!j.ok) { box.innerHTML = esc(j.msg || "Cuenta no conectada."); return; }
+  const st = j.stats || {};
+  if (!st.n) { box.innerHTML = `${j.demo ? "<b>DEMO</b> · " : ""}${esc(st.nota || "Aún no hay operaciones cerradas.")}`; return; }
+  const col = (v) => v == null ? "" : `style="color:${v >= 0 ? C.up : C.down}"`;
+  const tile = (l, v, c = "") => `<div class="tile"><label>${l}</label><b ${c}>${v}</b></div>`;
+  box.innerHTML = `${j.demo ? "<b>DEMO (sintética)</b>" : ""}${st.muestra_pequena ? `<div class="msg info">Muestra pequeña (${st.n} operaciones): tómalo como pista, no como veredicto.</div>` : ""}
+    <div class="jgrid">${tile("Operaciones", st.n)}${tile("% ganadoras", st.pct_ganadoras + "%")}
+      ${tile("Ganancia media", st.ganancia_media == null ? "—" : "+$" + fmt(st.ganancia_media, 2), col(1))}${tile("Pérdida media", st.perdida_media == null ? "—" : "−$" + fmt(Math.abs(st.perdida_media), 2), col(-1))}
+      ${tile("Factor de beneficio", st.factor_beneficio == null ? "—" : fmt(st.factor_beneficio, 2))}${tile("Neto", (st.pnl_neto >= 0 ? "+" : "−") + "$" + fmt(Math.abs(st.pnl_neto), 2), col(st.pnl_neto))}</div>
+    ${(j.mistakes || []).filter((m) => m.tipo !== "muestra").map((m) => `<div class="msg ${m.nivel === "info" ? "info" : m.nivel}">${esc(m.texto)}</div>`).join("") || '<div class="muted small">Sin errores típicos detectados.</div>'}`;
+}
+$("journal").addEventListener("toggle", () => { if ($("journal").open) loadJournal(); });
+setInterval(() => { if ($("journal").open) loadJournal(); }, 30000);
 
 async function loadAdvisor() {
   try {
@@ -725,6 +799,7 @@ function setExpert(on) {
   ensureCvd(on); refreshMarkers();
   showTab("assist");
   setLevels(state.snap?.signals?.["15m"]);
+  syncLevelLines();
   if (on) setTimeout(drawHeat, 50);
 }
 $("expertToggle").addEventListener("change", (e) => setExpert(e.target.checked));

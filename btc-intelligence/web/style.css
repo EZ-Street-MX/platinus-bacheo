@@ -307,3 +307,17 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
   .age{font-size:11px;padding:3px 8px}
   .top{padding-left:12px}
 }
+
+/* ===== contexto: niveles, estructura, liquidaciones estimadas, diario ===== */
+.ctx-line{font-size:12px;margin:6px 0;line-height:1.5}
+.ctx-line b{color:var(--text)}
+.cRiskL{display:block;font-size:12px;margin:8px 0 4px}
+.liqmap{font-size:11px;font-variant-numeric:tabular-nums}
+.liqmap .lr{display:grid;grid-template-columns:62px 1fr 56px;gap:6px;align-items:center;height:14px}
+.liqmap .lr.px{background:rgba(255,255,255,.06)}
+.liqmap .bars{position:relative;height:9px;display:flex}
+.liqmap .bl{background:rgba(240,70,90,.7);height:100%}
+.liqmap .bs{background:rgba(22,199,132,.7);height:100%}
+.journal{margin-top:10px;font-size:12px}
+.journal summary{cursor:pointer;font-weight:600}
+.journal .jgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:6px 0}

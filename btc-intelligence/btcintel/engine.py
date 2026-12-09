@@ -21,6 +21,9 @@ from .book import BIN_FRAC, LiquidityTracker, OrderBook
 from .config import HORIZONS, ROOT, Settings
 from . import extras as ex
 from .features import compute
+from . import levels as lv
+from . import liqmap as lm
+from . import structure as stc
 from .learn import load_learned
 from .regime import load_weights as load_regime_weights
 from .signals import HORIZON_TF, MICRO_W, build_signal, load_calibration
@@ -77,6 +80,13 @@ class Engine:
             self.volmodel = json.loads((ROOT / "data" / "volmodel.json").read_text())
         except (OSError, ValueError):
             self.volmodel = None          # data/weights.json; build_signal lo usa solo si validado y fuente real
+        self.ctx_trades: deque[tuple[int, float, float, bool]] = deque(maxlen=20000)  # (t, precio, qty_btc, venta) para liqmap
+        self.ctx: dict = {"niveles": [], "sesion": None, "next_funding_min": None, "liquidaciones_estimadas": None,
+                          "icebergs": [], "estructura": None}
+        self._ctx_t = {"niveles": 0, "liq": 0, "rec": 0}
+        self._ctx_levels: dict | None = None
+        self._ctx_mag: dict | None = None
+        self._ctx_struct_bar = None
         self.x = ex.ExtraState()               # contexto adicional (extras.py); vacío si los feeds están apagados
         self.last_book_rec = 0
         self.last_bins_rec = 0
@@ -95,6 +105,7 @@ class Engine:
             s.add_trade(ts, price, qty, buyer_is_maker)
         usd = price * qty
         self.recent_trades.append((ts, usd, buyer_is_maker))
+        self.ctx_trades.append((ts, price, qty, buyer_is_maker))
         if mkt == "fut":
             self.x.on_perp(ts, usd, buyer_is_maker)
         # Barridos: una orden grande se ejecuta como varias operaciones consecutivas del mismo lado (idea de OpenBook).
@@ -184,6 +195,11 @@ class Engine:
         self.price_hist.append((now, self.price))
         walls = self.liq_tracker.update(self.book, now, self.price) if self.book.synced else []
         self._extras_tick(now)
+        try:
+            self._context_tick(now)
+        except Exception:  # noqa: BLE001 — contexto informativo: nunca debe romper el ciclo
+            import logging
+            logging.getLogger("btcintel.engine").exception("error en contexto")
         price_1h_ago = self._price_at(now - 3_600_000)
         sigs = {}
         for h, tf in HORIZON_TF.items():
@@ -218,6 +234,80 @@ class Engine:
         if time.time() - self.store.last_flush >= 2:
             self.store.flush()
         return self.snapshot(now)
+
+    # ---------- contexto informativo (niveles, liquidaciones estimadas, estructura); no afecta recomendaciones ni score ----------
+    def _context_tick(self, now: int) -> None:
+        """Cálculos caros con caché: niveles cada 60 s, mapa de liquidaciones cada 30 s, estructura al cerrar vela 5m."""
+        c, T = self.ctx, self._ctx_t
+        px = self.price
+        if now - T["niveles"] >= 60_000:
+            T["niveles"] = now
+            kl = lv.key_levels(self.series[60_000].arrays(), now)
+            self._ctx_levels = kl
+            near = [x for x in kl["levels"] if abs(x["price"] / px - 1) <= 0.03]
+            top = sorted(near, key=lambda x: -x["strength"])[:12]
+            c["niveles"] = [{"price": round(x["price"], 1), "kind": x["kind"], "label": x["label"], "strength": x["strength"],
+                             "dist_pct": round((x["price"] / px - 1) * 100, 3)} for x in sorted(top, key=lambda x: x["price"])]
+            c["sesion"], c["next_funding_min"] = kl["session"], kl["next_funding_min"]
+        if now - T["liq"] >= 30_000:
+            T["liq"] = now
+            m = lm.estimate_map(list(self.oi), list(self.ctx_trades), list(self.liqs), price=px, now=now)
+            mg = lm.magnets(m, px, n=2)
+            self._ctx_mag = mg
+            cut = now - 600_000
+            ice = lm.icebergs([x for x in self.ctx_trades if x[0] >= cut], self.book, now=now) if self.book.synced else []
+            c["liquidaciones_estimadas"] = {
+                "estimado": True, "up": mg["up"], "down": mg["down"],
+                "mapa": [{"price": b["price"], "long_usd": round(b["long_usd"]), "short_usd": round(b["short_usd"])}
+                         for b in self._map_bins(m, px)]}
+            c["icebergs"] = [{**e, "price": round(e["price"], 1)} for e in ice[:5]]
+        s5 = self.series[300_000].bars
+        key = s5[-1].t if s5 else None
+        if key is not None and key != self._ctx_struct_bar:
+            self._ctx_struct_bar = key
+            by = {tf: {k: v[:-1] for k, v in self.series[ms].arrays().items()} for tf, ms in (("5m", 300_000), ("15m", 900_000), ("1h", 3_600_000))}
+            m = stc.mtf(by)
+            c["estructura"] = {"direccion": m["direccion"], "alineadas": m["alineadas"], "acuerdo": m["acuerdo"],
+                               "por_tf": {tf: {"trend": r["trend"], "last_event": r["last_event"] and {k: r["last_event"][k] for k in ("tipo", "dir")}}
+                                          for tf, r in m["por_tf"].items()}}
+        if now - T["rec"] >= 60_000 and self._ctx_levels and px == px:
+            T["rec"] = now
+            self._record_ctx(now)
+
+    @staticmethod
+    def _map_bins(m: dict, px: float, n: int = 24) -> list[dict]:
+        """Mapa para mostrar: bins agrupados en `n` franjas dentro de ±3 % del precio."""
+        out: dict[int, dict] = {}
+        w = px * 0.06 / n
+        for b in m["bins"]:
+            if abs(b["price"] / px - 1) > 0.03:
+                continue
+            k = int((b["price"] - px * 0.97) // w)
+            o = out.setdefault(k, {"price": round(px * 0.97 + (k + 0.5) * w, 1), "long_usd": 0.0, "short_usd": 0.0})
+            o["long_usd"] += b["long_usd"]
+            o["short_usd"] += b["short_usd"]
+        return [out[k] for k in sorted(out)]
+
+    def _record_ctx(self, now: int) -> None:
+        """Cifras numéricas para `learn --from-db` (tabla ctx). Solo se graban las disponibles."""
+        px, vals = self.price, {}
+        lvls = self._ctx_levels["levels"]
+        for key, kind, lab in (("c_poc_dia_pct", "poc", "POC día"), ("c_vwap_dia_pct", "vwap", "VWAP día")):
+            x = next((x for x in lvls if x["kind"] == kind and x["label"] == lab), None)
+            if x:
+                vals[key] = (x["price"] / px - 1) * 100
+        for key, side in (("c_nivel_up_pct", "up"), ("c_nivel_dn_pct", "down")):
+            x = lv.nearest(lvls, px, side, min_strength=0.5)
+            if x:
+                vals[key] = (x["price"] / px - 1) * 100
+        for side, k in (("up", "arriba"), ("down", "abajo")):
+            mg = (self._ctx_mag or {}).get(side) or []
+            if mg:
+                vals[f"c_liq_{k}_pct"], vals[f"c_liq_{k}_usd"] = mg[0]["dist_pct"], mg[0]["usd"]
+        for tf, r in ((self.ctx.get("estructura") or {}).get("por_tf") or {}).items():
+            vals[f"c_est_{tf}"] = {"alcista": 1, "bajista": -1}.get(r["trend"], 0)
+        for k, v in vals.items():
+            self.store.add_ctx(now, k, round(float(v), 4))
 
     def data_health(self, now: int) -> tuple[bool, str]:
         """Datos aptos para operar: operaciones frescas (< 10 s) y libro sincronizado."""
@@ -325,7 +415,7 @@ class Engine:
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
-            "account": self.account_view(),
+            "account": self.account_view(), "contexto": self.ctx,
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 
