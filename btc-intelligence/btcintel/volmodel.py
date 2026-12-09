@@ -157,7 +157,9 @@ def dm_test(d: np.ndarray, lag: int) -> tuple[float, float]:
 
 
 def _conformal(ratio: np.ndarray) -> dict:
-    q = lambda p: float(np.quantile(ratio, p))
+    def q(p):
+        return float(np.quantile(ratio, p))
+
     return {"mean": float(ratio.mean()), "q80": [q(Q80[0]), q(Q80[1])], "q95": [q(Q95[0]), q(Q95[1])]}
 
 

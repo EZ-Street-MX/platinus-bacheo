@@ -44,6 +44,7 @@ class BinanceAccount:
         self.http = httpx.AsyncClient(timeout=10, transport=transport)
         self.offset = 0
         self.rejected = False
+        self.algo_ok = True
         self.state: dict = {"status": "sin_clave" if not (self.key and self._secret) else "verificando", "msg": "",
                             "updated_ms": 0}
         self.trades: list[dict] = []
@@ -95,6 +96,24 @@ class BinanceAccount:
         except RuntimeError:
             pr = await self._get(self.fut, "/fapi/v3/positionRisk", {"symbol": self.symbol})
         oo = await self._get(self.fut, "/fapi/v1/openOrders", {"symbol": self.symbol})
+        # Binance movió las órdenes condicionales (STOP_MARKET, TAKE_PROFIT_MARKET, TRAILING) al servicio Algo:
+        # se consultan también, en solo lectura; si el endpoint no existe o falla, se ignora.
+        if self.algo_ok:
+            try:
+                ao = await self._get(self.fut, "/fapi/v1/openAlgoOrders", {"symbol": self.symbol})
+                ao = ao.get("orders", ao) if isinstance(ao, dict) else ao
+                seen = {(o.get("type"), float(o.get("stopPrice") or 0)) for o in oo}
+                for o in ao or []:
+                    t = o.get("orderType") or o.get("type")
+                    sp = float(o.get("triggerPrice") or o.get("stopPrice") or 0)
+                    if (t, sp) not in seen:
+                        oo.append({"type": t, "side": o.get("side"), "price": o.get("price"), "stopPrice": sp,
+                                   "origQty": o.get("quantity") or o.get("origQty"), "reduceOnly": o.get("reduceOnly"),
+                                   "closePosition": o.get("closePosition"), "algo": True})
+            except RuntimeError as ex:
+                if " 404" in str(ex) or "400" in str(ex):
+                    self.algo_ok = False
+                log.info("openAlgoOrders no disponible: %s", str(ex)[:120])
         positions = []
         for p in pr:
             amt = float(p.get("positionAmt", 0))

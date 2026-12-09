@@ -12,7 +12,7 @@ import numpy as np
 
 from . import market as mk
 from .advisor import Advisor
-from .risk import evaluate, position_guidance, targets, technical_stop
+from .risk import evaluate, position_guidance, position_lines, targets, technical_stop
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import BIN_FRAC, LiquidityTracker, OrderBook
@@ -63,6 +63,7 @@ class Engine:
         self.alerts = AlertManager(cfg, self.store)
         self.advisor = Advisor(cfg, self.store)
         self.account = None   # se asigna en el arranque (BinanceAccount o SimAccount)
+        self._pos_state = None  # (lado, entrada), stops: para detectar cuándo abres/cierras tu operación
         self.advice: dict = {}
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
@@ -201,6 +202,7 @@ class Engine:
         ok, note = self.data_health(now)
         self.advice = self.advisor.update(now, self.price, sigs, ok, note)
         self._position_alerts(now)
+        self._detect_position_changes(now)
         self.alerts.track(now, self.price)
         if time.time() - self.store.last_flush >= 2:
             self.store.flush()
@@ -338,7 +340,39 @@ class Engine:
             for p in a.get("positions", []):
                 if p["symbol"] == self.cfg.symbol:
                     a["guidance"] = position_guidance(p, self.price, self.signals, a.get("open_orders", []))
+        if a.get("status") == "ok":
+            pos = next((p for p in a.get("positions", []) if p["symbol"] == self.cfg.symbol), None)
+            a["lines"] = position_lines(pos, a.get("open_orders", []))
         return a
+
+    def _detect_position_changes(self, now: int) -> None:
+        """Detecta cuando ABRES, CIERRAS o cambias el stop de tu operación de futuros y te avisa (una vez por cambio)."""
+        a = self.account_view() or {}
+        if a.get("status") != "ok":
+            return
+        pos = next((p for p in a.get("positions", []) if p["symbol"] == self.cfg.symbol), None)
+        stops = sorted(round(x["price"], 1) for x in a.get("lines", []) if x["kind"] == "stop")
+        cur = (1 if pos["amt"] > 0 else -1, round(pos["entry"], 1)) if pos else None
+        prev = self._pos_state
+        self._pos_state = (cur, stops)
+        if prev is None:                      # primera lectura tras arrancar: solo memoriza
+            return
+        pcur, pstops = prev
+        msg = None
+        if cur and not pcur:
+            side = "LONG (compra)" if cur[0] > 0 else "SHORT (venta)"
+            msg = (f"Detecté tu nueva operación {side} en {cur[1]:,.1f}. "
+                   + (f"Stop en {stops[0]:,.1f}." if stops else "⚠ No tiene stop loss: colócalo ya."))
+        elif pcur and not cur:
+            msg = "Tu operación de futuros se cerró."
+        elif cur and pcur and cur[0] != pcur[0]:
+            msg = f"Tu posición cambió de sentido: ahora {'LONG' if cur[0] > 0 else 'SHORT'} en {cur[1]:,.1f}."
+        elif cur and stops != pstops:
+            msg = (f"Tu stop ahora está en {', '.join(f'{x:,.1f}' for x in stops)}." if stops
+                   else "⚠ Quitaste tu stop loss: tu operación quedó sin protección.")
+        if msg:
+            self.alerts.fire({"type": "asistente", "horizon": "pos", "dir": cur[0] if cur else 0, "intensity": 70,
+                              "title": "Tu operación", "text": msg}, now, self.price, self.signals, {})
 
     def plan(self, margin: float, leverage: float, side: str) -> dict:
         """Plan para el monto y apalancamiento del usuario. side: auto (asistente) | long | short."""

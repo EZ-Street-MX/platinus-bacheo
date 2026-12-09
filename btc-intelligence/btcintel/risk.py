@@ -148,3 +148,31 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
         lev_note = f"Liquidación a {d:.1f}% del precio actual."
     return {"side": side, "has_stop": has_stop, "suggested_stop": stop_sug, "stop_reason": why, "messages": msgs,
             "liq_note": lev_note}
+
+
+STOP_TYPES = {"STOP_MARKET", "STOP", "TRAILING_STOP_MARKET"}
+TP_TYPES = {"TAKE_PROFIT_MARKET", "TAKE_PROFIT"}
+
+
+def position_lines(pos: dict | None, open_orders: list[dict]) -> list[dict]:
+    """Líneas para la gráfica de TU posición real: entrada, stops, objetivos y liquidación (solo lectura)."""
+    if not pos or not pos.get("amt"):
+        return []
+    side = 1 if pos["amt"] > 0 else -1
+    close_side = "SELL" if side > 0 else "BUY"
+    out = [{"kind": "entrada", "price": pos["entry"], "label": f"Tu entrada {'LONG' if side > 0 else 'SHORT'}"}]
+    for o in open_orders:
+        if o.get("side") != close_side:
+            continue
+        sp, px = float(o.get("stopPrice") or 0), float(o.get("price") or 0)
+        t = o.get("type")
+        if t in STOP_TYPES and sp > 0:
+            loss = (sp / pos["entry"] - 1) * side * 100
+            out.append({"kind": "stop", "price": sp, "label": f"Tu stop ({loss:+.2f}%)"})
+        elif t in TP_TYPES and sp > 0:
+            out.append({"kind": "objetivo", "price": sp, "label": "Tu objetivo"})
+        elif t == "LIMIT" and px > 0 and (o.get("reduceOnly") or o.get("closePosition")) and (px - pos["entry"]) * side > 0:
+            out.append({"kind": "objetivo", "price": px, "label": "Tu objetivo (límite)"})
+    if pos.get("liq"):
+        out.append({"kind": "liquidacion", "price": pos["liq"], "label": "Liquidación"})
+    return out
