@@ -254,6 +254,16 @@ function renderNivelClave(c) {
   el.textContent = `Nivel clave: $${fmt(k.precio, 0)} ${k.tipo}${k.roto ? " (roto)" : ""} (${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${rz ? " · " + rz : ""}${k.cerca && !k.roto ? " · ¡cerca!" : ""}`;
 }
 
+/* ---- aprendizaje (snapshot.aprendizaje): conteos reales de aciertos, sin porcentajes inventados ---- */
+function renderLearn() {
+  const el = $("heroLearn"), a = state.snap?.aprendizaje; if (!el) return;
+  if (!a) { el.hidden = true; return; }
+  const parts = [], r = a.rango?.["1h"], p = a.plan;
+  if (r && r.n) parts.push(`Rango 1h: el precio quedó dentro ${Math.round((r.cobertura_reciente || 0) * r.n)}/${r.n} veces${r.factor && Math.abs(r.factor - 1) > 0.02 ? ` · ajuste ×${r.factor.toFixed(2)}` : ""}`);
+  if (p) parts.push(p.n >= 30 ? `Planes: ${p.aciertos ?? "—"}/${p.n} ganadores${p.exp_R != null ? ` · ${p.exp_R >= 0 ? "+" : ""}${p.exp_R.toFixed(2)} R prom.` : ""}` : `Planes: aprendiendo ${p.n || 0}/30`);
+  el.hidden = !parts.length; el.textContent = parts.length ? "Aprende de sus resultados · " + parts.join(" · ") : "";
+}
+
 /* ---- soportes 1-5m (snapshot.micro): cajas en la gráfica (prims.js) + línea en la tarjeta; solo con la gráfica en 1m/5m ---- */
 function renderMicro() {
   const el = $("heroMicro"), z = state.snap?.micro?.[state.tf === "1m" ? "1m" : "5m"] || [], px = state.snap?.price;
@@ -540,7 +550,7 @@ function setPrice(p) {
 
 function onSnapshot(s) { state.snap = s; if (window.RT) RT.tick(s); if (typeof projUpdate === "function") projUpdate(); onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
 function onSnapshotRender(s) {
-  renderHeader(s);
+  renderHeader(s); try { renderLearn(); } catch (e) { /* */ }
   if (s.price === s.price && s.price != null) setPrice(s.price);
   renderHero(s);
   renderAccount(s.account);
