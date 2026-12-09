@@ -67,3 +67,25 @@ def test_server_without_network_does_not_crash(tmp_path, monkeypatch):
         assert h["price"] is None
         assert any(not f["connected"] for f in h["feeds"])
         assert c.get("/api/snapshot").status_code == 200
+
+
+def test_token_required_from_network_but_not_from_own_pc(tmp_path):
+    import asyncio
+
+    import httpx
+
+    from btcintel.config import Settings
+    from btcintel.server import create_app
+    cfg = Settings()
+    cfg.mode, cfg.db_path, cfg.access_token = "sim", tmp_path / "t.sqlite", "secreto123"
+    app = create_app(cfg)
+
+    async def go(client_ip, host, url="/api/calibration"):
+        tr = httpx.ASGITransport(app=app, client=(client_ip, 5555))
+        async with httpx.AsyncClient(transport=tr, base_url=f"http://{host}") as c:
+            return (await c.get(url)).status_code
+
+    assert asyncio.run(go("127.0.0.1", "127.0.0.1:8000")) == 200          # tu propia computadora
+    assert asyncio.run(go("192.168.1.50", "192.168.1.10:8000")) == 401    # otro equipo sin contraseña
+    assert asyncio.run(go("192.168.1.50", "192.168.1.10:8000", "/api/calibration?token=secreto123")) == 200
+    assert asyncio.run(go("127.0.0.1", "evil.example:8000")) == 401       # DNS rebinding: Host ajeno
