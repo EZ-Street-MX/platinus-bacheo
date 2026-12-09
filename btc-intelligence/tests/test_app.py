@@ -48,7 +48,18 @@ def test_server_sim_smoke(tmp_path, monkeypatch):
             assert ws.receive_json()["type"] == "snapshot"
             types = {ws.receive_json()["type"] for _ in range(12)}
             assert "live" in types and "book" in types
-        assert c.get("/").status_code == 200
+            ws.send_text("ping")
+            for _ in range(10):
+                if (reply := ws.receive_json())["type"] == "pong":
+                    break
+            assert reply == {"type": "pong"}
+        for path in ("/", "/sw.js", "/static/app.js"):
+            response = c.get(path)
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-cache"
+        cached = c.get("/static/app.js", headers={"If-None-Match": response.headers["ETag"]})
+        assert cached.status_code == 304
+        assert cached.headers["Cache-Control"] == "no-cache"
 
 
 def test_server_without_network_does_not_crash(tmp_path, monkeypatch):

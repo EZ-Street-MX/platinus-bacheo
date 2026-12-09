@@ -5,6 +5,7 @@ WebSocket /ws:
   {"type":"book"}      cada 200 ms (si cambió): libro top-14 y desequilibrio
   {"type":"snapshot"}  cada 1 s: señales, libro, mapa de liquidez, presión, liquidaciones, conexiones...
   {"type":"alert"}     al instante cuando se dispara una alerta
+  {"type":"pong"}      responde al texto "ping" del cliente
 """
 from __future__ import annotations
 
@@ -50,16 +51,15 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     clients: dict[WebSocket, asyncio.Queue[str]] = {}   # cola acotada por cliente: si se llena, se descartan los mensajes viejos
     CLIENT_QUEUE = 64
 
+    def enqueue(q: asyncio.Queue[str], text: str) -> None:
+        if q.full():
+            q.get_nowait()  # cliente lento: descartar el mensaje más antiguo
+        q.put_nowait(text)
+
     def push(msg: dict) -> None:
         text = dumps(msg)
         for q in clients.values():
-            while True:
-                try:
-                    q.put_nowait(text)
-                    break
-                except asyncio.QueueFull:   # cliente lento: tirar lo más viejo, nunca crecer sin límite
-                    with contextlib.suppress(asyncio.QueueEmpty):
-                        q.get_nowait()
+            enqueue(q, text)
 
     engine.alerts.listeners.append(lambda a: push({"type": "alert", "alert": {k: v for k, v in a.items() if k != "snapshot"}}))
 
@@ -117,6 +117,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             if not (tok and secrets.compare_digest(tok.encode(), cfg.access_token.encode())):
                 return JSONResponse({"detail": "token requerido"}, status_code=401)
         resp = await call_next(request)
+        path = request.url.path
+        if path in ("/", "/sw.js") or path.startswith("/static/"):
+            resp.headers["Cache-Control"] = "no-cache"
         if cfg.access_token and request.query_params.get("token"):
             resp.set_cookie("btci", cfg.access_token, httponly=True, samesite="strict", max_age=30 * 86400)
         return resp
@@ -125,7 +128,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.get("/")
     async def index():
-        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+        return FileResponse(WEB / "index.html")
 
     @app.get("/manifest.webmanifest")
     async def manifest(request: Request):
@@ -226,7 +229,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             await ws.send_text(dumps({"type": "snapshot", "data": engine.snapshot(now_ms())}))
             clients[ws] = q
             while True:
-                await ws.receive_text()   # el cliente solo envía pings
+                if await ws.receive_text() == "ping":
+                    enqueue(q, dumps({"type": "pong"}))
         except WebSocketDisconnect:
             pass
         finally:
