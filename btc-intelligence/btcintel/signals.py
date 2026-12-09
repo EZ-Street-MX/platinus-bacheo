@@ -61,8 +61,12 @@ def calibrated_rate(cal: dict, horizon: str, intensity: int) -> dict | None:
     return None
 
 
+_REG_CACHE: dict = {}
+
+
 def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_levels: dict | None = None,
-                 cal: dict | None = None, learned: dict | None = None, source: str = "real") -> dict:
+                 cal: dict | None = None, learned: dict | None = None, source: str = "real",
+                 regime_w: dict | None = None) -> dict:
     """`learned` = contenido de data/weights.json. Se usa el modelo aprendido SOLO si learn.learned_model_for lo autoriza
     (fuente real, pesos de datos reales y "usar": true en ese horizonte, es decir, validado fuera de muestra);
     si no, el cálculo es idéntico al de reglas.
@@ -80,7 +84,20 @@ def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_
     i = len(f) - 1
     c = f.a["c"]
     price, A = float(c[i]), float(f.atr[i])
-    evs = bar_evidence(f, i) + micro
+    from .regime import adjust, classify          # import diferido (regime importa features)
+    t_arr = f.a.get("t")
+    key = (horizon, int(t_arr[-2]) if t_arr is not None and len(t_arr) > 1 else i)
+    reg = _REG_CACHE.get(horizon)
+    if reg is None or reg[0] != key:          # el régimen solo cambia al cerrar vela: se recalcula 1 vez por vela
+        reg = (key, classify({k: v[:-1] for k, v in f.a.items()} if len(c) > 1 else f.a))
+        _REG_CACHE[horizon] = reg
+    reg = reg[1]
+    base["regime"] = reg["regime"]
+    # Pesos por régimen: identidad salvo que data/regime_weights.json esté validado con datos reales y la fuente sea real
+    evs = bar_evidence(f, i)
+    if source == "real":
+        evs = adjust(evs, reg["regime"], regime_w, horizon)
+    evs = evs + micro
     score = combine(evs)
     bias_t = BIAS_T
     if mdl is not None:
