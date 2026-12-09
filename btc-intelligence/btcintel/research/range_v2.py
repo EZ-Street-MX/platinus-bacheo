@@ -215,7 +215,7 @@ def run_symbol(blk, sf, cands: dict, fase: str) -> dict:
                 r["cd"].append((D >= qd[:, 0]) & (D <= qd[:, 2]))
                 r["w"].append(100 * (qc[:, 4] - qc[:, 0]))
         idx = np.concatenate(idx)
-        out[hn] = {"day": to[idx] // DAY, "year": (to[idx] // 31_556_952_000 + 1970).astype(int),
+        out[hn] = {"day": to[idx] // DAY, "hour": ((to[idx] // HOUR) % 24).astype(int), "year": (to[idx] // 31_556_952_000 + 1970).astype(int),
                    **{k: {kk: np.concatenate(vv).astype(float) for kk, vv in r.items()} for k, r in rec.items()}}
     return out
 
@@ -251,6 +251,22 @@ def summarize(res: dict, cand: str) -> dict:
     return {"horizontes": hz, "ext_empeora_pct": float(ext)}
 
 
+def cond_cov(res: dict, cand: str, hz=("5m", "15m", "1h")) -> dict:
+    """Diagnóstico: cobertura 10-90 del cierre por tercil de la sigma propia (ancho ∝ sigma) y por hora UTC del origen."""
+    out = {}
+    for hn in hz:
+        v = res[hn]
+        c, w = v[cand]["c80"], v[cand]["w"]
+        tb = np.searchsorted(np.quantile(w, [1 / 3, 2 / 3]), w)
+        hr = [float(c[v["hour"] == k].mean()) for k in range(24)]
+        out[hn] = {"tercil_sigma": [round(float(c[tb == k].mean()), 3) for k in range(3)],
+                   "hora": [round(x, 3) for x in hr], "hora_min": [int(np.argmin(hr)), round(min(hr), 3)],
+                   "hora_max": [int(np.argmax(hr)), round(max(hr), 3)], "n_por_hora": int(len(c) // 24),
+                   "fuera_075_085": [f"h{k}:{x:.3f}" for k, x in enumerate(hr) if not 0.75 <= x <= 0.85]
+                   + [f"t{k}:{x:.3f}" for k, x in enumerate(c[tb == k].mean() for k in range(3)) if not 0.75 <= x <= 0.85]}
+    return out
+
+
 def parse_cands(spec: list[str]) -> dict:
     out = {"C0": CANDS["C0"]}
     for s in spec:
@@ -281,7 +297,7 @@ def main(argv=None) -> int:
         other = next((blks[x] for x in blks if x != s), None)
         sf = static_feats(blks[s], s, other)
         res = run_symbol(blks[s], sf, cands, a.fase)
-        rep["simbolos"][s] = {k: {**summarize(res, k), **(boot(res, k, rng) if k != "C0" else {})} for k in cands}
+        rep["simbolos"][s] = {k: {**summarize(res, k), **(boot(res, k, rng) if k != "C0" else {}), "cond": cond_cov(res, k)} for k in cands}
     print(f"fase={a.fase} alpha={a.alpha:.4f}")
     for k in cands:
         row = []

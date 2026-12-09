@@ -93,3 +93,34 @@ en desarrollo = **C9**; las otras se reportan como información. Si C9 falla en 
   4h/24h (cubierto por bootstrap de bloques de 10 días); C9 en vivo requeriría OI/funding y el perfil estacional en el JSON.
 - Reproducir: `python3 -m btcintel.research.range_v2 --fase dev` (~20 s) y
   `python3 -m btcintel.research.range_v2 --fase final --cands C1 C2 C3 C5 C9=C1+C2+C3+C5 --alpha 0.01`.
+
+## Diagnóstico de cobertura CONDICIONAL (pedido de auditoría; 2026-12-09; solo diagnóstico, no es un nuevo intento de reemplazo)
+Prueba final 2025-12..2026-11, cobertura 10–90 del cierre de C0 (vigente) y C2, por tercil de la sigma propia y por hora UTC
+(`range_v2.cond_cov`, `data/range_v2_cond_final.json`). Etiqueta de hora h = el pronóstico empieza a las (h+1):00 UTC (orígenes al cierre
+del bloque hh:55). n ≈ 364 por hora → error estándar ≈ 0.021: desvíos de ±0.04 en alguna hora suelta pueden ser ruido; los de abajo se repiten
+en ambos símbolos y horizontes vecinos (z ≈ −4 a −6).
+| | tercil sigma bajo/medio/alto | hora mín | hora máx | tramos fuera de 0.75–0.85 |
+|---|---|---|---|---|
+| BTC C0 5m | 0.747 / 0.784 / 0.835 | h21 0.688 | h15 0.855 | h0 .742, h4 .748, h15 .855, h21 .688, h23 .725, tercil bajo .747 |
+| BTC C0 15m | 0.791 / 0.816 / 0.817 | h21 0.734 | h16 0.855 | h16, h21 |
+| BTC C0 1h | 0.813 / 0.816 / 0.802 | h13 0.674 | h18 0.882 | h9 .871, h12 .677, h13 .674, h14 .745, h15 .863, h18 .882, h19 .860 |
+| ETH C0 5m | 0.731 / 0.779 / 0.828 | h21 0.663 | h15 0.855 | h0 .732, h11 .732, h15 .855, h21 .663, h22 .715, tercil bajo .731 |
+| ETH C0 15m | 0.776 / 0.822 / 0.817 | h21 0.712 | h3 0.860 | h3, h9, h21 |
+| ETH C0 1h | 0.808 / 0.824 / 0.823 | h12 0.707 | h18 0.882 | h9, h12 .707, h13 .710, h15, h18 .882, h22 |
+| BTC C2 5m / 15m / 1h | 0.743/0.782/0.841 · 0.788/0.818/0.820 · 0.803/0.820/0.806 | h21 .688 · h21 .737 · h13 .701 | | casi los mismos tramos |
+| ETH C2 5m / 15m / 1h | 0.735/0.780/0.830 · 0.778/0.819/0.820 · 0.804/0.825/0.824 | h21 .663 · h21 .707 · h13 .729 | | casi los mismos tramos |
+
+**Limitaciones (C0, el modelo vigente)**: la cobertura marginal ~0.80 oculta subcobertura sistemática en
+(1) la ventana de 5–15 min que empieza a las 22:00 UTC (0.66–0.73, ambos símbolos);
+(2) la ventana de 1 h que empieza a las 13:00–14:00 UTC (0.67–0.71; coincide con la apertura de EE. UU. y los datos macro de 12:30/13:30 UTC; causa no verificada);
+(3) el tercil de sigma baja a 5m (0.73–0.75; los mercados quietos tienen saltos relativos más grandes);
+y sobrecobertura (intervalo demasiado ancho) a 1 h desde las 16:00–19:00 UTC (0.86–0.88). La estacionalidad (C2) mueve el nivel de sigma,
+pero NO corrige estos tramos. **Advertencia en la UI recomendada** (spec para `desarrollador`): marcar el abanico como "cobertura menor
+(~70 %)" cuando el pronóstico empiece a las 22:00 UTC (5m/15m), a las 13:00–14:59 UTC (1h), o cuando sigma 5m esté en el tercil bajo de su
+historial. Una corrección (cuantiles por franja horaria) exige un nuevo pre-registro y una prueba final con datos posteriores a 2026-11.
+
+## Correcciones en `rangecast.py` (auditoría, 2026-12-09)
+- El factor conformal de `feedback.py` se aprende con la cobertura 10–90 del CIERRE → ahora escala SOLO el abanico de cierre
+  (`predict(..., f_cierre)`); máx/mín y prob. de toque usan la sigma del modelo, validada en el backtest sin factor.
+- `forecast` usaba la vela 1m en curso: `blocks()` acepta un bloque de 5m con 5 velas aunque la 5.ª no haya cerrado (1 de cada 5 minutos).
+  Ahora, como `semaforo.calcular`, se usan solo velas cerradas (`now_ms` opcional; sin él se descarta la última). Tests en `tests/test_rangecast.py`.

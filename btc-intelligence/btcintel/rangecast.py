@@ -97,15 +97,17 @@ def sigma_now(blk: dict, m: dict) -> float | None:
     return float(np.sqrt(vm.har_pred(X, m)[0] * m["h"]))
 
 
-def predict(m: dict, sigma: float, px: float, levels: dict | None = None) -> dict:
-    """Cuantiles de max/min futuros (precio) y prob. de tocar cada nivel {nombre: precio} antes del horizonte."""
+def predict(m: dict, sigma: float, px: float, levels: dict | None = None, f_cierre: float = 1.0) -> dict:
+    """Cuantiles de max/min futuros (precio) y prob. de tocar cada nivel {nombre: precio} antes del horizonte.
+    f_cierre (factor conformal de feedback.py, aprendido de la cobertura 10-90 del CIERRE) escala solo el abanico de cierre;
+    max/min y toque usan la sigma del modelo (su calibración es la del backtest, no la del factor)."""
     q = m["q"]
     out = {"sigma_pct": sigma * 100, "px": px,
            "max": [px * float(np.exp(sigma * v)) for v in q["U"]],
            "min": [px * float(np.exp(-sigma * v)) for v in q["D"]],
            "n_cal": m.get("n_cal"), "toque": {}}
     if m.get("qc"):
-        out["cierre"] = [px * float(np.exp(sigma * v)) for v in m["qc"]]      # precios para QC (10/25/50/75/90)
+        out["cierre"] = [px * float(np.exp(sigma * f_cierre * v)) for v in m["qc"]]      # precios para QC (10/25/50/75/90)
     for name, L in (levels or {}).items():
         if not L or L <= 0:
             continue
@@ -116,13 +118,19 @@ def predict(m: dict, sigma: float, px: float, levels: dict | None = None) -> dic
 
 
 def forecast(bars_1m: dict, model: dict | None, symbol: str, px: float, levels: dict | None = None,
-             factores: dict | None = None) -> dict | None:
-    """Bloque snapshot["rango"]; None si no hay flag válido (usar=true) para el símbolo."""
+             factores: dict | None = None, now_ms: int | None = None) -> dict | None:
+    """Bloque snapshot["rango"]; None si no hay flag válido (usar=true) para el símbolo.
+    Solo velas 1m CERRADAS (como semaforo.calcular): con now_ms se quitan las que no han cerrado (t + 60 s > now_ms);
+    sin now_ms se asume que la última puede estar en curso y se descarta."""
     if not model or not model.get("datos_reales"):
         return None
     sm = model.get("simbolos", {}).get(symbol)
     if not sm:
         return None
+    t = np.asarray(bars_1m.get("t", []), float)
+    if len(t):
+        n = int(np.searchsorted(t + 60_000, now_ms, "right")) if now_ms is not None else len(t) - 1
+        bars_1m = {k: (np.asarray(v)[:n] if np.ndim(v) and len(v) == len(t) else v) for k, v in bars_1m.items()}
     blk = blocks(bars_1m)
     res = {}
     for name in HORIZONS:
@@ -132,7 +140,7 @@ def forecast(bars_1m: dict, model: dict | None, symbol: str, px: float, levels: 
         s = sigma_now(blk, hm["modelo"])
         if s is None or not px or px != px:
             continue
-        res[name] = predict(hm["modelo"], s * float((factores or {}).get(name, 1.0)), px, levels)
+        res[name] = predict(hm["modelo"], s, px, levels, float((factores or {}).get(name, 1.0)))
         if factores and name in factores:
             res[name]["factor_ancho"] = float(factores[name])
     return {"horizontes": res, "generado": model.get("generado"), "calibrado": True} if res else None

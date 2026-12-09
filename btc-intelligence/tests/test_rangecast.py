@@ -77,3 +77,34 @@ def test_forecast_returns_cierre_prices_ordered():
     flag = {"datos_reales": True, "simbolos": {"BTCUSDT": {"5m": {"usar": True, "modelo": rc.fit(rc.dataset(_blk(), 1))}}}}
     c = rc.forecast(bars, flag, "BTCUSDT", px)["horizontes"]["5m"]["cierre"]
     assert len(c) == 5 and c == sorted(c) and c[0] < px < c[4]
+
+
+def _flag(h="1h", hb=12):
+    return {"datos_reales": True, "simbolos": {"BTCUSDT": {h: {"usar": True, "modelo": rc.fit(rc.dataset(_blk(), hb))}}}}
+
+
+def test_factor_conformal_solo_en_cierre():
+    bars = vm.synthetic_bars(60 * 24 * 10); px = float(bars["c"][-1]); flag = _flag()
+    lv = {"n": px * 1.01}
+    a = rc.forecast(bars, flag, "BTCUSDT", px, lv)["horizontes"]["1h"]
+    b = rc.forecast(bars, flag, "BTCUSDT", px, lv, {"1h": 1.4})["horizontes"]["1h"]
+    assert a["max"] == b["max"] and a["min"] == b["min"] and a["toque"] == b["toque"]      # max/min/toque intactos
+    assert b["cierre"][4] - b["cierre"][0] > a["cierre"][4] - a["cierre"][0]               # solo se ensancha el cierre
+    assert b["factor_ancho"] == 1.4
+
+
+def test_descarta_vela_1m_en_curso():
+    bars = vm.synthetic_bars(60 * 24 * 10); px = float(bars["c"][-1]); flag = _flag("5m", 1)
+    n = len(bars["t"])                                    # múltiplo de 5: la última vela cierra un bloque de 5m
+    now_closed = int(bars["t"][-1]) + 60_000              # todas cerradas
+    ref = rc.forecast(bars, flag, "BTCUSDT", px, now_ms=now_closed)["horizontes"]["5m"]["sigma_pct"]
+    # con la última vela todavía en curso (now < cierre) y un valor extremo, la sigma debe ignorarla
+    b2 = {k: v.copy() for k, v in bars.items()}
+    b2["c"][-1] *= 1.05; b2["h"][-1] = b2["c"][-1]
+    s_live = rc.forecast(b2, flag, "BTCUSDT", px, now_ms=now_closed - 30_000)["horizontes"]["5m"]["sigma_pct"]
+    s_def = rc.forecast(b2, flag, "BTCUSDT", px)["horizontes"]["5m"]["sigma_pct"]            # sin now_ms: descarta la última
+    trunc = {k: v[: n - 5] for k, v in bars.items()}
+    s_ok = rc.forecast(trunc, flag, "BTCUSDT", px, now_ms=now_closed)["horizontes"]["5m"]["sigma_pct"]
+    assert np.isclose(s_live, s_ok) and np.isclose(s_def, s_ok) and not np.isclose(ref, s_ok)
+    s_bad = rc.forecast(b2, flag, "BTCUSDT", px, now_ms=now_closed)["horizontes"]["5m"]["sigma_pct"]
+    assert s_bad > s_ok * 1.5                              # si se usara la vela en curso, sigma saltaría
