@@ -270,7 +270,10 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
             sg = None
         for e in escs:
             e["sigma_h"] = round(sg, 6) if sg else None
+            e["sigma_t"] = int(now_ms or 0)
             e["prob_tp1"] = prob_tp1(e, e["entry"] if e["tipo"] != "mercado" else px, sg, hz, now_ms)
+            if e["prob_tp1"] and e["tipo"] != "mercado":
+                e["prob_tp1"]["si_se_llena"] = True          # límite: prob. desde la entrada, condicionada a que se llene (auditoría)
         out["prob_tp1"] = prin.get("prob_tp1")
     for e in escs:
         if e["rr1"] < 1.0:
@@ -317,7 +320,9 @@ def desde_aqui(e: dict, px: float, now_ms: int = 0) -> dict:
     cost = px * float(e.get("costo_pct") or 0) / 100
     gana1, gana2, pierde = d * (e["tp1"] - px), d * (e["tp2"] - px), d * (px - e["stop"])
     rr = round((gana1 - cost) / (max(pierde, 0.0) + cost), 2) if (max(pierde, 0.0) + cost) > 0 else None
-    return {"prob_tp1": prob_tp1(e, px, e.get("sigma_h"), (e.get("prob_tp1") or {}).get("horizonte_min") or horizonte_plan(), now_ms),
+    hz = (e.get("prob_tp1") or {}).get("horizonte_min") or horizonte_plan()
+    vieja = bool(now_ms and e.get("sigma_t") and now_ms - e["sigma_t"] > hz * 60_000)   # sigma congelada ya caducó: no se muestra
+    return {"prob_tp1": None if vieja else prob_tp1(e, px, e.get("sigma_h"), hz, now_ms),
             "precio": round(px, 1), "gana_tp1_pct": round(gana1 / px * 100, 3), "gana_tp2_pct": round(gana2 / px * 100, 3),
             "pierde_stop_pct": round(max(pierde, 0.0) / px * 100, 3), "rr1_actual": rr,
             "vale_actual": vale_de(rr) if rr is not None and gana1 > 0 else "no"}

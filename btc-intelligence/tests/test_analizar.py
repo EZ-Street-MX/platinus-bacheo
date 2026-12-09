@@ -150,3 +150,10 @@ def test_prob_tp1_recalcula_en_desde_aqui():
     assert "prob_tp1" in da and "gana_tp1_pct" in da
     assert az.desde_aqui({**e, "sigma_h": None}, PX)["prob_tp1"] is None
     assert az.desde_aqui(e, e["tp1"] + 1)["prob_tp1"] is None      # ya pasó el objetivo
+
+
+def test_prob_tp1_caduca_con_sigma_vieja():
+    """La sigma se congela al crear el plan: pasado el horizonte no se muestra la prob. (auditoría)."""
+    e = {"dir": 1, "tp1": 100_300.0, "tp2": 100_600.0, "stop": 99_800.0, "costo_pct": 0.01, "sigma_h": 0.003,
+         "sigma_t": 1_000_000, "prob_tp1": {"horizonte_min": 60}}
+    assert az.desde_aqui(e, PX, now_ms=1_000_000 + 61 * 60_000)["prob_tp1"] is None
