@@ -7,19 +7,31 @@ Fecha: 2026-12-09. Objetivo: que semáforo (`ml/corto.semaforo`) y rangecast (`r
    y días del mes en curso en `data/hist/klines/1m_daily/` (se borran al existir el mensual). Verifica SHA256 (`.CHECKSUM`) y
    zip; escritura atómica `.part` (reanudable); omite si hay < 1,5 GB libres. 404 = aún no publicado.
 2. Datos: ventana móvil (36 meses rango, 12 semáforo), tramo contiguo (corta en huecos > 1 día), mismo final para BTC/ETH.
-3. Holdout = últimas 4 semanas. Candidato "limpio" entrenado con datos < inicio del holdout - 1 h; se compara con el vigente
-   en ese holdout. Si pasa, el modelo final se reajusta con TODO el dato y se guarda. El vigente puede haber visto parte del
-   holdout (entrenó hasta su fecha): sesgo a favor del vigente, es decir, criterio conservador (campo `vigente_vio_holdout`).
+3. Holdout = últimas 4 semanas. Candidato entrenado con datos < inicio del holdout - 1 h. **Se instala exactamente el candidato evaluado**
+   (ya no el "reajuste final" con holdout, que nunca se evaluó); coste: el modelo instalado tiene ~28 d menos de datos, pero así el vigente
+   de la semana siguiente NO ha visto el nuevo holdout (su corte es anterior). Si el vigente sí lo vio (primer ciclo, modelo validado/antiguo,
+   `vigente_vio_holdout`), se re-ajusta con su propia configuración y el mismo corte (`vigente_reajustado`); como `rc.fit` y `corto.semaforo`
+   no tienen más hiperparámetros, en ese caso la comparación vigente-vs-candidato es neutra y decide el ancla.
 4. Reemplazo por símbolo (semáforo) y por símbolo+horizonte (rango); lo no aceptado conserva la entrada vigente.
 5. Archivo previo a `data/models_hist/<modelo>/AAAAMMDD-HHMMSS.json` (máx 6). Rollback: `python -m btcintel.autotrain --rollback semaforo|rango`
    (sin historial: borra `data/<modelo>.json` y el motor vuelve a `btcintel/validated/`, que nunca se toca).
 
-## Tolerancias (constantes en autotrain.py)
-- Semáforo: AUC_cand >= AUC_vig - 0.005; Brier calibrado cand <= vig + 0.005; holdout >= 2000 orígenes.
-- Rango: pinball (extremos y cierre) cand <= vig x 1.01; |cobertura-0.80| cand <= vig + 0.02 y <= 0.08 (max y min); >= 300
-  orígenes (4 semanas ≈ 670 a paso 1 h, cobertura con error estándar ≈ 0.015); además `usar=true` del walk-forward de range_bt.
-- Riesgo conocido: la tolerancia permite deriva lenta a la baja (-0.005 AUC por ciclo); cada ciclo compara contra el vigente
-  y hay rollback; revisar `data/automejora.json`.
+## Gate de reemplazo (constantes en autotrain.py; auditoría 2026-12-09, hallazgos 5 y 6)
+Problema medido: el holdout de 28 d tiene ~27 muestras independientes a 24 h; COB_MAX 0.08 < error binomial (SE ~0.077); IC95 del AUC del
+semáforo +-0.022 contra TOL_AUC 0.005; TOL_PIN 1 %/semana permitía trinquete a la baja (~-40 %/año compuesto) y el rollback era solo manual.
+- **IC por bootstrap de bloques (día)**, B=300: semáforo dAUC y dBrier (cand-vig); rango dPinball (extremos y cierre) y cobertura del candidato.
+- Reemplaza solo si el candidato **no es peor con significancia**: semáforo IC95 de dAUC no queda < 0 y de dBrier no queda > 0; rango IC95 de
+  dPinball no queda > 0, y la cobertura contiene 0.80 en su IC95 (o no está más lejos de 0.80 que el vigente). Rango exige >= 14 días
+  distintos (si no, no hay evidencia y se conserva). Sin IC (datos insuficientes) se usan las tolerancias puntuales antiguas.
+- **Ancla** contra `btcintel/validated/`: en la ventana ciega del validado (desde max(holdout, lo último que vio), >= 7 d) el candidato debe
+  cumplir AUC >= validado - 0.01, Brier <= validado + 0.01; rango pinball <= validado x1.03 y |cob-0.8| <= validado + 0.05. Tolerancia
+  TOTAL (no por semana): ningún encadenamiento de pasos pequeños puede alejarse más del ancla.
+- **Rollback automático** (`vigilar_en_vivo`, al inicio de cada ciclo): el modelo instalado se marca `autotrain.vigilar`; tras >= 7 d de datos
+  posteriores a la instalación se compara con el anterior archivado (mismas muestras, IC por día); si hay más celdas significativamente peores que
+  mejores (y >= min(2, n)) se restaura el anterior, se marca `vigilar=false` (sin bucle de rollbacks) y se registra en `automejora.json`
+  (`vigilancia`, log). Tras 21 d sin empeorar significativamente se deja de vigilar. Rollback manual sigue disponible.
+- Límite honesto: con ~27 muestras independientes a 24 h el IC es ancho; el gate ya no finge precisión, descarta solo empeoramientos
+  claros y deja el resto a ancla + vigilancia en vivo. No se afirma mejora por reemplazo.
 
 ## Operación
 - Hilo asyncio en el servidor lanza un subproceso `python -m btcintel.autotrain --ciclo` con baja prioridad (nice 10 /

@@ -1,6 +1,8 @@
 """Auto-mejora segura (docs/research/automejora.md): cada ~semana descarga klines 1m nuevos de data.binance.vision, reentrena
 semáforo y rangecast con ventana móvil y SOLO reemplaza data/semaforo.json / data/rangecast.json si el candidato no empeora
 en un holdout reciente (últimas 4 semanas) que el candidato no vio. Nunca toca btcintel/validated/ (modelo versionado).
+Se instala EXACTAMENTE el candidato evaluado (ajustado con datos < holdout); vigente y candidato se comparan con IC por bootstrap
+de bloques (día), anclados al modelo validado; rollback automático si el instalado empeora en vivo (docs/research/automejora.md).
 Historial en data/models_hist/<modelo>/ (máx 6) y rollback. Sin red o error: registra y reintenta. BTCI_AUTOTRAIN=0 lo apaga.
 
 CLI: python -m btcintel.autotrain [--ciclo] [--forzar] [--rollback semaforo|rangecast]
@@ -47,6 +49,16 @@ TOL_PIN = 0.01                   # rango: pinball (extremos y cierre) cand <= vi
 TOL_COB = 0.02                   # rango: |cobertura-0.80| cand <= vig + 0.02 ...
 COB_MAX = 0.08                   # ... y nunca > 0.08
 MIN_N_RANGO = 300
+# Gate con IC (bootstrap de bloques por día): reemplaza solo si el candidato NO es peor con significancia
+BOOT_B = 300                     # remuestreos
+MIN_DIAS_RANGO = 14              # días distintos mínimos del holdout para que el IC valga (a 24h hay ~27 muestras independientes)
+TOL_ANCLA_AUC = 0.01             # ancla: AUC_cand >= AUC_validado - 0.01 (tolerancia TOTAL, no por semana: sin trinquete)
+TOL_ANCLA_BRIER = 0.01
+TOL_ANCLA_PIN = 0.03             # rango: pinball_cand <= validado x 1.03
+TOL_ANCLA_COB = 0.05             # rango: |cob-0.8| cand <= validado + 0.05
+ANCLA_MIN_DIAS = 7               # ventana ciega mínima para el ancla (el validado pudo ver parte del holdout)
+VIVO_MIN_DIAS = 7                # datos posteriores a la instalación para vigilar en vivo
+VIVO_CONFIRMA_DIAS = 21          # tras estos días sin empeorar significativamente se deja de vigilar
 
 
 class SinRed(Exception):
@@ -214,9 +226,35 @@ def _recorte(a: dict, hasta_ms: int) -> dict:
 
 
 # ------------------------------------------------------------------ métricas del holdout
-def metricas_semaforo(m: dict, a: dict, X: np.ndarray, desde_ms: int, h: int = 15, thr: float = 0.0025) -> dict | None:
+DIA_MS = 86_400_000
+
+
+def ic_bloques(t_ms, fn, B: int = BOOT_B, seed: int = 0) -> tuple[float, float] | None:
+    """IC95 (percentiles 2,5-97,5) por bootstrap de bloques de 1 día: remuestrea días enteros con reemplazo y evalúa
+    `fn(idx)` (float | None) sobre los índices resultantes. None si hay < 3 días o fn casi nunca es calculable."""
+    inv = np.unique(np.asarray(t_ms, np.int64) // DIA_MS, return_inverse=True)[1]
+    nd = int(inv.max()) + 1 if len(inv) else 0
+    if nd < 3:
+        return None
+    orden = np.argsort(inv, kind="stable")
+    fin = np.cumsum(np.bincount(inv))
+    ini = fin - np.bincount(inv)
+    rng = np.random.default_rng(seed)
+    vals = []
+    for _ in range(B):
+        pick = rng.integers(0, nd, nd)
+        v = fn(np.concatenate([orden[ini[k]:fin[k]] for k in pick]))
+        if v is not None and np.isfinite(v):
+            vals.append(v)
+    if len(vals) < B // 2:
+        return None
+    return float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))
+
+
+def _pred_semaforo(m: dict, a: dict, X: np.ndarray, desde_ms: int, h: int = 15, thr: float = 0.0025):
+    """(t_ms, p calibrada, y) de los orígenes con t >= desde_ms; None si < 50."""
     from .ml.corto import build_targets, origins
-    from .ml.train import apply_isotonic, auc, predict_logistic
+    from .ml.train import apply_isotonic, predict_logistic
     t = a["t"]
     rng = build_targets(a, h)["range"]
     idx = origins(t)
@@ -225,26 +263,67 @@ def metricas_semaforo(m: dict, a: dict, X: np.ndarray, desde_ms: int, h: int = 1
         return None
     lg = {k: np.asarray(v) for k, v in m["logit"].items()}
     p = apply_isotonic(m["iso"], predict_logistic(lg, X[idx]))
-    y = (rng[idx] >= thr).astype(int)
-    return {"n": int(len(idx)), "auc": auc(p, y), "brier": float(np.mean((p - y) ** 2)), "base_rate": float(y.mean())}
+    return t[idx], p, (rng[idx] >= thr).astype(int)
 
 
-def decidir_semaforo(cand: dict | None, vig: dict | None) -> tuple[bool, str]:
+def _met_sem(p: np.ndarray, y: np.ndarray) -> dict:
+    from .ml.train import auc
+    return {"n": int(len(p)), "auc": auc(p, y), "brier": float(np.mean((p - y) ** 2)), "base_rate": float(y.mean())}
+
+
+def metricas_semaforo(m: dict, a: dict, X: np.ndarray, desde_ms: int, h: int = 15, thr: float = 0.0025) -> dict | None:
+    r = _pred_semaforo(m, a, X, desde_ms, h, thr)
+    return None if r is None else _met_sem(r[1], r[2])
+
+
+def ic_semaforo(t, pc, pv, y, B: int = BOOT_B) -> dict | None:
+    """IC95 por bloques-día de (cand - vig): AUC y Brier, sobre los mismos orígenes."""
+    from .ml.train import auc
+
+    def dauc(i):
+        ac, av = auc(pc[i], y[i]), auc(pv[i], y[i])
+        return None if ac is None or av is None else ac - av
+    r1 = ic_bloques(t, dauc, B)
+    r2 = ic_bloques(t, lambda i: float(np.mean((pc[i] - y[i]) ** 2) - np.mean((pv[i] - y[i]) ** 2)), B)
+    if r1 is None or r2 is None:
+        return None
+    return {"d_auc": r1, "d_brier": r2, "dias": int(len(np.unique(np.asarray(t) // DIA_MS)))}
+
+
+def decidir_semaforo(cand: dict | None, vig: dict | None, ic: dict | None = None, ancla: tuple | None = None) -> tuple[bool, str]:
+    """Reemplaza solo si (1) el candidato no es PEOR con significancia que el vigente (IC95 por bloques-día de AUC y Brier; sin IC,
+    tolerancia puntual TOL_AUC/TOL_BRIER) y (2) no cae por debajo del modelo validado versionado más una tolerancia TOTAL
+    (`ancla`=(cand, validado) medidos en la misma ventana ciega): evita el trinquete a la baja."""
     if cand is None or cand.get("auc") is None:
         return False, "holdout insuficiente para el candidato"
     if cand["n"] < MIN_N_SEM:
         return False, f"holdout con {cand['n']} < {MIN_N_SEM} orígenes"
-    if vig is None or vig.get("auc") is None:
-        return True, "sin modelo vigente evaluable; el candidato queda"
     why = []
-    if cand["auc"] < vig["auc"] - TOL_AUC:
-        why.append(f"AUC {cand['auc']:.4f} < vigente {vig['auc']:.4f} - {TOL_AUC}")
-    if cand["brier"] > vig["brier"] + TOL_BRIER:
-        why.append(f"Brier {cand['brier']:.4f} > vigente {vig['brier']:.4f} + {TOL_BRIER}")
-    return (not why), "; ".join(why) or f"AUC {cand['auc']:.4f} vs {vig['auc']:.4f}, Brier {cand['brier']:.4f} vs {vig['brier']:.4f}: no empeora"
+    if ancla and ancla[0] and ancla[1] and ancla[0].get("auc") is not None and ancla[1].get("auc") is not None:
+        c, v = ancla
+        if c["auc"] < v["auc"] - TOL_ANCLA_AUC:
+            why.append(f"ancla: AUC {c['auc']:.4f} < validado {v['auc']:.4f} - {TOL_ANCLA_AUC}")
+        if c["brier"] > v["brier"] + TOL_ANCLA_BRIER:
+            why.append(f"ancla: Brier {c['brier']:.4f} > validado {v['brier']:.4f} + {TOL_ANCLA_BRIER}")
+    if vig is None or vig.get("auc") is None:
+        return (not why), "; ".join(why) or "sin modelo vigente evaluable; el candidato queda"
+    if ic:
+        if ic["d_auc"][1] < 0:
+            why.append(f"AUC peor con significancia (dAUC IC95 [{ic['d_auc'][0]:+.4f},{ic['d_auc'][1]:+.4f}])")
+        if ic["d_brier"][0] > 0:
+            why.append(f"Brier peor con significancia (dBrier IC95 [{ic['d_brier'][0]:+.4f},{ic['d_brier'][1]:+.4f}])")
+        det = f"dAUC {cand['auc'] - vig['auc']:+.4f} IC[{ic['d_auc'][0]:+.4f},{ic['d_auc'][1]:+.4f}], {ic['dias']} días"
+    else:
+        if cand["auc"] < vig["auc"] - TOL_AUC:
+            why.append(f"AUC {cand['auc']:.4f} < vigente {vig['auc']:.4f} - {TOL_AUC}")
+        if cand["brier"] > vig["brier"] + TOL_BRIER:
+            why.append(f"Brier {cand['brier']:.4f} > vigente {vig['brier']:.4f} + {TOL_BRIER}")
+        det = f"AUC {cand['auc']:.4f} vs {vig['auc']:.4f}, Brier {cand['brier']:.4f} vs {vig['brier']:.4f} (sin IC)"
+    return (not why), "; ".join(why) or f"no peor con significancia: {det}"
 
 
-def metricas_rango(m: dict, ds: dict, sel: np.ndarray, h: int) -> dict | None:
+def _rango_muestras(m: dict, ds: dict, sel: np.ndarray, h: int) -> dict | None:
+    """Pérdidas y aciertos de cobertura POR origen (para medias y bootstrap por día)."""
     from . import rangecast as rc
     from . import volmodel as vm
     from .research.range_bt import pinball
@@ -257,20 +336,66 @@ def metricas_rango(m: dict, ds: dict, sel: np.ndarray, h: int) -> dict | None:
     U, D, R = ds["U"][sel], ds["D"][sel], ds["R"][sel]
     qU, qD = np.outer(sig, m["q"]["U"]), np.outer(sig, m["q"]["D"])
     qC = np.outer(sig, m["qc"])
-    pin = float(np.mean([pinball(U, qU[:, j], q).mean() + pinball(D, qD[:, j], q).mean() for j, q in enumerate(rc.QS)]))
-    pinc = float(np.mean([pinball(R, qC[:, j], q).mean() for j, q in enumerate(rc.QC)]))
-    return {"n": int(len(sel)), "pinball": pin, "pinball_cierre": pinc,
-            "cob_max": float(np.mean((U >= qU[:, 0]) & (U <= qU[:, 2]))), "cob_min": float(np.mean((D >= qD[:, 0]) & (D <= qD[:, 2])))}
+    pin = np.mean([pinball(U, qU[:, j], q) + pinball(D, qD[:, j], q) for j, q in enumerate(rc.QS)], axis=0)
+    pinc = np.mean([pinball(R, qC[:, j], q) for j, q in enumerate(rc.QC)], axis=0)
+    return {"sel": sel, "pin": pin, "pinc": pinc, "cu": ((U >= qU[:, 0]) & (U <= qU[:, 2])).astype(float),
+            "cd": ((D >= qD[:, 0]) & (D <= qD[:, 2])).astype(float)}
 
 
-def decidir_rango(cand: dict | None, vig: dict | None, usar_cand: bool) -> tuple[bool, str]:
+def _met_rango(s: dict | None) -> dict | None:
+    if s is None:
+        return None
+    return {"n": int(len(s["pin"])), "pinball": float(s["pin"].mean()), "pinball_cierre": float(s["pinc"].mean()),
+            "cob_max": float(s["cu"].mean()), "cob_min": float(s["cd"].mean())}
+
+
+def metricas_rango(m: dict, ds: dict, sel: np.ndarray, h: int) -> dict | None:
+    return _met_rango(_rango_muestras(m, ds, sel, h))
+
+
+def ic_rango(t, sc: dict, sv: dict | None, B: int = BOOT_B) -> dict:
+    """IC95 por bloques-día: pinball cand - vig (extremos y cierre) y cobertura del candidato (max y min)."""
+    ic = {"dias": int(len(np.unique(np.asarray(t) // DIA_MS)))}
+    if sv is not None:
+        for k, n in (("pin", "pinball"), ("pinc", "pinball_cierre")):
+            ic[n] = ic_bloques(t, lambda i, k=k: float(sc[k][i].mean() - sv[k][i].mean()), B)
+    for k, n in (("cu", "cob_max"), ("cd", "cob_min")):
+        ic[n] = ic_bloques(t, lambda i, k=k: float(sc[k][i].mean()), B)
+    return ic
+
+
+def decidir_rango(cand: dict | None, vig: dict | None, usar_cand: bool, ic: dict | None = None, ancla: tuple | None = None) -> tuple[bool, str]:
+    """Con `ic` (ic_rango): reemplaza solo si el candidato no es peor con significancia (IC95 de la diferencia de pinball no
+    queda por encima de 0) y la cobertura contiene 0.80 en su IC95 (o no está más lejos de 0.80 que la del vigente);
+    exige >= MIN_DIAS_RANGO días. `ancla`=(cand, validado) en ventana ciega: pinball <= validado x1.03 y cobertura <= +0.05.
+    Sin `ic`: tolerancias puntuales antiguas (TOL_PIN/TOL_COB/COB_MAX)."""
     if not usar_cand:
         return False, "candidato no pasa su validación walk-forward (usar=false)"
     if cand is None or cand["n"] < MIN_N_RANGO:
         return False, "holdout insuficiente para el candidato"
-    if vig is None:
-        return True, "sin modelo vigente evaluable; el candidato queda"
     why = []
+    if ancla and ancla[0] and ancla[1]:
+        c, v = ancla
+        for k in ("pinball", "pinball_cierre"):
+            if c[k] > v[k] * (1 + TOL_ANCLA_PIN):
+                why.append(f"ancla: {k} {c[k]:.6f} > validado {v[k]:.6f} x{1 + TOL_ANCLA_PIN}")
+        for k in ("cob_max", "cob_min"):
+            if abs(c[k] - 0.8) > abs(v[k] - 0.8) + TOL_ANCLA_COB:
+                why.append(f"ancla: {k} {c[k]:.3f} más lejos de 0.80 que el validado ({v[k]:.3f})")
+    if vig is None:
+        return (not why), "; ".join(why) or "sin modelo vigente evaluable; el candidato queda"
+    if ic:
+        if ic["dias"] < MIN_DIAS_RANGO:
+            why.append(f"holdout con {ic['dias']} < {MIN_DIAS_RANGO} días: sin evidencia para reemplazar")
+        for k in ("pinball", "pinball_cierre"):
+            r = ic.get(k)
+            if r is not None and r[0] > 0:
+                why.append(f"{k} peor con significancia (IC95 de la diferencia [{r[0]:+.6f},{r[1]:+.6f}])")
+        for k in ("cob_max", "cob_min"):
+            r = ic.get(k)
+            if r is not None and not (r[0] <= 0.8 <= r[1]) and abs(cand[k] - 0.8) > abs(vig[k] - 0.8):
+                why.append(f"{k} {cand[k]:.3f} IC95 [{r[0]:.3f},{r[1]:.3f}] no contiene 0.80 y es peor que el vigente ({vig[k]:.3f})")
+        return (not why), "; ".join(why) or "no peor con significancia (pinball) y cobertura compatible con 0.80"
     for k in ("pinball", "pinball_cierre"):
         if cand[k] > vig[k] * (1 + TOL_PIN):
             why.append(f"{k} {cand[k]:.6f} > vigente {vig[k]:.6f} x{1 + TOL_PIN}")
@@ -278,7 +403,7 @@ def decidir_rango(cand: dict | None, vig: dict | None, usar_cand: bool) -> tuple
         ec, ev = abs(cand[k] - 0.8), abs(vig[k] - 0.8)
         if ec > ev + TOL_COB or ec > COB_MAX:
             why.append(f"{k} {cand[k]:.3f} se aleja de 0.80 (vigente {vig[k]:.3f})")
-    return (not why), "; ".join(why) or "pinball y cobertura no empeoran"
+    return (not why), "; ".join(why) or "pinball y cobertura no empeoran (sin IC)"
 
 
 # ------------------------------------------------------------------ versiones / rollback
@@ -329,22 +454,34 @@ def versiones(d: Dirs, modelo: str) -> list[str]:
     return [p.name for p in sorted((d.hist / modelo).glob("*.json"))]
 
 
-def rollback(d: Dirs, modelo: str) -> str:
-    """Restaura la versión archivada más reciente (y la consume). Sin historial: borra data/<modelo>.json => el motor vuelve al versionado."""
+def rollback(d: Dirs, modelo: str, motivo: str = "rollback manual", st: dict | None = None) -> str:
+    """Restaura la versión archivada más reciente (y la consume). Sin historial: borra data/<modelo>.json => el motor vuelve al versionado.
+    Si se pasa `st` solo lo modifica (el llamador lo guarda); el modelo restaurado deja de vigilarse."""
     hs = sorted((d.hist / modelo).glob("*.json"))
     dst = d.archivo[modelo]
     if hs:
         shutil.copy2(hs[-1], dst)
         hs[-1].unlink()
         msg = f"restaurada {hs[-1].name}"
+        _marcar(d, modelo, vigilar=False)
     else:
         dst.unlink(missing_ok=True)
         msg = "sin historial: se usa el modelo versionado del repo"
-    st = leer_estado(d)
-    st.setdefault("modelos", {}).setdefault(modelo, {}).update({"reemplazado": False, "motivo": f"rollback manual: {msg}"})
-    _log(st, f"rollback {modelo}: {msg}")
-    _escribir(d.estado, st)
+    propio = st is None
+    st = leer_estado(d) if propio else st
+    st.setdefault("modelos", {}).setdefault(modelo, {}).update({"reemplazado": False, "motivo": f"{motivo}: {msg}"})
+    _log(st, f"rollback {modelo} ({motivo}): {msg}")
+    if propio:
+        _escribir(d.estado, st)
     return msg
+
+
+def _marcar(d: Dirs, modelo: str, **kw) -> None:
+    """Actualiza campos de data/<modelo>.json['autotrain'] (p. ej. vigilar=False)."""
+    m = _leer(d.archivo[modelo])
+    if m is not None:
+        m.setdefault("autotrain", {}).update(kw)
+        _escribir(d.archivo[modelo], m)
 
 
 # ------------------------------------------------------------------ estado
@@ -390,32 +527,64 @@ def edad_dias(d: Dirs, ahora: float | None = None) -> float | None:
 
 
 # ------------------------------------------------------------------ ciclo
+def _ult_ms(m: dict | None, modelo: str) -> int:
+    """Hasta cuándo vio datos el modelo (ms): campo del autotrain si existe; si no ult_vela_ms (semáforo) o `generado` (rango)."""
+    if not m:
+        return 0
+    at = m.get("autotrain") or {}
+    if at.get("entrenado_hasta_ms"):
+        return int(at["entrenado_hasta_ms"])
+    if modelo == "semaforo":
+        return max([v.get("ult_vela_ms", 0) for v in (m.get("simbolos") or {}).values()] or [0])
+    return int((m.get("generado") or 0) * 1000)
+
+
 def _entrenar_semaforo(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict:
+    """Instala EXACTAMENTE el candidato evaluado (ajustado con datos < holdout - 1 h). Vigente (si ya vio el holdout se re-ajusta con su
+    configuración y el mismo corte) y candidato se comparan con IC por bloques-día; ancla: modelo validado del repo en ventana ciega."""
     from .ml import corto
-    from .ml.train import apply_isotonic  # noqa: F401
     vig = vigente(d, "semaforo")
     fin = {"reemplazado": False, "motivo": "", "auc_holdout": None}
     syms = [s for s in datos if len(datos[s]["t"]) > 1500 * 20]
     if not syms:
         fin["motivo"] = "datos insuficientes"
         return fin
-    limpio = corto.semaforo(tuple(syms), months=MESES_SEM, data={s: _recorte(datos[s], hold_ms - 3_600_000) for s in syms},
-                            escribir=False, verbose=False)
-    final = corto.semaforo(tuple(syms), months=MESES_SEM, data=datos, escribir=False, verbose=False)
-    nuevo = json.loads(json.dumps(vig)) if vig else {k: v for k, v in final.items() if k != "simbolos"} | {"simbolos": {}}
+    corte = hold_ms - 3_600_000
+    rec = {s: _recorte(datos[s], corte) for s in syms}
+    limpio = corto.semaforo(tuple(syms), months=MESES_SEM, data=rec, escribir=False, verbose=False)
+    ancla_m = _leer(d.repo["semaforo"])
+    nuevo = json.loads(json.dumps(vig)) if vig else {k: v for k, v in limpio.items() if k != "simbolos"} | {"simbolos": {}}
     det, acept = {}, []
+    fin_ms = min(int(datos[s]["t"][-1]) for s in syms)
     for s in syms:
-        a = datos[s]
         from .ml.corto import feats_B
+        a = datos[s]
         X, _ = feats_B(a)
-        mc = metricas_semaforo(limpio["simbolos"][s], a, X, hold_ms)
+        pc = _pred_semaforo(limpio["simbolos"][s], a, X, hold_ms)
+        mc = None if pc is None else _met_sem(pc[1], pc[2])
         mv_ent = ((vig or {}).get("simbolos") or {}).get(s)
-        mv = metricas_semaforo(mv_ent, a, X, hold_ms) if mv_ent else None
-        ok, why = decidir_semaforo(mc, mv)
         vio = bool(mv_ent and mv_ent.get("ult_vela_ms", 0) > hold_ms)
-        det[s] = {"candidato": mc, "vigente": mv, "ok": ok, "motivo": why, "vigente_vio_holdout": vio}
+        refit = False
+        if mv_ent and vio:                # el vigente ya vio parte del holdout: se re-ajusta con su regla y el mismo corte
+            mv_ent = corto.semaforo((s,), months=int(vig.get("ventana_meses", MESES_SEM)), thr=float(vig.get("umbral_rango_pct", 0.25)) / 100,
+                                    data={s: rec[s]}, escribir=False, verbose=False)["simbolos"][s]
+            refit = True
+        pv = _pred_semaforo(mv_ent, a, X, hold_ms) if mv_ent else None
+        mv = None if pv is None else _met_sem(pv[1], pv[2])
+        ic = ic_semaforo(pc[0], pc[1], pv[1], pc[2]) if (pc is not None and pv is not None) else None
+        anc = None
+        am = (ancla_m or {}).get("simbolos", {}).get(s)
+        if am and pc is not None:         # ventana ciega para el validado: desde max(holdout, lo último que vio)
+            desde = max(hold_ms, int(am.get("ult_vela_ms", 0)))
+            if fin_ms - desde >= ANCLA_MIN_DIAS * DIA_MS:
+                r_c, r_a = _pred_semaforo(limpio["simbolos"][s], a, X, desde), _pred_semaforo(am, a, X, desde)
+                if r_c is not None and r_a is not None:
+                    anc = (_met_sem(r_c[1], r_c[2]), _met_sem(r_a[1], r_a[2]))
+        ok, why = decidir_semaforo(mc, mv, ic, anc)
+        det[s] = {"candidato": mc, "vigente": mv, "ok": ok, "motivo": why, "vigente_vio_holdout": vio, "vigente_reajustado": refit,
+                  "ic95": ic, "ancla": {"candidato": anc[0], "validado": anc[1]} if anc else None}
         if ok:
-            nuevo["simbolos"][s] = final["simbolos"][s]
+            nuevo["simbolos"][s] = limpio["simbolos"][s]
             acept.append(s)
     ref = det.get("BTCUSDT") or next(iter(det.values()))
     fin["auc_holdout"] = (ref["candidato"] or {}).get("auc")
@@ -423,10 +592,11 @@ def _entrenar_semaforo(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict
     fin["detalle"] = det
     if acept:
         for k in ("fecha", "h_min", "umbral_rango_pct", "ventana_meses", "features", "cortes", "version"):
-            if k in final:
-                nuevo[k] = final[k]
+            if k in limpio:
+                nuevo[k] = limpio[k]
         ver = time.strftime("%Y%m%d", time.gmtime(ahora))
-        nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "simbolos_actualizados": acept}
+        nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "simbolos_actualizados": acept, "instalado": "candidato evaluado (sin reajuste final)",
+                              "entrenado_hasta_ms": corte, "datos_hasta_ms": fin_ms, "vigilar": True}
         archivar(d, "semaforo", ahora)
         _escribir(d.archivo["semaforo"], nuevo)
         fin.update(reemplazado=True, version=ver, motivo="; ".join(f"{s}: {det[s]['motivo']}" for s in syms))
@@ -436,6 +606,8 @@ def _entrenar_semaforo(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict
 
 
 def _entrenar_rango(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict:
+    """Instala EXACTAMENTE lo evaluado: `range_bt.evaluate` sobre barras < holdout - 1 h (su modelo y su `usar`). Mismo corte para el vigente
+    si ya vio el holdout (rc.fit no tiene hiperparámetros: el re-ajuste coincide con el candidato y el ancla decide)."""
     from . import rangecast as rc
     from .research import range_bt
     vig = vigente(d, "rango")
@@ -444,22 +616,43 @@ def _entrenar_rango(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict:
     if not bars:
         fin["motivo"] = "datos insuficientes"
         return fin
-    cand = range_bt.evaluate(bars, real=True)
+    corte = hold_ms - 3_600_000
+    pre_bars = {s: _recorte(b, corte) for s, b in bars.items()}
+    cand = range_bt.evaluate(pre_bars, real=True)
+    ancla_m = _leer(d.repo["rango"])
+    vio_vig = _ult_ms(vig, "rango") > hold_ms
+    fin_ms = min(int(b["t"][-1]) for b in bars.values())
     nuevo = json.loads(json.dumps(vig)) if vig else {"simbolos": {}}
     det, acept, rech = {}, [], []
     for s, b in bars.items():
         blk = rc.blocks(b)
-        pre = rc.blocks(_recorte(b, hold_ms - 3_600_000))
+        pre = rc.blocks(pre_bars[s])
         for name, h in rc.HORIZONS.items():
             ce = cand["simbolos"][s][name]
             ds = rc.dataset(blk, h)
-            sel = np.nonzero(blk["t"][ds["o"]] >= hold_ms)[0]
-            mc_model = rc.fit(rc.dataset(pre, h))
-            mc = metricas_rango(mc_model, ds, sel, h)
+            tt = blk["t"][ds["o"]]
+            sel = np.nonzero(tt >= hold_ms)[0]
+            sc = _rango_muestras(ce["modelo"], ds, sel, h) if ce.get("modelo") else None
+            mc = _met_rango(sc)
             ve = ((vig or {}).get("simbolos") or {}).get(s, {}).get(name)
-            mv = metricas_rango(ve["modelo"], ds, sel, h) if ve and ve.get("usar") and ve.get("modelo") else None
-            ok, why = decidir_rango(mc, mv, bool(ce["usar"]))
-            det[f"{s} {name}"] = {"candidato": mc, "vigente": mv, "ok": ok, "motivo": why}
+            vmod = ve["modelo"] if ve and ve.get("usar") and ve.get("modelo") else None
+            if vmod is not None and vio_vig:
+                vmod = rc.fit(rc.dataset(pre, h))
+            sv = _rango_muestras(vmod, ds, sel, h) if vmod else None
+            mv = _met_rango(sv)
+            ic = ic_rango(tt[sc["sel"]], sc, sv if (sv is not None and len(sv["sel"]) == len(sc["sel"])) else None) if sc is not None else None
+            anc = None
+            am = ((ancla_m or {}).get("simbolos") or {}).get(s, {}).get(name)
+            if am and am.get("usar") and am.get("modelo") and sc is not None:
+                desde = max(hold_ms, int((ancla_m.get("generado") or 0) * 1000))
+                if fin_ms - desde >= ANCLA_MIN_DIAS * DIA_MS:
+                    sel_a = np.nonzero(tt >= desde)[0]
+                    c2, a2 = _rango_muestras(ce["modelo"], ds, sel_a, h), _rango_muestras(am["modelo"], ds, sel_a, h)
+                    if c2 is not None and a2 is not None:
+                        anc = (_met_rango(c2), _met_rango(a2))
+            ok, why = decidir_rango(mc, mv, bool(ce["usar"]), ic, anc)
+            det[f"{s} {name}"] = {"candidato": mc, "vigente": mv, "ok": ok, "motivo": why, "ic95": ic, "vigente_reajustado": bool(vmod is not None and vio_vig),
+                                  "ancla": {"candidato": anc[0], "validado": anc[1]} if anc else None}
             if ok:
                 nuevo.setdefault("simbolos", {}).setdefault(s, {})[name] = ce
                 acept.append(f"{s} {name}")
@@ -474,13 +667,85 @@ def _entrenar_rango(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict:
         ver = time.strftime("%Y%m%d", time.gmtime(ahora))
         nuevo.update(usar=any(v.get("usar") for dd in nuevo["simbolos"].values() for v in dd.values()), datos_reales=True,
                      generado=int(ahora), motivo="validado (autotrain)")
-        nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "actualizados": acept}
+        nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "actualizados": acept, "instalado": "candidato evaluado (sin reajuste final)",
+                              "entrenado_hasta_ms": corte, "datos_hasta_ms": fin_ms, "vigilar": True}
         archivar(d, "rango", ahora)
         _escribir(d.archivo["rango"], nuevo)
         fin.update(reemplazado=True, version=ver, motivo=f"{len(acept)} de {len(det)} horizontes actualizados" + (f"; rechazados: {rech[0]} (+{len(rech) - 1})" if rech else ""))
     else:
-        fin["motivo"] = f"ninguno de {len(det)} horizontes mejora/iguala: {rech[0] if rech else 'sin candidatos'}"
+        fin["motivo"] = f"ninguno de {len(det)} horizontes pasa el gate: {rech[0] if rech else 'sin candidatos'}"
     return fin
+
+
+def _veredicto(peor: int, mejor: int, n: int) -> bool:
+    """Rollback si hay más celdas significativamente peores que mejores y al menos min(2, n)."""
+    return peor > mejor and peor >= min(2, n)
+
+
+def vigilar_en_vivo(d: Dirs, datos: dict, st: dict | None = None, B: int = BOOT_B) -> dict:
+    """Rollback AUTOMÁTICO: si el modelo instalado por autotrain (autotrain.vigilar) rinde significativamente peor que el anterior
+    archivado en los datos POSTERIORES a su instalación (>= VIVO_MIN_DIAS), se restaura el anterior. Tras VIVO_CONFIRMA_DIAS sin
+    empeorar significativamente se deja de vigilar. Devuelve {modelo: {...}} con lo hecho."""
+    out = {}
+    fin_ms = min(int(a["t"][-1]) for a in datos.values()) if datos else 0
+    for modelo in ("semaforo", "rango"):
+        inst = _leer(d.archivo[modelo])
+        at = (inst or {}).get("autotrain") or {}
+        hs = sorted((d.hist / modelo).glob("*.json"))
+        if not at.get("vigilar") or not at.get("datos_hasta_ms") or not hs:
+            continue
+        prev = _leer(hs[-1])
+        desde = int(at["datos_hasta_ms"])
+        dias = (fin_ms - desde) / DIA_MS
+        if dias < VIVO_MIN_DIAS or not prev:
+            out[modelo] = {"estado": "pendiente", "dias": round(dias, 1)}
+            continue
+        peor = mejor = n = 0
+        try:
+            if modelo == "semaforo":
+                from .ml.corto import feats_B
+                for s in at.get("simbolos_actualizados") or []:
+                    mp = (prev.get("simbolos") or {}).get(s)
+                    if not mp or s not in datos:
+                        continue
+                    X, _ = feats_B(datos[s])
+                    pn, pp = _pred_semaforo(inst["simbolos"][s], datos[s], X, desde), _pred_semaforo(mp, datos[s], X, desde)
+                    ic = ic_semaforo(pn[0], pn[1], pp[1], pn[2], B) if pn is not None and pp is not None else None
+                    if ic:
+                        n += 1
+                        peor += ic["d_auc"][1] < 0
+                        mejor += ic["d_auc"][0] > 0
+            else:
+                from . import rangecast as rc
+                blks = {s: rc.blocks({k: datos[s][k] for k in ("t", "h", "l", "c")}) for s in datos}
+                for celda in at.get("actualizados") or []:
+                    s, name = celda.split()
+                    mp = ((prev.get("simbolos") or {}).get(s) or {}).get(name)
+                    if not mp or not mp.get("usar") or not mp.get("modelo") or s not in blks:
+                        continue
+                    h = rc.HORIZONS[name]
+                    ds = rc.dataset(blks[s], h)
+                    tt = blks[s]["t"][ds["o"]]
+                    sel = np.nonzero(tt >= desde)[0]
+                    sn, sp = _rango_muestras(inst["simbolos"][s][name]["modelo"], ds, sel, h), _rango_muestras(mp["modelo"], ds, sel, h)
+                    if sn is None or sp is None:
+                        continue
+                    r = ic_bloques(tt[sn["sel"]], lambda i, sn=sn, sp=sp: float(sn["pinc"][i].mean() - sp["pinc"][i].mean()), B)
+                    if r:
+                        n += 1
+                        peor += r[0] > 0
+                        mejor += r[1] < 0
+        except Exception as e:  # noqa: BLE001 — vigilar nunca rompe el ciclo
+            out[modelo] = {"estado": "error", "error": f"{type(e).__name__}: {e}"}
+            continue
+        if n and _veredicto(peor, mejor, n):
+            msg = rollback(d, modelo, f"rollback automático: {peor}/{n} celdas significativamente peores que el anterior tras {dias:.0f} días en vivo", st)
+            out[modelo] = {"estado": "rollback", "peor": peor, "mejor": mejor, "n": n, "dias": round(dias, 1), "msg": msg}
+        else:
+            if dias >= VIVO_CONFIRMA_DIAS:
+                _marcar(d, modelo, vigilar=False)
+            out[modelo] = {"estado": "ok" if dias >= VIVO_CONFIRMA_DIAS else "vigilando", "peor": peor, "mejor": mejor, "n": n, "dias": round(dias, 1)}
+    return out
 
 
 def ciclo(d: Dirs | None = None, symbols=SYMBOLS, fetch=fetch_http, ahora: float | None = None, hoy: date | None = None,
@@ -505,8 +770,12 @@ def ciclo(d: Dirs | None = None, symbols=SYMBOLS, fetch=fetch_http, ahora: float
         fin_ms = min(int(a["t"][-1]) for a in datos.values())
         datos = {s: _recorte(a, fin_ms + 60_000) for s, a in datos.items()}        # mismo final para todos
         hold_ms = fin_ms - holdout_dias * 86_400_000
+        viv = vigilar_en_vivo(d, datos, st)
+        if viv:
+            st["vigilancia"] = viv
+            _log(st, "vigilancia en vivo: " + "; ".join(f"{k}={v.get('estado')}" for k, v in viv.items()))
         vs = vigente(d, "semaforo")
-        ult = max([v.get("ult_vela_ms", 0) for v in ((vs or {}).get("simbolos") or {}).values()] or [0])
+        ult = max([v.get("ult_vela_ms", 0) for v in ((vs or {}).get("simbolos") or {}).values()] + [int(((vs or {}).get("autotrain") or {}).get("datos_hasta_ms", 0))] or [0])
         mods = {}
         if vs and fin_ms - ult < 2 * 86_400_000:
             mods["semaforo"] = {**prev.get("semaforo", {}), "reemplazado": False, "motivo": "sin datos nuevos desde el último modelo"}

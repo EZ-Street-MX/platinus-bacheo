@@ -343,7 +343,11 @@ def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int =
              data: dict | None = None, hasta_ms: int | None = None, escribir: bool = True, verbose: bool = True) -> dict:
     """(autotrain: `data`={sym: arrays 1m} evita el caché en disco, `hasta_ms` corta el entrenamiento, `escribir=False` no toca archivos.)
     Entrena el modelo FINAL del semáforo (Objetivo B, feats_B): logística P(rango_h >= thr) + ridge del log-rango, ventana móvil `months`.
-    Calibración: isotónica sobre los últimos `cal_months` (OOS, ajuste con el resto + embargo); el modelo final se reajusta con toda la ventana."""
+    Bloques cronológicos disjuntos: ajuste | bloque de isotónica (1.ª mitad de los últimos `cal_months`) | bloque de evaluación (2.ª mitad,
+    con embargo h): la isotónica NO se ajusta sobre lo que se evalúa (AUC, brier_calibrado y tasas verde/ámbar/rojo son OOS limpios).
+    El modelo final `mf` se reajusta con toda la ventana y usa SU PROPIA isotónica (ajustada con las predicciones de mf en el bloque de isotónica;
+    logística de ~32 parámetros con >10^5 muestras: el sesgo in-sample de esas predicciones es despreciable). Se reporta además el AUC de la
+    baseline de una sola feature (lrv60) y el lift."""
     res = {"version": 1, "fecha": time.strftime("%Y-%m-%d", time.gmtime()), "h_min": h, "umbral_rango_pct": thr * 100, "ventana_meses": months,
            "features": ["lrv15", "lrv60", "lrv1440", "lvolrel", "labs_r5", "labs_r30", "h_sin", "h_cos"] + [f"h{k}" for k in range(24)],
            "cortes": {"verde": 0.8, "ambar": 0.5}, "simbolos": {}}
@@ -363,11 +367,14 @@ def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int =
         win = idx[(t[idx] >= t0) & (t[idx] <= end)]
         win = win[_ok(XB[win], ym[win])]
         tr = win[t[win] < tc - (h + DAY) * 60_000]
-        te = win[t[win] >= tc]
+        cal = win[t[win] >= tc]
+        tm = tc + (end - tc) // 2                                # frontera bloque isotónica | bloque de evaluación
+        te1 = cal[t[cal] < tm]
+        te = cal[t[cal] >= tm + h * 60_000]
         m = fit_logistic(XB[tr], yb[tr], lam)
+        iso_m = fit_isotonic(predict_logistic(m, XB[te1]), yb[te1])
         pte = predict_logistic(m, XB[te])
-        iso = fit_isotonic(pte, yb[te])
-        pc = apply_isotonic(iso, pte)
+        pc = apply_isotonic(iso_m, pte)
         ece = float(((pc - yb[te]) ** 2).mean())
         qs = np.quantile(pte, np.linspace(0, 1, 11))
         dec = np.clip(np.searchsorted(qs, pte, side="right") - 1, 0, 9)
@@ -378,12 +385,15 @@ def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int =
         verde, ambar = res["cortes"]["verde"], res["cortes"]["ambar"]
         gp = lambda lo, hi: (lambda k: {"n": int(k.sum()), "tasa_real": float(yb[te][k].mean()) if k.sum() else None})((pc >= lo) & (pc < hi))
         mf = fit_logistic(XB[win], yb[win], lam)
+        iso = fit_isotonic(predict_logistic(mf, XB[te1]), yb[te1])           # isotónica PROPIA de mf
         rf = fit_ridge(XB[win], ym[win], lam)
+        a_m, a_b = auc(pte, yb[te].astype(int)), auc(XB[te][:, 1], yb[te].astype(int))      # columna 1 = lrv60
         res["simbolos"][s] = {
             "logit": {k: np.asarray(v).tolist() for k, v in mf.items()}, "ridge": {k: np.asarray(v).tolist() for k, v in rf.items()},
             "iso": _thin(iso), "rango_x": rx, "rango_y_pct": ry,
             "oos": {"n": int(len(te)), "desde": time.strftime("%Y-%m-%d", time.gmtime(t[te[0]] / 1000)), "hasta": time.strftime("%Y-%m-%d", time.gmtime(t[te[-1]] / 1000)),
-                    "auc": auc(pte, yb[te].astype(int)), "base_rate": float(yb[te].mean()), "brier_calibrado": ece,
+                    "n_isotonica": int(len(te1)), "auc": a_m, "auc_baseline_lrv60": a_b, "lift_auc_vs_lrv60": None if a_m is None or a_b is None else a_m - a_b,
+                    "base_rate": float(yb[te].mean()), "brier_calibrado": ece,
                     "verde": gp(verde, 2), "ambar": gp(ambar, verde), "rojo": gp(-1, ambar)},
             "n_entrenamiento": int(len(win)), "ult_vela_ms": int(t[-1])}
         if verbose:
@@ -391,9 +401,25 @@ def semaforo(symbols=("BTCUSDT", "ETHUSDT"), months: int = 12, cal_months: int =
     if not escribir:
         return res
     for dst in (out or ROOT / "data" / "semaforo.json", Path(__file__).resolve().parents[1] / "validated" / "semaforo.json"):
+        if not _no_empeora(dst, res):                 # solo instala si no empeora OOS; si no, deja el archivo igual
+            res.setdefault("no_instalado", []).append(str(dst))
+            continue
         Path(dst).parent.mkdir(exist_ok=True)
         Path(dst).write_text(json.dumps(res, indent=1, default=float))
     return res
+
+
+def _no_empeora(dst, res: dict, tol: float = 0.005) -> bool:
+    """True si `dst` no existe o el AUC OOS nuevo >= el del archivo existente - tol en cada símbolo común."""
+    try:
+        old = json.loads(Path(dst).read_text())
+    except (OSError, ValueError):
+        return True
+    for s, m in res["simbolos"].items():
+        a0, a1 = ((old.get("simbolos") or {}).get(s) or {}).get("oos", {}).get("auc"), m["oos"]["auc"]
+        if a0 is not None and a1 is not None and a1 < a0 - tol:
+            return False
+    return True
 
 
 def main(argv=None) -> dict:

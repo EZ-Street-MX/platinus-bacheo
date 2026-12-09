@@ -39,7 +39,13 @@ Código: `btcintel/ml/corto.py`; reproducir: `python3 -m btcintel.ml.corto` (<20
 ### B — volatilidad/recorrido: PASA (predecible, estable)
 - R² OOS del log-rango (ridge, vs media de train): BTC h5 0.60-0.77, h15 0.59-0.77 (todos los años); ETH 0.53-0.80. Mejora sobre el HAR de una variable (log rv60): +0.09 a +0.16 de R².
   Para log|ret| el R² es 0.15-0.42 (mejora sobre b1 solo +0.01-0.03: marginal). Criterio pre-registrado cumplido para el rango (R²>0.05 todos los años y > b1).
-- Semáforo (rango de 15 m >= 0.20 %, 2 vueltas taker), AUC OOS 0.87-0.92 en todos los años. BTC 2025 h15: base 60 %; tercil bajo predicho 22 %, tercil alto 95 %. h5 (base 27 %): bajo 3 %, alto 62 %.
+- Semáforo (rango de 15 m >= 0.20 %, 2 vueltas taker) en la investigación por años (`run_B`, modelo sin calibrar): AUC OOS 0.87-0.92. CORRECCIÓN (auditoría 2026-12-09): el modelo desplegado
+  (`validated/semaforo.json`, umbral 0.25 %, 12 m, ventana OOS 2026-09-01..11-30) trae AUC 0.859 (BTC) / 0.854 (ETH); NO "0.87-0.92 con umbral 0.20 %". Ese AUC y las tasas verde/ámbar/rojo estaban
+  medidos con la isotónica ajustada sobre la misma ventana (in-sample). Con cortes mensuales fuera de tiempo el AUC reportado era optimista ~0.02 (hasta 0.05).
+  Protocolo corregido (`ml/corto.semaforo`): ajuste | bloque de isotónica | bloque de evaluación disjuntos; `mf` usa su propia isotónica; se reporta la baseline de una sola feature (lrv60).
+  Reproducción (datos hasta 2026-11-30, 12 m, evaluación 2026-10-16..11-30, n=12 958): BTC AUC 0.875 vs lrv60 0.861 (lift +0.014); ETH 0.862 vs 0.849 (+0.013). Auditoría con el protocolo anterior:
+  0.860 vs 0.846. Conclusión: el modelo aporta ~+0.013 AUC sobre mirar solo la volatilidad de 60 min; casi todo el AUC es persistencia de volatilidad. Brier calibrado (limpio) BTC 0.145, ETH 0.139;
+  tasas reales BTC verde 0.96 / ámbar 0.71 / rojo 0.24. Estas cifras NO sustituyen a validated/semaforo.json (no se reinstaló: el guard `_no_empeora` y la comparación de protocolos lo impiden).
   Nota: la base varía por año (régimen de volatilidad), el semáforo debe compararse con el umbral en %, no con la tasa media.
 ### Cómo usar B en Analizar (no cableado)
 Semáforo "¿hay recorrido para cubrir comisiones ahora?": con las velas 1m cerradas, calcular las 8 features de `feats_B` y el modelo ridge/logística entrenado en los últimos años
