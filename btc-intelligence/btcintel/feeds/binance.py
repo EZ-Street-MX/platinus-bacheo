@@ -80,6 +80,9 @@ class BinanceFeeds:
         tasks = [self.market_ws(), self.depth_ws(), self.oi_poller()]
         if self.cfg.use_bybit_liq:
             tasks.append(self.bybit_ws())
+        if self.cfg.extra_feeds:   # contexto adicional opcional: sus fallos no afectan a los feeds principales
+            from .extra import ExtraFeeds
+            tasks.append(ExtraFeeds(self.e, self.http).run())
         await asyncio.gather(*tasks)
 
     # ---------- histórico inicial (REST) ----------

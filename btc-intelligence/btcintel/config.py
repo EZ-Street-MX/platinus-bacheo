@@ -54,6 +54,18 @@ class Settings:
     # Bybit: liquidaciones completas (allLiquidation) gratis; Binance forceOrder solo envía 1 por segundo (subestima cascadas)
     bybit_ws: str = field(default_factory=lambda: _env("BYBIT_WS", "wss://stream.bybit.com/v5/public/linear"))
     use_bybit_liq: bool = field(default_factory=lambda: _b("BYBIT_LIQ", True))
+    # Fuentes de contexto adicionales (todas públicas, sin clave). BTCI_EXTRA_FEEDS=0 desactiva todas; cada una tiene su flag.
+    # Sus evidencias entran con peso 0 en el score (ver signals.MICRO_W) hasta que `learn` las valide; se graban siempre.
+    extra_feeds: bool = field(default_factory=lambda: _b("EXTRA_FEEDS", True))
+    feed_futdata: bool = field(default_factory=lambda: _b("FEED_FUTDATA", True))      # posicionamiento/taker/basis (REST 5 min)
+    feed_spot: bool = field(default_factory=lambda: _b("FEED_SPOT", True))            # aggTrade SPOT => CVD spot vs perpetuo
+    feed_coinbase: bool = field(default_factory=lambda: _b("FEED_COINBASE", True))    # prima Coinbase BTC-USD
+    feed_deribit: bool = field(default_factory=lambda: _b("FEED_DERIBIT", True))      # DVOL
+    book_bins: bool = field(default_factory=lambda: _b("BOOK_BINS", True))            # libro agregado ±2 % en bins de 0.05 %
+    record_book_raw: bool = field(default_factory=lambda: _b("RECORD_BOOK_RAW", True))  # snapshots crudos (200 niveles)
+    coinbase_ws: str = field(default_factory=lambda: _env("COINBASE_WS", "wss://ws-feed.exchange.coinbase.com"))
+    coinbase_product: str = field(default_factory=lambda: _env("COINBASE_PRODUCT", "BTC-USD"))
+    deribit_rest: str = field(default_factory=lambda: _env("DERIBIT_REST", "https://www.deribit.com/api/v2"))
     db_path: Path = field(default_factory=lambda: Path(_env("DB", str(ROOT / "data" / "btcintel.sqlite"))))
     host: str = field(default_factory=lambda: _env("HOST", "127.0.0.1"))
     port: int = field(default_factory=lambda: int(_env("PORT", "8000")))

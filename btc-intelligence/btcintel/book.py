@@ -14,6 +14,27 @@ from dataclasses import dataclass
 import numpy as np
 
 
+BIN_FRAC = 0.0005   # 0.05 % del precio por bin
+N_BINS = 40         # ±2 %
+
+
+class BinnedBook:
+    """Libro agregado (grabado por Engine._record) con la misma interfaz mínima que OrderBook para `market.book_evidence`.
+    Permite que `learn --from-db` calcule el desequilibrio EXACTAMENTE como el motor en vivo."""
+    synced = True
+
+    def __init__(self, mid: float, bids: list[float], asks: list[float], bin_frac: float = BIN_FRAC):
+        self._mid, self.b, self.a, self.f = mid, bids, asks, bin_frac
+
+    def mid(self) -> float:
+        return self._mid
+
+    def imbalance(self, band_pct: float) -> float:
+        n = int(round(band_pct / self.f))
+        b, a = float(sum(self.b[:n])), float(sum(self.a[:n]))
+        return (b - a) / (b + a) if b + a > 0 else 0.0
+
+
 class OrderBook:
     def __init__(self, market: str = "futures"):
         self.market = market
@@ -115,6 +136,24 @@ class OrderBook:
             if 0 <= k < nbins:
                 asks[k] += q
         return bids, asks
+
+    def bins(self, mid: float | None = None, bin_frac: float = BIN_FRAC, n: int = N_BINS) -> tuple[float, list[float], list[float]]:
+        """Libro agregado por distancia al mid: bin k = distancia relativa en [k, k+1)·bin_frac. (mid, bids, asks) en cantidad base.
+        Es lo que `BinnedBook.imbalance` reutiliza: coincide con `imbalance()` en bandas múltiplos de bin_frac."""
+        m = self.mid() if mid is None else mid
+        bids, asks = [0.0] * n, [0.0] * n
+        if m != m:
+            return m, bids, asks
+        step = m * bin_frac
+        for p, q in self.bids.items():
+            k = int((m - p) // step)
+            if 0 <= k < n:
+                bids[k] += q
+        for p, q in self.asks.items():
+            k = int((p - m) // step)
+            if 0 <= k < n:
+                asks[k] += q
+        return m, [round(x, 6) for x in bids], [round(x, 6) for x in asks]
 
     def top(self, n: int) -> tuple[list[list[float]], list[list[float]]]:
         b = sorted(self.bids.items(), reverse=True)[:n]

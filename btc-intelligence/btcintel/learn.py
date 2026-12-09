@@ -30,7 +30,11 @@ import numpy as np
 from .bars import Bar, bars_to_arrays
 from .config import ROOT, Settings
 from .features import Evidence, bar_evidence, compute
+from .book import BinnedBook
+from .extras import EXTRA_COLUMNS, K_BASIS, K_DVOL, K_LS_GLOBAL, K_LS_TOP, K_PREM, K_TAKER
 from .signals import HORIZON_TF, MICRO_W
+
+CTX_SERIES = (K_LS_GLOBAL, K_LS_TOP, K_TAKER, K_BASIS, K_DVOL, K_PREM)
 
 # Columnas: (detector, kind). Solo los detectores con dirección; la compresión (dir 0) no aporta signo.
 COLUMNS: list[str] = [
@@ -434,7 +438,7 @@ def _book_from_snap(mid: float, bids_z: bytes, asks_z: bytes):
 
 
 def micro_evidence_at(hz: str, T: int, price: float, ref_price: float, book, liqs: list[dict], oi: list[tuple[int, float]],
-                      funding: float | None, cascade_usd: float) -> list[Evidence]:
+                      funding: float | None, cascade_usd: float, xs: dict | None = None, xflow: list | None = None) -> list[Evidence]:
     """Misma composición que Engine.tick (engine.py) para libro/liquidaciones/OI/funding, con datos <= T.
     No se reconstruyen muros ni operaciones grandes (necesitan estado del rastreador); la línea base lo refleja."""
     from . import market as mk
@@ -446,6 +450,9 @@ def micro_evidence_at(hz: str, T: int, price: float, ref_price: float, book, liq
     out += mk.liquidation_evidence(liqs, T, max(win, 60_000), cascade_usd * (1 if hz in ("30s", "1m") else 2), w["liq"])
     out += mk.oi_evidence(oi, price / ref_price - 1, T, max(win, 300_000), w["oi"])
     out += mk.funding_evidence(funding, w["fund"])
+    if xs is not None:   # contexto adicional (extras.py): peso VIVO (0 hoy) => columna aprendible, sin efecto en la línea base
+        from . import extras as ex
+        out += ex.with_live_weights(ex.candidate_evidence(xs, xflow or [], T, max(win, 300_000)), w, False)
     return out
 
 
@@ -471,11 +478,39 @@ def db_bars(con: sqlite3.Connection, tf_ms: int) -> list[Bar]:
     return list(s.bars)[:-1]              # la última vela puede estar incompleta
 
 
+def load_ctx(con: sqlite3.Connection) -> tuple[dict | None, list]:
+    """Series de contexto grabadas (tabla ctx) en el mismo formato que usa el motor. (None, []) si no hay datos."""
+    from . import extras as ex
+    try:
+        rows = con.execute("SELECT k, t, v FROM ctx ORDER BY t").fetchall()
+    except sqlite3.OperationalError:     # base anterior a la tabla ctx
+        return None, []
+    if not rows:
+        return None, []
+    xs: dict[str, list] = {k: [] for k in CTX_SERIES}
+    fl: dict[int, dict[str, float]] = {}
+    for k, t, v in rows:
+        if k in xs:
+            xs[k].append((int(t), float(v)))
+        elif k in ex.K_FLOW:
+            fl.setdefault(int(t), {})[k] = float(v)
+    flow = [(t, d.get(ex.K_FLOW[0], 0.0), d.get(ex.K_FLOW[1], 0.0), d.get(ex.K_FLOW[2], 0.0), d.get(ex.K_FLOW[3], 0.0))
+            for t, d in sorted(fl.items())]
+    return xs, flow
+
+
 def build_db_dataset(con: sqlite3.Connection, hz: str, h: int, bars: list[Bar] | None = None) -> dict:
     """Dataset causal (velas + microestructura) de una base grabada. Fila i usa solo datos con t <= cierre de la vela i."""
     tf = HORIZON_TF[hz]
     bars = _longest_run(db_bars(con, tf) if bars is None else bars)
     cols = columns_for(hz)
+    xs, xflow = load_ctx(con)
+    if xs is not None:
+        cols = cols + [c for c in EXTRA_COLUMNS if c not in cols]
+    try:
+        use_bins = bool(con.execute("SELECT 1 FROM book_bins LIMIT 1").fetchone())
+    except sqlite3.OperationalError:     # base anterior a book_bins
+        use_bins = False
     cascade = Settings().liq_cascade_usd
     liqs = con.execute("SELECT t, side, usd FROM liquidations ORDER BY t").fetchall()
     l_t = [r[0] for r in liqs]
@@ -490,9 +525,14 @@ def build_db_dataset(con: sqlite3.Connection, hz: str, h: int, bars: list[Bar] |
     for i, b in enumerate(bars):
         T = ends[i]
         bk = None
-        r = con.execute("SELECT t, mid, bids, asks FROM book_snap WHERE t<=? ORDER BY t DESC LIMIT 1", (T,)).fetchone()
-        if r and T - r[0] <= 30_000 and r[1] == r[1]:
-            bk = _book_from_snap(r[1], r[2], r[3])
+        if use_bins:   # libro agregado por bins: idéntico al que ve el motor en vivo (sin recortar a 200 niveles)
+            r = con.execute("SELECT t, mid, bin_frac, bids, asks FROM book_bins WHERE t<=? ORDER BY t DESC LIMIT 1", (T,)).fetchone()
+            if r and T - r[0] <= 30_000 and r[1] == r[1]:
+                bk = BinnedBook(r[1], json.loads(zlib.decompress(r[3])), json.loads(zlib.decompress(r[4])), r[2])
+        else:
+            r = con.execute("SELECT t, mid, bids, asks FROM book_snap WHERE t<=? ORDER BY t DESC LIMIT 1", (T,)).fetchone()
+            if r and T - r[0] <= 30_000 and r[1] == r[1]:
+                bk = _book_from_snap(r[1], r[2], r[3])
         k = bisect.bisect_right(ends, T - win) - 1                    # último cierre de vela <= T - win
         ref = bars[k].c if k >= 0 else b.c
         lw = max(win, 60_000)
@@ -500,7 +540,7 @@ def build_db_dataset(con: sqlite3.Connection, hz: str, h: int, bars: list[Bar] |
         ob = bisect.bisect_right(o_t, T)
         fb = bisect.bisect_right(f_t, T)
         extra.append(micro_evidence_at(hz, T, b.c, ref, bk, l_d[la:lb], oi[max(0, ob - 2000):ob],
-                                       fu[fb - 1][1] if fb else None, cascade))
+                                       fu[fb - 1][1] if fb else None, cascade, xs, xflow))
     d = build_dataset(bars, h, extra=extra, columns=cols)
     d["columns"] = cols
     d["bars"] = bars
