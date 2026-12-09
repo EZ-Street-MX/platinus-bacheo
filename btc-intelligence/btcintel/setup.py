@@ -5,7 +5,8 @@
 - Stop: detrás de la ZONA de demanda/oferta vigente más cercana (+0.15 x ATR 1h, mín 0.3 %); si la zona está a > 1.5 %, entrada
   límite en su borde ("esperar retroceso"). Sin zonas: detrás del swing/máx-mín (+0.25 x ATR 1h); distancia 0.3-3 %.
 - En SIN VENTAJA, un setup técnico con zona cercana pasa a ser el principal (marcado sin confirmación de tendencia).
-- Objetivos: siguientes niveles (estructura, key_levels, imanes de liquidación ESTIMADOS); tp1 >= 1 %, R:R >= 1.5 (se prefiere >= 2), tp2 <= 5 %.
+- Objetivos: siguientes niveles (estructura, key_levels, imanes de liquidación ESTIMADOS); tp1 >= max(4 x costos ida y vuelta,
+  0.6 x ATR 1h) (adaptativo a la volatilidad, sin mínimo fijo en %), R:R >= 1.5 (se prefiere >= 2), tp2 <= 5 %.
   Si no hay recorrido suficiente => "no operar" (no se dibuja como entrada).
 - Evaluación: cada escenario guardado se marca al tocar tp1/tp2/stop (o expira a 72 h). Pesimista: si en una misma vela
   se toca stop y objetivo, cuenta el stop. No es un pronóstico validado.
@@ -23,7 +24,9 @@ STOP_MIN, STOP_MAX = 0.003, 0.03
 ZONA_MAX = 0.03                    # zona a más de 3 % del precio: demasiado lejos para esperar el retroceso
 ZONA_LEJOS = 0.015                 # zona más lejos que esto => esperar retroceso con entrada límite en su borde
 MARGEN_ZONA = 0.15                 # x ATR(1h) detrás de la zona
-TP1_MIN, TP_MAX, RR_MIN = 0.01, 0.05, 1.5
+TP_MAX, RR_MIN = 0.05, 1.5
+COSTO_X, ATR_TP_MIN = 4.0, 0.6      # objetivo mínimo adaptativo = max(4 x costos ida y vuelta, 0.6 x ATR 1h)
+FEE_BPS, SLIP_BPS = 4.0, 1.0
 RR_PREF = 2.0
 ATR_MARGEN = 0.25
 FUERZA_TP = 0.3
@@ -118,7 +121,8 @@ def _zonas(levels: list[dict], d: int, px: float) -> list[dict]:
 
 
 def plan(sid: str, d: int, entry: float, levels: list[dict], atr1h: float, tipo: str = "ahora",
-         trigger: float | None = None, cond: str | None = None, zonas: bool = True) -> dict:
+         trigger: float | None = None, cond: str | None = None, zonas: bool = True,
+         costo_bps: float = 2 * (FEE_BPS + SLIP_BPS)) -> dict:
     """Entrada/stop/objetivos para `d` (+1 LONG, -1 SHORT) con entrada en `entry`. Con `zonas`, el stop va detrás de la zona
     de demanda/oferta más cercana (o entrada límite en su borde si está lejos); si no hay, detrás del swing/nivel."""
     side = "L" if d > 0 else "H"
@@ -164,9 +168,10 @@ def plan(sid: str, d: int, entry: float, levels: list[dict], atr1h: float, tipo:
                           "del precio: no operar", cond)
     stop, sx = st
     risk = d * (entry - stop)
+    tp_min = max(COSTO_X * costo_bps / 1e4 * entry, ATR_TP_MIN * atr1h)     # recorrido mínimo al objetivo 1 (precio)
     # Con entrada límite (retroceso), el objetivo debe estar más allá del precio ACTUAL (p. ej. volver al máximo previo):
     # comprar en el retroceso para vender por debajo de donde ya está el precio no tiene sentido.
-    tc = sorted([x for x in levels if TP1_MIN <= d * (x["price"] / entry - 1) <= TP_MAX and x["strength"] >= FUERZA_TP
+    tc = sorted([x for x in levels if tp_min <= d * (x["price"] - entry) <= TP_MAX * entry and x["strength"] >= FUERZA_TP
                  and (tipo != "retroceso" or d * (x["price"] - px_now) > 0)],
                 key=lambda x: d * (x["price"] - entry))
     t1 = next((x for x in tc if d * (x["price"] - entry) >= RR_PREF * risk), None) \
@@ -186,7 +191,7 @@ def plan(sid: str, d: int, entry: float, levels: list[dict], atr1h: float, tipo:
             "zona": ({"lo": zone["lo"], "hi": zone["hi"], "t": zone["t"], "tf": zone["tf"], "dir": 1 if zone["side"] == "L" else -1}
                      if zone else None),
             "tp_reasons": [rs(t1)] + ([rs(t2)] if t2 else []), "tp_estimado": [bool(t1.get("estimado"))] + ([bool(t2.get("estimado"))] if t2 else []),
-            "motivo": None}
+            "tp1_min_pct": round(tp_min / entry * 100, 3), "motivo": None}
 
 
 def _triggers(c1: dict, px: float, levels: list[dict]) -> tuple[float, float]:
@@ -242,7 +247,7 @@ def _texto(esc: list[dict], dir_name: str) -> list[str]:
 
 
 def build_setup(direction: dict, series: dict, price: float, now_ms: int, key_lv: list[dict] | None = None,
-                magnets: dict | None = None) -> dict:
+                magnets: dict | None = None, fee_bps: float = FEE_BPS, slip_bps: float = SLIP_BPS) -> dict:
     """series: {"1h": arrays} (se usan solo velas cerradas). direction: salida de DirectionBias.update."""
     c1 = _closed(series["1h"], H_MS, now_ms)
     if len(c1["c"]) < 60:
@@ -256,19 +261,20 @@ def build_setup(direction: dict, series: dict, price: float, now_ms: int, key_lv
     d = direction.get("dir_code")
     if d is None:
         d = {"LONG": 1, "SHORT": -1}.get(dn, 0)
+    cb = 2 * (fee_bps + slip_bps)
     esc: list[dict] = []
     if d:
-        esc.append(plan("principal", int(d), px, lv, atr))
+        esc.append(plan("principal", int(d), px, lv, atr, costo_bps=cb))
     else:
-        tec = [e for e in (plan("principal", 1, px, lv, atr), plan("principal", -1, px, lv, atr)) if e["operable"] and e["zona"]]
+        tec = [e for e in (plan("principal", 1, px, lv, atr, costo_bps=cb), plan("principal", -1, px, lv, atr, costo_bps=cb)) if e["operable"] and e["zona"]]
         if tec:                                        # setup técnico con zona cercana: principal aunque no haya tendencia
             e = max(tec, key=lambda e: e["rr1"])
             e["tecnico"] = True
             e["nota"] = "setup técnico (sin confirmación de tendencia)"
             esc.append(e)
         X, W = _triggers(c1, px, lv)
-        esc.append(plan("long_si_rompe", 1, X, lv, atr, "si rompe", X, f"si rompe y cierra 1h por encima de {_f(X)}"))
-        esc.append(plan("short_si_pierde", -1, W, lv, atr, "si rompe", W, f"si pierde {_f(W)}"))
+        esc.append(plan("long_si_rompe", 1, X, lv, atr, "si rompe", X, f"si rompe y cierra 1h por encima de {_f(X)}", costo_bps=cb))
+        esc.append(plan("short_si_pierde", -1, W, lv, atr, "si rompe", W, f"si pierde {_f(W)}", costo_bps=cb))
     return {"disponible": True, "t": int(now_ms), "price": px, "dir": dn, "dir_code": int(d), "sin_ventaja": not d,
             "atr1h": round(atr, 2), "escenarios": esc, "principal": "principal" if esc[0]["id"] == "principal" else None, "expira_h": 72,
             "texto": _texto(esc, dn), "aviso": AVISO}

@@ -258,7 +258,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def prefs_set(request: Request):
         try:
             body = await request.json()
-            clean_p = pf.validate(body)
+            clean_p = pf.validate({**engine.advisor.prefs, **body} if isinstance(body, dict) else body)   # parcial: conserva lo demás
         except ValueError as ex:   # incluye JSON inválido
             raise HTTPException(400, str(ex)) from ex
         pf.save(prefs_path, clean_p)
@@ -302,6 +302,23 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         bal = real if real else balance
         r = size_by_risk(bal, risk_pct, entry, stop, engine.cfg.fee_bps, engine.cfg.slippage_bps)
         return JSONResponse(clean({**r, "balance": bal, "balance_real": bool(real)}))
+
+    @app.get("/api/auto-size")
+    async def auto_size():
+        """Tamaño automático del setup de la decisión vigente (o del principal de Predecir si no hay entrada):
+        arriesga prefs.riesgo_pct % del saldo real; sin cuenta, el cálculo es por cada 100 USDT ("sin_cuenta": true)."""
+        d = engine.decision or {}
+        su = d.get("setup")
+        src = "decision"
+        if not su:
+            pr = engine.prediction()
+            esc = next((e for e in (pr.get("escenarios") or []) if e.get("id") == "principal" and e.get("operable")), None)
+            su, src = (esc, "prediccion") if esc else (None, None)
+        if not su:
+            return JSONResponse(clean({"ok": False, "motivo": "Sin setup operable ahora: esperar.", "sin_cuenta": None}))
+        r = engine.auto_size(su["entry"], su["stop"], su["tp1"], su.get("tp2"))
+        return JSONResponse(clean({**r, "fuente": src, "accion": d.get("accion") if src == "decision" else (
+            "LONG" if su["dir"] > 0 else "SHORT"), "entry": su["entry"], "stop": su["stop"], "tp1": su["tp1"], "tp2": su.get("tp2")}))
 
     @app.get("/api/plan")
     async def plan(margin: float = 100.0, leverage: float = 5.0, side: str = "auto"):

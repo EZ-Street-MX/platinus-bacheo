@@ -274,7 +274,7 @@ class Advisor:
         if plan is None:
             blocks.append("No hay un punto claro para el stop.")
         elif plan.get("small_move"):
-            blocks.append(f"El movimiento esperado es menor a {sty['tp1_min_pct']:g} % (el siguiente obstáculo está a "
+            blocks.append(f"El movimiento esperado es menor al mínimo adaptativo de {plan['tp1_min_pct']:.2f} % (el siguiente obstáculo está a "
                           f"{plan['move_pct']:.2f} %): no vale la pena entrar.")
         elif plan.get("too_wide"):
             blocks.append(f"El stop necesario queda demasiado lejos para un objetivo de hasta {sty['tp2_max_pct']:g} %.")
@@ -367,13 +367,16 @@ class Advisor:
 
     def targets(self, price: float, d: int, risk: float, s: dict | None, ctx: dict | None = None) -> dict:
         """Múltiplos de R del estilo. El objetivo final se ajusta a una resistencia/soporte cercano o, si no hay, a un nivel
-        fuerte entre 2R y 6R (o 5 % en estilo largo). El final nunca queda antes del 1. Estilo largo: tp1 >= 1 % del precio.
+        fuerte entre 2R y 6R (o 5 % en estilo largo). El final nunca queda antes del 1. Estilo largo: tp1 >= max(4 x costos, 0.6 x ATR) (adaptativo).
         Devuelve {tp1, tp2, nota, move_pct (recorrido al objetivo final antes de subirlo al mínimo), small_move, too_wide}."""
         sty = self.sty
         r1, r2 = sty["r"]
         d1, d2 = r1 * risk, r2 * risk
         cap = sty.get("tp2_max_pct")
-        floor1 = sty.get("tp1_min_pct")
+        # mínimo adaptativo (sin % fijo): max(4 x costos ida y vuelta, 0.6 x ATR de la señal del estilo)
+        cost_rt = price * 2 * (self.cfg.fee_bps + self.cfg.slippage_bps) / 1e4
+        floor_px = max(4 * cost_rt, 0.6 * float((s or {}).get("atr") or 0)) if sty.get("tp1_adaptativo") else 0.0
+        floor1 = floor_px / price * 100 if floor_px else None
         if cap:
             d2 = min(d2, price * cap / 100)
         nota = None
@@ -390,7 +393,7 @@ class Advisor:
             d1 = max(d1, price * floor1 / 100)
         too_wide = bool(cap) and d1 > price * cap / 100
         d2 = max(d2, d1)
-        return {"tp1": price + d * d1, "tp2": price + d * d2, "nota": nota, "move_pct": move_pct,
+        return {"tp1": price + d * d1, "tp2": price + d * d2, "nota": nota, "move_pct": move_pct, "tp1_min_pct": floor1 or 0.0,
                 "small_move": bool(floor1) and move_pct < floor1 - 1e-9, "too_wide": too_wide}
 
     def _min_risk(self, price: float, atr: float) -> float:
@@ -409,7 +412,7 @@ class Advisor:
         rr = (abs(t["tp2"] - price) - cost) / (risk + cost)
         return {"entry": round(price, 1), "stop": round(stop, 1), "tp1": round(t["tp1"], 1), "tp2": round(t["tp2"], 1),
                 "rr": round(rr, 2), "risk_pct": round(risk / price * 100, 3), "tp2_nota": t["nota"],
-                "move_pct": round(t["move_pct"], 2), "small_move": t["small_move"], "too_wide": t["too_wide"],
+                "move_pct": round(t["move_pct"], 2), "tp1_min_pct": round(t["tp1_min_pct"], 3), "small_move": t["small_move"], "too_wide": t["too_wide"],
                 "estilo": self.prefs["estilo"]}
 
     def _why(self, sigs: dict, d: int) -> list[str]:

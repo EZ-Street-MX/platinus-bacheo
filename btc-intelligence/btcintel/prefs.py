@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-DEFAULT = {"estilo": "swing", "frecuencia": "normal"}
+DEFAULT = {"estilo": "swing", "frecuencia": "normal", "riesgo_pct": 1.0}
 
 # Por estilo: pesos del compuesto, señal de la que sale el stop (y respaldo), distancia mínima del stop en ATR de esa
 # señal, múltiplos de R, tiempo máximo y tendencias superiores que bloquean.
@@ -17,11 +17,11 @@ STYLES = {
     "intradia": {"label": "Normal (0.3–1 %)", "weights": (("5m", 0.35), ("15m", 0.40), ("1h", 0.25)),
                  "stop_hz": ("15m", "5m"), "min_atr": 1.0, "r": (1.5, 2.5), "max_hold_ms": 90 * 60_000,
                  "block": ("15m", "1h"), "chase_hz": "5m"},
-    # Larga: objetivos de 1 % a 5 % del precio (horas a días). Señales 1h/4h/1d; el stop sale de la señal 4h (ATR de velas de 1 h).
-    "swing": {"label": "Larga (1–5 %, horas a días)", "weights": (("1h", 0.25), ("4h", 0.45), ("1d", 0.30)),
+    # Larga: objetivos adaptativos (mín. max(4 x costos, 0.6 x ATR)) hasta 5 % del precio (horas a días). Señales 1h/4h/1d; el stop sale de la señal 4h (ATR de velas de 1 h).
+    "swing": {"label": "Larga (horas a días, hasta 5 %)", "weights": (("1h", 0.25), ("4h", 0.45), ("1d", 0.30)),
               "stop_hz": ("4h", "1h"), "min_atr": 2.0, "r": (1.5, 3.0), "max_hold_ms": 3 * 86_400_000,
               "min_hold_ms": 3_600_000, "cooldown_ms": 3_600_000, "block": ("4h", "1d"), "chase_hz": "1h",
-              "tp1_min_pct": 1.0, "tp2_max_pct": 5.0},
+              "tp1_adaptativo": True, "tp2_max_pct": 5.0},
 }
 # Por frecuencia: umbral de entrada, umbral de vigilar, relación beneficio/riesgo mínima (neta de comisiones).
 FREQS = {
@@ -59,6 +59,11 @@ def validate(d) -> dict:
         if d["frecuencia"] not in FREQS:
             raise ValueError(f"frecuencia debe ser una de {list(FREQS)}")
         out["frecuencia"] = d["frecuencia"]
+    if "riesgo_pct" in d:
+        r = d["riesgo_pct"]
+        if isinstance(r, bool) or not isinstance(r, (int, float)) or not (0.25 <= r <= 2):
+            raise ValueError("riesgo_pct debe ser un número entre 0.25 y 2")
+        out["riesgo_pct"] = float(r)
     return out
 
 

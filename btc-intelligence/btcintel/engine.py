@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import logging
 import time
 from collections import deque
 
@@ -22,12 +23,14 @@ from . import structure as stc
 from . import tools as tl
 from .advisor import Advisor
 from . import setup as stp
+from .decision import DecisionEngine
 from .bias import DirectionBias, bias_stats, evaluate_changes, projection
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import BIN_FRAC, LiquidityTracker, OrderBook
 from .config import HORIZONS, ROOT, Settings
 from .features import compute
+from .journal import size_by_risk
 from .learn import load_learned
 from .regime import load_weights as load_regime_weights
 from .risk import evaluate, position_guidance, position_lines, targets, technical_stop
@@ -101,6 +104,8 @@ class Engine:
         self._pos_state = None
         self._bias_state: dict = {}  # (lado, entrada), stops: para detectar cuándo abres/cierras tu operación
         self.advice: dict = {}
+        self.decisor = DecisionEngine()
+        self.decision: dict = self.decisor.view()
         self.advisor.listeners.append(self._advice_alert)
         self.cal = load_calibration(cfg.calibration_path)
         self.regime_w = load_regime_weights(ROOT / "data" / "regime_weights.json")   # identidad si no validado
@@ -281,6 +286,12 @@ class Engine:
                                                      "chg_1h_pct": round((self.price / price_1h_ago - 1) * 100, 3) if price_1h_ago else None})
         ok, note = self.data_health(now)
         self.advice = self.advisor.update(now, self.price, sigs, ok, note, self.advice_ctx())
+        try:
+            self._bias_tick(now)
+            self.decision = self.decisor.update(now, self.price, self.direction or {}, self.advice,
+                                                lambda: self._build_setup(now), self.auto_size_setup)
+        except Exception:  # noqa: BLE001 — la decisión nunca debe romper el ciclo
+            logging.getLogger("btcintel.engine").exception("error en decisión")
         self._position_alerts(now)
         self._detect_position_changes(now)
         self.alerts.track(now, self.price)
@@ -336,6 +347,40 @@ class Engine:
                 self._bias_stats = {"por_horizonte": {}, "resumen": {"n": 0, "aciertos": 0, "cambios_totales": 0}}
         self.direction = {**out, "estadisticas": self._bias_stats, "validado": bias_validated(ROOT / "data" / "bias_report.json")}
 
+    def _build_setup(self, now: int, sb: dict | None = None) -> dict:
+        """Setup de setup.py (el MISMO para /api/prediction y para la decisión)."""
+        key_lv = lv.key_levels(self.series[60_000].arrays(), now)["levels"]
+        return stp.build_setup(self.direction, sb or self._bias_series(), self.price, now, key_lv,
+                               getattr(self, "_ctx_mag", None), self.cfg.fee_bps, self.cfg.slippage_bps)
+
+    def auto_size(self, entry: float, stop: float, tp1: float, tp2: float | None = None) -> dict:
+        """Tamaño automático: arriesga riesgo_pct % (prefs, 0.25-2) del saldo real; sin cuenta, por cada 100 USDT."""
+        a = self.account.public() if self.account is not None else {}
+        real = a.get("wallet") if a.get("status") == "ok" else None
+        sin = not real
+        bal = float(real) if real else 100.0
+        rp = float((self.advisor.prefs or {}).get("riesgo_pct", 1.0))
+        r = size_by_risk(bal, rp, entry, stop, self.cfg.fee_bps, self.cfg.slippage_bps,
+                         qty_step=1e-6 if sin else 0.001)      # sin cuenta es un cálculo hipotético: sin redondeo al lote
+        base = {"ok": False, "sin_cuenta": sin, "balance_usdt": round(bal, 2), "por_cada_usdt": 100.0 if sin else None,
+                "riesgo_pct": rp, "warnings": r.get("warnings", [])}
+        if not r.get("ok"):
+            return base
+        ev = evaluate(1.0, 1.0, r["side"], entry, stop, tp1, tp2 or tp1, self.cfg.fee_bps, self.cfg.slippage_bps)
+        rec = int(ev["rec_leverage"])
+        lev = max(1, min(int(r["leverage"]), rec))
+        margin = r["notional"] / lev
+        ev = evaluate(margin, lev, r["side"], entry, stop, tp1, tp2 or tp1, self.cfg.fee_bps, self.cfg.slippage_bps,
+                      available=None if sin else a.get("available"))
+        warns = list(r["warnings"]) + ([w for w in ev["warnings"] if w not in r["warnings"]])
+        return {**base, "ok": True, "qty": r["qty"], "qty_btc": r["qty"], "notional": r["notional"], "margen_usdt": round(margin, 2),
+                "apalancamiento": lev, "apalancamiento_max_rec": rec, "perdida_usdt": ev["loss_usdt"],
+                "ganancia_usdt": ev["gain1_usdt"], "ganancia_tp1_usdt": ev["gain1_usdt"], "ganancia_tp2_usdt": ev["gain2_usdt"] if tp2 else None,
+                "liq": ev["liq"], "warnings": warns}
+
+    def auto_size_setup(self, su: dict) -> dict:
+        return self.auto_size(su["entry"], su["stop"], su["tp1"], su.get("tp2"))
+
     def prediction(self, now: int | None = None) -> dict:
         """Setup de trading (setup.py) para dibujar en la gráfica; el formato viejo (cono) va en la clave "cono".
         Cada escenario se guarda (tabla predictions) para medir después si llegó al objetivo o al stop."""
@@ -348,9 +393,7 @@ class Engine:
         if not cono.get("disponible"):
             return cono
         cono["validado_real"] = bool(self.direction.get("validado"))
-        key_lv = lv.key_levels(self.series[60_000].arrays(), now)["levels"]
-        mg = getattr(self, "_ctx_mag", None)
-        out = stp.build_setup(self.direction, sb, self.price, now, key_lv, mg)
+        out = self._build_setup(now, sb)
         if not out.get("disponible"):
             return out
         out["validado_real"] = cono["validado_real"]
@@ -583,6 +626,7 @@ class Engine:
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
+            "decision": self.decision,
             "account": self.account_view(), "contexto": self.ctx,
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }

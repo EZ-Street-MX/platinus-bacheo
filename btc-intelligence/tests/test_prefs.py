@@ -35,10 +35,10 @@ def all_sigs(score, atr4h=500.0, price=100_000.0):
 # ---------- persistencia y validación ----------
 def test_prefs_persist_and_validate(tmp_path):
     p = tmp_path / "prefs.json"
-    assert pf.load(p) == {"estilo": "swing", "frecuencia": "normal"}      # valores por defecto
+    assert pf.load(p) == {"estilo": "swing", "frecuencia": "normal", "riesgo_pct": 1.0}      # valores por defecto
     pf.save(p, {"estilo": "scalp", "frecuencia": "activo"})
-    assert json.loads(p.read_text()) == {"estilo": "scalp", "frecuencia": "activo"}
-    assert pf.load(p) == {"estilo": "scalp", "frecuencia": "activo"}
+    assert json.loads(p.read_text()) == {"estilo": "scalp", "frecuencia": "activo", "riesgo_pct": 1.0}
+    assert pf.load(p) == {"estilo": "scalp", "frecuencia": "activo", "riesgo_pct": 1.0}
     for bad in ({"estilo": "x"}, {"frecuencia": 3}, {"api_key": "abc"}, [], "swing"):
         with pytest.raises(ValueError):
             pf.validate(bad)
@@ -52,7 +52,7 @@ def test_advisor_rereads_prefs_file(tmp_path):
     a.prefs_path = p
     pf.save(p, {"estilo": "scalp", "frecuencia": "activo"})
     a.update(0, 100_000, all_sigs(0.0), True, "")
-    assert a.prefs == {"estilo": "scalp", "frecuencia": "activo"} and a.enter == 0.22
+    assert a.prefs == {"estilo": "scalp", "frecuencia": "activo", "riesgo_pct": 1.0} and a.enter == 0.22
 
 
 def test_api_prefs(tmp_path, monkeypatch):
@@ -66,8 +66,11 @@ def test_api_prefs(tmp_path, monkeypatch):
         assert c.get("/api/prefs").json()["estilo"] == "swing"
         assert c.post("/api/prefs", json={"estilo": "scalp", "frecuencia": "activo"}).status_code == 200
         assert c.get("/api/prefs").json()["frecuencia"] == "activo"
-        assert json.loads((tmp_path / "prefs.json").read_text()) == {"estilo": "scalp", "frecuencia": "activo"}
+        assert json.loads((tmp_path / "prefs.json").read_text()) == {"estilo": "scalp", "frecuencia": "activo", "riesgo_pct": 1.0}
         assert c.post("/api/prefs", json={"estilo": "otro"}).status_code == 400
+        assert c.post("/api/prefs", json={"riesgo_pct": 5}).status_code == 400
+        assert c.post("/api/prefs", json={"riesgo_pct": 0.5}).json()["riesgo_pct"] == 0.5
+        assert c.get("/api/prefs").json()["estilo"] == "scalp"      # POST parcial conserva el resto
         assert c.post("/api/prefs", json={"clave": "secreta"}).status_code == 400
         assert c.post("/api/prefs", content=b"nope").status_code == 400
         assert c.get("/api/advisor").json()["current"].get("prefs", {}).get("estilo") in ("scalp", None)
@@ -90,12 +93,13 @@ def test_style_scale_swing_gt_intradia_gt_scalp(tmp_path):
         assert p["stop"] < p["entry"] < p["tp1"] <= p["tp2"]
 
 
-def test_small_move_is_refused_in_swing(tmp_path):
+def test_tp1_floor_is_adaptive_not_fixed_1pct(tmp_path):
+    """Sin mínimo fijo de 1 %: tp1 >= max(4 x costos ida y vuelta, 0.6 x ATR)."""
     a = adv(tmp_path, "swing", "activo")
-    s = all_sigs(0.6, atr4h=300.0)
-    s["4h"]["levels"]["resistances"] = [100_900.0]          # obstáculo a 0.9 % (> 1.2R con R = 2 ATR = 600)
-    r = a.update(0, 100_000, s, True, "")
-    assert r["action"] != "LONG" and any("menor a 1" in b for b in r["blocks"])
+    t = a.targets(100_000.0, 1, 300.0, {"atr": 100.0, "levels": {}})
+    assert t["tp1"] - 100_000 == pytest.approx(450.0)      # 1.5 R; el piso adaptativo (400 = 4 x 10 bps) no lo supera
+    t = a.targets(100_000.0, 1, 100.0, {"atr": 100.0, "levels": {}})
+    assert t["tp1"] - 100_000 == pytest.approx(400.0) and t["tp1_min_pct"] == pytest.approx(0.4)
 
 
 def test_min_stop_distance_is_noise_floor(tmp_path):
