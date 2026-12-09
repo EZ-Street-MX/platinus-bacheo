@@ -121,3 +121,10 @@
     con OLS sin filas RV ≤ 1e-12. Ningún empeoramiento; mejora significativa pero minúscula (BTC pinball cierre +0.004 %, máx/mín
     +0.013 %, Brier toque +0.012 %; ETH Brier +0.13 %, ECE 15m 0.0047→0.0022). Smear 21/221 → ~1.4: `sigma_pct`/`dist_sigma` ahora
     reales. Se corrigió `rangecast.fit` y se regeneró `validated/rangecast.json`. Guarda en vivo: `sigma_now` = None con tramo plano.
+36. **Auto-mejora v2: marca de ajuste + primer_paso semanal** (`btcintel/modelos.py`, `autotrain.py`, docs/research/automejora.md). Los
+    archivos de modelo llevan `fit_version` (rango=2 tras el fix RV=0; semáforo/primer_paso=1; ausente=1). `data/` solo manda sobre
+    `validated/` si su versión es la actual Y no es más antiguo que el validado; si no, se usa el validado y se escribe `reentreno` en
+    `data/automejora.json` (adelanta el próximo ciclo). Aplica en engine, `semaforo.cargar`, `primer_paso.cargar` y `autotrain.vigente`.
+    primer_paso entra al ciclo semanal: tabla + HAR (sin RV=0) con barras < holdout-1h; por celda (símbolo,horizonte) gate = IC95 por
+    días de dBrier, calibración holdout < 3 pp, ancla contra validado (+0.005) y rollback vía `vigilar_en_vivo`. `fiab_holdout` de lo
+    instalado es la del holdout de ~4 semanas (no la de 12 meses). `snapshot["automejora"].modelos.*` añade fuente/fit_version/ultima_decision.

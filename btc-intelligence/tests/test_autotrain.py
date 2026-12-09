@@ -159,7 +159,7 @@ def test_semaforo_sintetico_reemplaza_y_conserva(tmp_path, monkeypatch):
 def test_vista_y_activacion(tmp_path, monkeypatch):
     d = at.Dirs(tmp_path, tmp_path / "val")
     v = at.vista(d)
-    assert set(v) >= {"ultimo", "proximo", "modelos", "estado"} and set(v["modelos"]) == {"semaforo", "rango"}
+    assert set(v) >= {"ultimo", "proximo", "modelos", "estado"} and set(v["modelos"]) == {"semaforo", "rango", "primer_paso"}
     assert at.vista(d, activo=False)["estado"] == "apagado" and at.vista(d, entrenando=True)["estado"] == "entrenando"
     monkeypatch.setenv("BTCI_AUTOTRAIN", "0")
     assert not at.activo("real")

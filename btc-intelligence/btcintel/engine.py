@@ -128,14 +128,10 @@ class Engine:
                 self.volmodel = None
         except (OSError, ValueError):
             self.volmodel = None          # data/weights.json; build_signal lo usa solo si validado y fuente real
-        try:                                   # rango esperado: solo si data/rangecast.json está validado (usar=true, datos reales)
-            _rc = ROOT / "data" / "rangecast.json"          # local (regenerado) > validado versionado en el repo
-            if not _rc.exists():
-                _rc = Path(__file__).parent / "validated" / "rangecast.json"
-            self.rangecast = json.loads(_rc.read_text())
-            if not isinstance(self.rangecast, dict):
-                self.rangecast = None
-        except (OSError, ValueError):
+        try:                                   # rango esperado: data/ solo si es de la versión de ajuste actual y no más viejo que el validado
+            from .modelos import elegir
+            self.rangecast = elegir("rango")[0]
+        except Exception:  # noqa: BLE001
             self.rangecast = None
         self.automejora = None          # autotrain.AutoTrainer (lo asigna el servidor; None en sim/desactivado)
         self._rango: tuple[int, dict | None] = (0, None)
@@ -543,6 +539,8 @@ class Engine:
             plan["id"] = now
             try:
                 fb.plan_guardar(self.store.db, plan)        # persiste el plan (sobrevive reinicios) para medir su resultado
+                fb.ensure(self.store.db)
+                fb.prob_plan_registrar(self.store.db, plan)  # prob_tp1 mostrada -> calibración en vivo
             except Exception:  # noqa: BLE001
                 logging.getLogger("btcintel.engine").exception("no se pudo guardar el plan")
             plan["asistente"] = {"accion": self.decision.get("accion"), "fase": self.decision.get("fase")}
@@ -565,11 +563,13 @@ class Engine:
             fb.ensure(db)
             self._fb_ok = True
         fb.rango_registrar(db, now, self._rango[1], self._fb_fact)
+        fb.sem_registrar(db, now, self._sem[1])
         if now - getattr(self, "_fb_res_t", 0) >= 30_000:
             self._fb_res_t = now
             a1 = self.series[60_000].arrays()
             fb.rango_resolver(db, a1, now)
             fb.plan_resolver(db, a1, now)
+            fb.prob_resolver(db, a1, now)
             self._fb_fact = fb.rango_factores(db)
 
     def aprendizaje(self) -> dict:
@@ -803,14 +803,13 @@ class Engine:
     def recargar_modelos(self) -> None:
         """Tras un reemplazo de autotrain: vuelve a leer data/rangecast.json y data/semaforo.json (data/ manda sobre validated/)."""
         self._sem_cfg, self._sem, self._rango = None, (0, None), (0, None)
-        for p in (ROOT / "data" / "rangecast.json", Path(__file__).parent / "validated" / "rangecast.json"):
-            try:
-                d = json.loads(p.read_text())
-                if isinstance(d, dict):
-                    self.rangecast = d
-                    return
-            except (OSError, ValueError):
-                continue
+        from . import primer_paso as pp
+        from .modelos import elegir
+        pp._CACHE.clear()
+        try:
+            self.rangecast = elegir("rango")[0]
+        except Exception:  # noqa: BLE001
+            pass
 
     def automejora_vista(self) -> dict | None:
         try:
@@ -857,6 +856,9 @@ class Engine:
             return getattr(self, "_apr", None)
         try:
             self._apr = self.aprendizaje()
+            if self.automejora is not None:           # calibración en vivo rota => adelanta el reentreno (mismo gate, máx. 1/24 h)
+                from .modelos import pedir_desde_aprendizaje
+                pedir_desde_aprendizaje(self._apr)
         except Exception:  # noqa: BLE001 — nunca tumba el snapshot
             self._apr = None
         self._apr_t = now

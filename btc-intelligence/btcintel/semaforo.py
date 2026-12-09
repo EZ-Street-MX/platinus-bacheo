@@ -4,25 +4,16 @@ data/semaforo.json (local, regenerado con `python3 -m btcintel.ml.corto semaforo
 Solo velas 1m CERRADAS (se descarta la última, en curso); features causales."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import numpy as np
 
-from .config import ROOT
 
 MIN_BARS = 1450          # rv1440 / vol_rel necesitan 1 día de velas 1m
 
 
 def cargar() -> dict | None:
-    for p in (ROOT / "data" / "semaforo.json", Path(__file__).parent / "validated" / "semaforo.json"):
-        try:
-            d = json.loads(p.read_text())
-            if isinstance(d, dict) and d.get("simbolos"):
-                return d
-        except Exception:  # noqa: BLE001
-            continue
-    return None
+    """data/semaforo.json solo si su fit_version es la actual y no es más viejo que el validado (btcintel/modelos.py)."""
+    from .modelos import elegir
+    return elegir("semaforo")[0]
 
 
 def color(p: float, cortes: dict | None = None) -> str:

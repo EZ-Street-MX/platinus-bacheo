@@ -91,3 +91,59 @@ def test_rango_resuelve_con_t0_no_alineado(tmp_path):
     assert fb.rango_registrar(db, t0, rg) == 1
     assert fb.rango_resolver(db, _bars(t0=0), t0 + 3_600_000) == 1
     assert fb.rango_estado(db, "15m")["n"] == 1
+
+
+# ---- probabilidades mostradas (prob_tp1 del plan y semáforo) ----
+def _a1(n=40, t0=1_700_000_040_000, px=100.0, mov=None):
+    t = t0 + np.arange(n) * 60_000
+    o = np.full(n, px); h = o + 0.1; l = o - 0.1; c = o.copy()
+    for i, (hh, ll) in (mov or {}).items():
+        h[i], l[i] = hh, ll
+    return {"t": t, "o": o, "h": h, "l": l, "c": c}
+
+
+T0 = 1_700_000_040_000 - 60_000 + 25_000          # no alineado al minuto: la 1ª vela completa es 1_700_000_040_000
+
+
+def test_tp1_primero_t0_no_alineado():
+    a = _a1(mov={3: (101.0, 99.9)})
+    assert fb.resolver_tp1(a, T0, T0 + 600_000, 1, 101.0, 99.0, 1_800_000) == (1, "tp1")
+
+
+def test_tp1_stop_primero_y_misma_vela_cuenta_stop():
+    assert fb.resolver_tp1(_a1(mov={2: (100.1, 98.9)}), T0, T0 + 600_000, 1, 101.0, 99.0, 1_800_000) == (0, "stop")
+    assert fb.resolver_tp1(_a1(mov={2: (101.1, 98.9)}), T0, T0 + 600_000, 1, 101.0, 99.0, 1_800_000) == (0, "stop")
+    assert fb.resolver_tp1(_a1(mov={2: (100.1, 98.9)}), T0, T0 + 600_000, -1, 99.0, 101.0, 1_800_000) == (1, "tp1")
+
+
+def test_tp1_ninguno_y_abierto_y_vela_en_curso():
+    a = _a1()
+    assert fb.resolver_tp1(a, T0, T0 + 10 * 60_000, 1, 101.0, 99.0, 900_000) is None            # horizonte sin vencer
+    assert fb.resolver_tp1(a, T0, T0 + 20 * 60_000, 1, 101.0, 99.0, 900_000) == (0, "ninguno")
+    a2 = _a1(mov={5: (101.5, 99.9)})                                                            # vela 5 aún en curso: no cuenta
+    assert fb.resolver_tp1(a2, T0, a2["t"][5] + 30_000, 1, 101.0, 99.0, 900_000) is None
+
+
+def test_semaforo_resuelve_con_t0_no_alineado():
+    a = _a1(n=40, mov={3: (100.6, 99.95)})
+    t0 = a["t"][0] - 20_000                                                                     # alinea hacia arriba: vela 0
+    assert fb.resolver_sem(a, t0, t0 + 14 * 60_000, 0.5) is None                                # aún no vence
+    assert fb.resolver_sem(a, t0, t0 + 16 * 60_000, 0.5) == 1
+    assert fb.resolver_sem(a, t0, t0 + 16 * 60_000, 0.9) == 0
+
+
+def test_persistencia_y_calibracion_descalibrado():
+    db = sqlite3.connect(":memory:")
+    fb.ensure(db); fb.ensure(db)
+    plan = {"disponible": True, "t": T0, "prob_tp1": {"prob": 0.7, "horizonte_min": 15},
+            "escenarios": [{"dir": 1, "tipo": "mercado", "entry": 100.0, "tp1": 101.0, "stop": 99.0}]}
+    assert fb.prob_plan_registrar(db, plan) == 1 and fb.prob_plan_registrar(db, plan) == 0
+    assert fb.prob_resolver(db, _a1(mov={3: (101.0, 99.9)}), T0 + 600_000) == 1
+    assert db.execute("SELECT y FROM fb_prob").fetchone()[0] == 1
+    ok = [(0.7, int(i % 10 < 7)) for i in range(150)]
+    assert fb.calibracion(ok)["estado"] == "calibrado"
+    rota = fb.calibracion([(0.8, int(i % 10 < 4)) for i in range(150)])                         # prometía 80 %, cumple 40 %
+    assert rota["estado"] == "descalibrado" and rota["mostrar"] is False
+    assert fb.calibracion(ok[:50])["estado"] == "aprendiendo 50/100"
+    assert fb.reentreno_pedido({"tp1": rota, "sem": fb.calibracion(ok)}) == {"pedir": True, "modelos": ["primer_paso"]}
+    assert "calibracion" in fb.aprendizaje(db)

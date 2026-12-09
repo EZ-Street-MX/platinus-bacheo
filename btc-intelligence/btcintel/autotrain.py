@@ -28,11 +28,13 @@ from pathlib import Path
 import numpy as np
 
 from .config import ROOT
+from .modelos import FIT_VERSION, fit_version, local_valido, ts_modelo
 
 log = logging.getLogger("btcintel.autotrain")
 
 VISION = "https://data.binance.vision/data/futures/um"
 SYMBOLS = ("BTCUSDT", "ETHUSDT")
+MODELOS = ("semaforo", "rango", "primer_paso")
 SEMANA_S = 7 * 86400
 REINTENTO_S = 6 * 3600
 EDAD_MAX_DIAS = 35               # modelo más viejo => entrenar al arrancar
@@ -76,8 +78,9 @@ class Dirs:
         self.hist = self.data / "models_hist"
         self.estado = self.data / "automejora.json"
         self.validated = Path(validated or Path(__file__).parent / "validated")
-        self.archivo = {"semaforo": self.data / "semaforo.json", "rango": self.data / "rangecast.json"}
-        self.repo = {"semaforo": self.validated / "semaforo.json", "rango": self.validated / "rangecast.json"}
+        self.archivo = {"semaforo": self.data / "semaforo.json", "rango": self.data / "rangecast.json", "primer_paso": self.data / "primer_paso.json"}
+        self.repo = {"semaforo": self.validated / "semaforo.json", "rango": self.validated / "rangecast.json",
+                     "primer_paso": self.validated / "primer_paso.json"}
 
 
 # ------------------------------------------------------------------ descarga
@@ -423,12 +426,14 @@ def _escribir(p: Path, obj: dict) -> None:
 
 
 def vigente(d: Dirs, modelo: str) -> dict | None:
-    """Lo que usa el motor: data/ si existe y es válido, si no el versionado en el repo (solo lectura)."""
-    for p in (d.archivo[modelo], d.repo[modelo]):
-        v = _leer(p)
-        if v and v.get("simbolos"):
-            return v
-    return None
+    """Lo que usa el motor: data/ si existe, es de la versión de ajuste actual y no es más viejo que el validado (modelos.local_valido);
+    si no, el versionado en el repo (solo lectura)."""
+    rep_ = _leer(d.repo[modelo])
+    rep_ = rep_ if rep_ and rep_.get("simbolos") else None
+    loc = _leer(d.archivo[modelo])
+    if loc and loc.get("simbolos") and local_valido(modelo, loc, rep_)[0]:
+        return loc
+    return rep_
 
 
 def archivar(d: Dirs, modelo: str, ts: float | None = None) -> Path | None:
@@ -503,7 +508,7 @@ def _version_modelo(modelo: str, m: dict | None) -> tuple[str | None, str | None
     if not m:
         return None, None
     at = m.get("autotrain") or {}
-    f = m.get("fecha") if modelo == "semaforo" else (_iso(m["generado"])[:10] if m.get("generado") else None)
+    f = m.get("fecha") if modelo != "rango" else (_iso(m["generado"])[:10] if m.get("generado") else None)
     return at.get("version") or f, f
 
 
@@ -511,16 +516,11 @@ def edad_dias(d: Dirs, ahora: float | None = None) -> float | None:
     """Edad del modelo vigente más viejo (semáforo/rangecast) en días; None si no hay."""
     ahora = ahora or time.time()
     out = []
-    for mod in ("semaforo", "rango"):
+    for mod in MODELOS:
         v = vigente(d, mod)
         if not v:
             continue
-        ts = v.get("generado") if mod == "rango" else None
-        if ts is None and v.get("fecha"):
-            try:
-                ts = datetime.strptime(v["fecha"], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
-            except ValueError:
-                ts = None
+        ts = ts_modelo(v)
         if ts:
             out.append((ahora - ts) / 86400)
     return max(out) if out else None
@@ -536,6 +536,11 @@ def _ult_ms(m: dict | None, modelo: str) -> int:
         return int(at["entrenado_hasta_ms"])
     if modelo == "semaforo":
         return max([v.get("ult_vela_ms", 0) for v in (m.get("simbolos") or {}).values()] or [0])
+    if modelo == "primer_paso":
+        try:
+            return int(datetime.strptime(m["entrenado_hasta"], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
+        except (KeyError, TypeError, ValueError):
+            return 0
     return int((m.get("generado") or 0) * 1000)
 
 
@@ -595,6 +600,7 @@ def _entrenar_semaforo(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict
             if k in limpio:
                 nuevo[k] = limpio[k]
         ver = time.strftime("%Y%m%d", time.gmtime(ahora))
+        nuevo["fit_version"] = FIT_VERSION["semaforo"]
         nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "simbolos_actualizados": acept, "instalado": "candidato evaluado (sin reajuste final)",
                               "entrenado_hasta_ms": corte, "datos_hasta_ms": fin_ms, "vigilar": True}
         archivar(d, "semaforo", ahora)
@@ -666,7 +672,7 @@ def _entrenar_rango(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict:
     if acept:
         ver = time.strftime("%Y%m%d", time.gmtime(ahora))
         nuevo.update(usar=any(v.get("usar") for dd in nuevo["simbolos"].values() for v in dd.values()), datos_reales=True,
-                     generado=int(ahora), motivo="validado (autotrain)")
+                     generado=int(ahora), motivo="validado (autotrain)", fit_version=FIT_VERSION["rango"])
         nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "actualizados": acept, "instalado": "candidato evaluado (sin reajuste final)",
                               "entrenado_hasta_ms": corte, "datos_hasta_ms": fin_ms, "vigilar": True}
         archivar(d, "rango", ahora)
@@ -674,6 +680,124 @@ def _entrenar_rango(d: Dirs, datos: dict, hold_ms: int, ahora: float) -> dict:
         fin.update(reemplazado=True, version=ver, motivo=f"{len(acept)} de {len(det)} horizontes actualizados" + (f"; rechazados: {rech[0]} (+{len(rech) - 1})" if rech else ""))
     else:
         fin["motivo"] = f"ninguno de {len(det)} horizontes pasa el gate: {rech[0] if rech else 'sin candidatos'}"
+    return fin
+
+
+MIN_DIAS_PP = 14                 # primer_paso: días distintos mínimos del holdout para que el IC valga
+TOL_BRIER_PP = 0.003             # primer_paso: sin IC, Brier cand <= vig + tolerancia
+TOL_ANCLA_BRIER_PP = 0.005       # primer_paso: ancla (tolerancia TOTAL) contra validated/primer_paso.json
+MAX_ERR_PP = 3.0                 # = primer_paso.MAX_ERR_PP: si la fiabilidad del holdout >= 3 pp la tabla daría prob=None
+
+
+def decidir_primer_paso(cand: dict | None, vig: dict | None, ic: dict | None = None, ancla: tuple | None = None) -> tuple[bool, str]:
+    """Una celda (símbolo, horizonte) de primer_paso. cand/vig: {brier, err_pp, n_dias}. Reemplaza solo si el candidato: tiene evidencia
+    (>= MIN_DIAS_PP días), calibra < MAX_ERR_PP en el holdout, NO es peor con significancia (IC95 por días de dBrier no queda > 0) y no se
+    aleja del ancla (validado) en su ventana ciega. vig=None (vigente vio el holdout o no existe) => decide el ancla."""
+    if not cand:
+        return False, "sin candidato"
+    if cand["n_dias"] < MIN_DIAS_PP:
+        return False, f"solo {cand['n_dias']} días de holdout (< {MIN_DIAS_PP}): sin evidencia, se conserva"
+    why = []
+    if cand["err_pp"] >= MAX_ERR_PP:
+        why.append(f"calibración holdout {cand['err_pp']} pp >= {MAX_ERR_PP}")
+    if vig is not None:
+        if ic and ic.get("d_brier"):
+            if ic["d_brier"][0] > 0:
+                why.append(f"Brier significativamente peor (dBrier IC95 [{ic['d_brier'][0]:+.4f}, {ic['d_brier'][1]:+.4f}])")
+        elif cand["brier"] > vig["brier"] + TOL_BRIER_PP:
+            why.append(f"Brier {cand['brier']:.4f} > vigente {vig['brier']:.4f} + {TOL_BRIER_PP}")
+    if ancla:
+        c, a = ancla
+        if c["brier"] > a["brier"] + TOL_ANCLA_BRIER_PP:
+            why.append(f"Brier {c['brier']:.4f} se aleja del validado {a['brier']:.4f} (ancla +{TOL_ANCLA_BRIER_PP})")
+    return (not why), "; ".join(why) or ("Brier no peor con significancia y calibrado" if vig is not None else "decide el ancla: calibrado y dentro de tolerancia")
+
+
+def _mes_ms(fecha: str | None) -> int:
+    try:
+        return int(datetime.strptime(fecha, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _entrenar_primer_paso(d: Dirs, datos: dict, hold_ms: int, ahora: float, inicio_dias: int | None = None) -> dict:
+    """Recalibra la tabla de primer paso (research/primer_paso_bt.py; HAR sin filas RV=0) con barras < holdout - 1 h y la evalúa en el
+    holdout. Mismo gate que rango por celda (símbolo, horizonte): IC por bloques-día de dBrier vs vigente, ancla en la ventana ciega del
+    validado, calibración < 3 pp. Se instala EXACTAMENTE la celda evaluada (tabla + HAR). Si el vigente ya vio el holdout, decide el ancla."""
+    from .research import primer_paso_bt as ppb
+    kw = {} if inicio_dias is None else {"inicio_dias": inicio_dias}
+    vig = vigente(d, "primer_paso")
+    fin = {"reemplazado": False, "motivo": "", "brier_holdout": None}
+    syms = [s for s in datos if len(datos[s]["t"]) > 60 * 24 * 100]
+    if not syms:
+        fin["motivo"] = "datos insuficientes"
+        return fin
+    corte = hold_ms - 3_600_000
+    ancla_m = _leer(d.repo["primer_paso"])
+    vio = _ult_ms(vig, "primer_paso") > hold_ms
+    fin_ms = min(int(datos[s]["t"][-1]) for s in syms)
+    nuevo = json.loads(json.dumps(vig)) if vig else None
+    det, acept, rech = {}, [], []
+    for s in syms:
+        a = datos[s]
+        cand = ppb.tabla_candidata(_recorte(a, corte), corte, **kw)
+        if not cand:
+            rech.append(f"{s}: datos insuficientes para la tabla")
+            continue
+        _, org = ppb.origenes(a, hold_ms)
+        if not len(org["t"]):
+            continue
+        vs = ((vig or {}).get("simbolos") or {}).get(s)
+        am = ((ancla_m or {}).get("simbolos") or {}).get(s)
+        desde_a = max(hold_ms, _mes_ms(((ancla_m or {}).get("holdout") or [None, None])[1]))
+        for H in cand["H"]:
+            msc = ppb.muestras_tabla(a, org, cand, int(H))
+            if msc is None:
+                continue
+            mc = ppb.metricas_muestras(msc)
+            msv = ppb.muestras_tabla(a, org, vs, int(H)) if (vs and not vio) else None
+            mv = ppb.metricas_muestras(msv) if msv is not None else None
+            ic = None
+            if msv is not None and len(msv["t"]) == len(msc["t"]):
+                ic = ic_bloques(msc["t"], lambda i, c=msc["bo"], v=msv["bo"]: float(c[i].mean() - v[i].mean()))
+                ic = {"d_brier": ic} if ic else None
+            anc = None
+            msa = ppb.muestras_tabla(a, org, am, int(H)) if am else None
+            if msa is not None and fin_ms - desde_a >= ANCLA_MIN_DIAS * DIA_MS:
+                mk = msc["t"] >= desde_a
+                if len(msa["t"]) == len(msc["t"]) and mk.any():
+                    anc = (ppb.metricas_muestras(msc, mk), ppb.metricas_muestras(msa, mk))
+            ok, why = decidir_primer_paso(mc, mv, ic, anc)
+            det[f"{s} {H}"] = {"candidato": mc, "vigente": mv, "ok": ok, "motivo": why, "ic95": ic, "vigente_vio_holdout": vio,
+                               "ancla": {"candidato": anc[0], "validado": anc[1]} if anc else None}
+            if ok:
+                ent = cand["H"][H]
+                ppb.calibrar_holdout(ent, msc)
+                if nuevo is None:
+                    nuevo = {"version": 1, "k_grid": list(ppb.K_GRID), "horizontes_min": list(ppb.HS), "simbolos": {}}
+                sd = nuevo.setdefault("simbolos", {}).setdefault(s, {"H": {}, "har": {}})
+                sd["H"][H], sd.setdefault("har", {})[H] = ent, cand["har"][H]
+                acept.append(f"{s} {H}")
+            else:
+                rech.append(f"{s} {H}: {why}")
+    ref = det.get("BTCUSDT 60") or next(iter(det.values()), None)
+    if ref:
+        fin["brier_holdout"] = (ref["candidato"] or {}).get("brier")
+        fin["brier_holdout_vigente"] = (ref["vigente"] or {}).get("brier")
+    fin["detalle"] = det
+    if acept:
+        ver = time.strftime("%Y%m%d", time.gmtime(ahora))
+        nuevo.update(fecha=time.strftime("%Y-%m-%d", time.gmtime(ahora)), entrenado_hasta=time.strftime("%Y-%m-%d", time.gmtime(corte / 1000)),
+                     holdout=[time.strftime("%Y-%m-%d", time.gmtime(hold_ms / 1000)), time.strftime("%Y-%m-%d", time.gmtime(fin_ms / 1000))],
+                     fit_version=FIT_VERSION["primer_paso"], criterio_calibracion_ok=True)
+        nuevo["autotrain"] = {"version": ver, "holdout_desde": _iso(hold_ms / 1000), "actualizados": acept, "instalado": "candidato evaluado (sin reajuste final)",
+                              "entrenado_hasta_ms": corte, "datos_hasta_ms": fin_ms, "vigilar": True,
+                              "nota": "celdas no actualizadas conservan su entrenamiento anterior; fiab_holdout de las actualizadas = holdout de ~4 semanas"}
+        archivar(d, "primer_paso", ahora)
+        _escribir(d.archivo["primer_paso"], nuevo)
+        fin.update(reemplazado=True, version=ver, motivo=f"{len(acept)} de {len(det)} celdas actualizadas" + (f"; rechazadas: {rech[0]} (+{len(rech) - 1})" if rech else ""))
+    else:
+        fin["motivo"] = f"ninguna de {len(det)} celdas pasa el gate: {rech[0] if rech else 'sin candidatos'}"
     return fin
 
 
@@ -688,7 +812,7 @@ def vigilar_en_vivo(d: Dirs, datos: dict, st: dict | None = None, B: int = BOOT_
     empeorar significativamente se deja de vigilar. Devuelve {modelo: {...}} con lo hecho."""
     out = {}
     fin_ms = min(int(a["t"][-1]) for a in datos.values()) if datos else 0
-    for modelo in ("semaforo", "rango"):
+    for modelo in MODELOS:
         inst = _leer(d.archivo[modelo])
         at = (inst or {}).get("autotrain") or {}
         hs = sorted((d.hist / modelo).glob("*.json"))
@@ -715,6 +839,22 @@ def vigilar_en_vivo(d: Dirs, datos: dict, st: dict | None = None, B: int = BOOT_
                         n += 1
                         peor += ic["d_auc"][1] < 0
                         mejor += ic["d_auc"][0] > 0
+            elif modelo == "primer_paso":
+                from .research import primer_paso_bt as ppb
+                for celda in at.get("actualizados") or []:
+                    sym, H = celda.split()
+                    vn, vp = (inst.get("simbolos") or {}).get(sym), (prev.get("simbolos") or {}).get(sym)
+                    if not vn or not vp or sym not in datos:
+                        continue
+                    _, org = ppb.origenes(datos[sym], desde)
+                    sn, sp = ppb.muestras_tabla(datos[sym], org, vn, int(H)), ppb.muestras_tabla(datos[sym], org, vp, int(H))
+                    if sn is None or sp is None or len(sn["t"]) != len(sp["t"]):
+                        continue
+                    r = ic_bloques(sn["t"], lambda i, sn=sn, sp=sp: float(sn["bo"][i].mean() - sp["bo"][i].mean()), B)
+                    if r:
+                        n += 1
+                        peor += r[0] > 0
+                        mejor += r[1] < 0
             else:
                 from . import rangecast as rc
                 blks = {s: rc.blocks({k: datos[s][k] for k in ("t", "h", "l", "c")}) for s in datos}
@@ -782,6 +922,10 @@ def ciclo(d: Dirs | None = None, symbols=SYMBOLS, fetch=fetch_http, ahora: float
         else:
             mods["semaforo"] = _entrenar_semaforo(d, datos, hold_ms, ahora)
         mods["rango"] = _entrenar_rango(d, datos, hold_ms, ahora)
+        try:
+            mods["primer_paso"] = _entrenar_primer_paso(d, datos, hold_ms, ahora)
+        except Exception as e:  # noqa: BLE001 — un fallo de primer_paso no pierde lo ya instalado de rango/semáforo
+            mods["primer_paso"] = {"reemplazado": False, "motivo": f"error: {type(e).__name__}: {e}"}
         for k, v in mods.items():
             ver, fecha = _version_modelo(k, vigente(d, k))
             if not v.get("reemplazado"):
@@ -790,6 +934,7 @@ def ciclo(d: Dirs | None = None, symbols=SYMBOLS, fetch=fetch_http, ahora: float
             v["evaluado"] = _iso(ahora)
             _log(st, f"{k}: {'REEMPLAZADO' if v.get('reemplazado') else 'conservado'}: {v.get('motivo', '')[:200]}")
         st["modelos"] = mods
+        st.pop("reentreno", None)                     # pedido por el motor (modelos.pedir_reentreno): cumplido en este ciclo
         st.update(estado="sin red" if rep["sin_red"] else "al día", ultimo=_iso(ahora), ultimo_ts=ahora,
                   proximo_ts=ahora + (REINTENTO_S if rep["sin_red"] else SEMANA_S), datos_hasta=_iso(fin_ms / 1000))
     except Exception as e:  # noqa: BLE001 — no rompe nada: registra y reintenta
@@ -801,16 +946,37 @@ def ciclo(d: Dirs | None = None, symbols=SYMBOLS, fetch=fetch_http, ahora: float
     return st
 
 
+def fuente_modelo(d: Dirs, modelo: str) -> tuple[dict | None, str | None, str]:
+    """(modelo en uso, 'data'|'validado'|None, motivo) con la misma regla que el motor (modelos.local_valido)."""
+    val = _leer(d.repo[modelo])
+    val = val if val and val.get("simbolos") else None
+    loc = _leer(d.archivo[modelo])
+    if loc and loc.get("simbolos"):
+        ok, why = local_valido(modelo, loc, val)
+        if ok:
+            return loc, "data", why
+    else:
+        why = "sin archivo local"
+    return val, ("validado" if val else None), why
+
+
 def vista(d: Dirs, activo: bool = True, entrenando: bool = False) -> dict:
-    """snapshot["automejora"] (compacto, sin detalle por horizonte)."""
+    """snapshot["automejora"] (compacto, sin detalle por horizonte): por modelo qué versión se usa (fuente data/validado, fit_version,
+    fecha) y la última decisión del autotrain."""
     st = leer_estado(d)
     mods = {}
-    for k in ("semaforo", "rango"):
+    for k in MODELOS:
         v = dict(st.get("modelos", {}).get(k) or {})
         v.pop("detalle", None)
+        m, fuente, why = fuente_modelo(d, k)
+        ver, fecha = _version_modelo(k, m)
         if not v:
-            ver, fecha = _version_modelo(k, vigente(d, k))
-            v = {"version": ver, "fecha": fecha, "reemplazado": False, "motivo": "aún sin evaluar"}
+            v = {"reemplazado": False, "motivo": "aún sin evaluar"}
+        v.update(version=ver, fecha=fecha, fuente=fuente, fit_version=fit_version(m) if m else None)
+        v["fit_version_requerida"] = FIT_VERSION[k]
+        v["local_ignorado"] = None if fuente == "data" or why == "sin archivo local" else why
+        v["ultima_decision"] = {"decision": "reemplazado" if v.get("reemplazado") else "conservado", "motivo": v.get("motivo"), "evaluado": v.get("evaluado")}
+        v["reentreno_pedido"] = (st.get("reentreno") or {}).get(k)
         v["versiones_guardadas"] = len(versiones(d, k))
         mods[k] = v
     estado = "entrenando" if entrenando else ("apagado" if not activo else ("al día" if st.get("estado") == "entrenando" else st.get("estado", "al día")))
@@ -901,7 +1067,7 @@ def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="btcintel.autotrain")
     ap.add_argument("--ciclo", action="store_true")
-    ap.add_argument("--rollback", choices=["semaforo", "rango"])
+    ap.add_argument("--rollback", choices=list(MODELOS))
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if a.rollback:

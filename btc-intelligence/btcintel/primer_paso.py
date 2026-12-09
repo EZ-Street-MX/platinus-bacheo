@@ -46,7 +46,17 @@ def _interp_tabla(tab, kgrid, ka: float, kb: float) -> float:
 
 
 def cargar(path: Path | None = None) -> dict | None:
-    p = Path(path or TABLA)
+    """Sin `path`: data/primer_paso.json (autotrain) solo si su fit_version es la actual y no es más viejo que el validado; si no,
+    btcintel/validated/primer_paso.json (btcintel/modelos.py). Con `path`: ese archivo tal cual."""
+    if path is None:
+        if "auto" not in _CACHE:
+            try:
+                from .modelos import elegir
+                _CACHE["auto"] = elegir("primer_paso")[0]
+            except Exception:  # noqa: BLE001
+                _CACHE["auto"] = None
+        return _CACHE["auto"]
+    p = Path(path)
     if p not in _CACHE:
         try:
             _CACHE[p] = json.loads(p.read_text())

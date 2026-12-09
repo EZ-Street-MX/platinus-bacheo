@@ -273,6 +273,11 @@ function renderLearn() {
   const parts = [], r = a.rango?.["1h"], p = a.plan;
   if (r && r.n) parts.push(`Rango 1h: el precio quedó dentro ${Math.round((r.cobertura_reciente || 0) * r.n)}/${r.n} veces${r.factor && Math.abs(r.factor - 1) > 0.02 ? ` · ajuste ×${r.factor.toFixed(2)}` : ""}`);
   if (p) parts.push(p.n >= 30 ? `Planes: ${p.aciertos ?? "—"}/${p.n} ganadores${p.exp_R != null ? ` · ${p.exp_R >= 0 ? "+" : ""}${p.exp_R.toFixed(2)} R prom.` : ""}` : `Planes: aprendiendo ${p.n || 0}/30`);
+  const cl = (k, nom) => { const c = a.calibracion?.[k]; if (!c) return;
+    if (c.estado === "descalibrado") parts.push(`${nom}: en revisión (no se cumplía lo prometido, reentrenando)`);
+    else if (c.n < 100) parts.push(`${nom}: aprendiendo ${c.n}/100`);
+    else parts.push(`${nom}: acertó ${c.aciertos} de ${c.n} (prometía ~${Math.round(c.prob_media * 100)} %)`); };
+  cl("tp1", "Prob. objetivo antes que stop"); cl("sem", "Semáforo");
   el.hidden = !parts.length; el.textContent = parts.length ? "Aprende de sus resultados · " + parts.join(" · ") : "";
 }
 
@@ -747,9 +752,10 @@ function semChip(r) {
   const c = r && SEM[r.color]; if (!c) return "";
   return `<div class="pc-chips"><span class="chip ${c[0]}">${c[1]} ${esc(c[2](r))}</span></div>`;
 }
+function calOk(k) { return (state.snap?.aprendizaje?.calibracion?.[k]?.estado) !== "descalibrado"; }   // false = % que no se cumple: se oculta
 function semDet(r) {
   if (!r || !SEM[r.color]) return "";
-  return `<p class="pc-sub small">Recorrido a 15 min: prob. calibrada de que el rango supere ${(+r.umbral_pct).toFixed(2)} %: <b>${Math.round(r.prob * 100)} %</b> · rango esperado ~${(+r.rango_esp_pct).toFixed(2)} % · validación fuera de muestra: ${r.n_oos} casos (hasta ${esc(r.oos_hasta || "—")}), AUC ${r.auc_oos ? (+r.auc_oos).toFixed(2) : "—"}. No indica dirección.</p>`;
+  return `<p class="pc-sub small">Recorrido a 15 min: prob. calibrada de que el rango supere ${(+r.umbral_pct).toFixed(2)} %: <b>${calOk("sem") ? Math.round(r.prob * 100) + " %" : "en revisión"}</b> · rango esperado ~${(+r.rango_esp_pct).toFixed(2)} % · validación fuera de muestra: ${r.n_oos} casos (hasta ${esc(r.oos_hasta || "—")}), AUC ${r.auc_oos ? (+r.auc_oos).toFixed(2) : "—"}. No indica dirección.</p>`;
 }
 function planRender() {
   const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
@@ -767,7 +773,7 @@ function planRender() {
   const gp = da && bu ? `Desde el precio de ahora: ganas ${dm(da.gana_tp1_pct)} si sale bien · pierdes ${dm(da.pierde_stop_pct)} si sale mal`
     : da ? `Desde el precio de ahora: ganas ${pctS(da.gana_tp1_pct)} si sale bien · pierdes ${pctS(-da.pierde_stop_pct)} si sale mal`
     : bu ? `Ganas ${md(bu.ganancia_usdt)} si sale bien · pierdes ${md(bu.perdida_usdt)} si sale mal${bu.sin_cuenta ? ` <small class="muted">(con 100 USDT)</small>` : ""}` : `Ganas ${rrb.toFixed(1)} por cada 1 que arriesgas`;
-  const pt = (da && da.prob_tp1) || null, ptTxt = pt && pt.prob != null ? `<p class="pc-gp muted small">Prob. de tocar objetivo 1 antes que el stop (próx. ${pt.horizonte_min} min): <b>${Math.round(pt.prob * 100)} %</b> · histórico calibrado, error ±${fmt(pt.calibracion_error_pp, 0)} pp <span title="${esc(pt.fuente || "")}">(no predice la dirección)</span></p>` : "";
+  const pt = (da && da.prob_tp1) || null, ptTxt = pt && pt.prob != null ? `<p class="pc-gp muted small">Prob. de tocar objetivo 1 antes que el stop (próx. ${pt.horizonte_min} min): <b>${calOk("tp1") ? Math.round(pt.prob * 100) + " %" : "en revisión"}</b> · histórico calibrado, error ±${fmt(pt.calibracion_error_pp, 0)} pp <span title="${esc(pt.fuente || "")}">(no predice la dirección)</span></p>` : "";
   const fu = p.fuertes || {}, fuTxt = `Piso importante: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "no hay cerca"}</b> · Techo importante: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "no hay cerca"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin" : ""}`;
   el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>

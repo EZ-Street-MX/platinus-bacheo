@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS fb_plan(id INTEGER PRIMARY KEY AUTOINCREMENT, plan_id
     tipo TEXT, hora INTEGER, s REAL, f REAL, entry REAL, stop REAL, tp1 REAL, tp2 REAL, trigger REAL, rr1 REAL, rr2 REAL,
     costo_bps REAL, resultado TEXT, r_net REAL, mfe REAL, mae REAL, t_open INTEGER, t_res INTEGER);
 CREATE INDEX IF NOT EXISTS ix_fbp ON fb_plan(plan_id);
+CREATE TABLE IF NOT EXISTS fb_prob(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, t INTEGER, prob REAL, dir INTEGER, entry REAL,
+    tp1 REAL, stop REAL, umbral_pct REAL, horiz_ms INTEGER, y INTEGER, resultado TEXT, t_res INTEGER);
+CREATE INDEX IF NOT EXISTS ix_fbq ON fb_prob(kind, t);
 """
 
 
@@ -221,6 +224,145 @@ def plan_resolver(db, a1: dict, now: int) -> int:
     return n
 
 
+# ------------------------------------------------------------------ probabilidades mostradas: prob_tp1 del plan y semáforo
+# kind='tp1': P(tocar tp1 antes que stop) del plan (solo planes a mercado; límite/condicional no empiezan en el precio mostrado).
+# kind='sem': P(rango 15m >= umbral) del semáforo. y=1/0, y=-1 = hueco de datos (no cuenta).
+N_MIN_CAL = 100               # resueltas mínimas para juzgar calibración
+N_MIN_BIN = 20                # muestra mínima por bin para poder declarar "descalibrado"
+VENT_CAL = 300                # solo las últimas N resueltas cuentan (permite recuperarse tras reentrenar)
+BINS_CAL = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0001)
+ESPACIO_SEM_MS = 900_000
+KINDS = ("tp1", "sem")
+
+
+def prob_plan_registrar(db, plan: dict | None) -> int:
+    """Guarda plan["prob_tp1"] (prob, tp1, stop, lado, horizonte, t) del escenario principal si es a mercado. Idempotente por t."""
+    pt = (plan or {}).get("prob_tp1")
+    escs = (plan or {}).get("escenarios") or []
+    if not plan or not plan.get("disponible") or not pt or pt.get("prob") is None or not escs:
+        return 0
+    e = escs[0]
+    if e.get("tipo") != "mercado" or e.get("trigger") is not None or not e.get("dir"):
+        return 0
+    t = int(plan.get("t") or plan.get("id") or 0)
+    if db.execute("SELECT 1 FROM fb_prob WHERE kind='tp1' AND t=?", (t,)).fetchone():
+        return 0
+    db.execute("INSERT INTO fb_prob(kind,t,prob,dir,entry,tp1,stop,horiz_ms) VALUES('tp1',?,?,?,?,?,?,?)",
+               (t, float(pt["prob"]), int(e["dir"]), float(e["entry"]), float(e["tp1"]), float(e["stop"]),
+                int(pt.get("horizonte_min") or 60) * 60_000))
+    db.commit()
+    return 1
+
+
+def sem_registrar(db, now: int, sem: dict | None) -> int:
+    """Guarda la prob del semáforo (espaciado 15 min)."""
+    if not sem or sem.get("prob") is None or sem.get("umbral_pct") is None:
+        return 0
+    last = db.execute("SELECT MAX(t) FROM fb_prob WHERE kind='sem'").fetchone()[0]
+    if last is not None and now - last < ESPACIO_SEM_MS:
+        return 0
+    hm = int(sem.get("horizonte_min") or 15) * 60_000
+    db.execute("INSERT INTO fb_prob(kind,t,prob,umbral_pct,horiz_ms) VALUES('sem',?,?,?,?)", (int(now), float(sem["prob"]), float(sem["umbral_pct"]), hm))
+    db.commit()
+    return 1
+
+
+def resolver_tp1(a1: dict, t0: int, now: int, d: int, tp1: float, stop: float, hm: int) -> tuple[int, str] | None:
+    """(y, 'tp1'|'stop'|'ninguno') con velas 1m CERRADAS posteriores a t0 y dentro del horizonte; None = aún abierto; (-1,'hueco').
+    t0 no alineado: primera vela completa = (t0//60000+1)*60000. Misma vela toca ambos -> stop (conservador)."""
+    t, h, l = np.asarray(a1["t"]), np.asarray(a1["h"]), np.asarray(a1["l"])
+    first = (t0 // 60_000 + 1) * 60_000
+    last = (t0 + hm) // 60_000 * 60_000 - 60_000              # última vela 1m dentro del horizonte
+    i0 = int(np.searchsorted(t, first))
+    i1 = int(np.searchsorted(t, min(last, now - 60_000), side="right"))   # solo velas cerradas (t+60s <= now)
+    for j in range(i0, i1):
+        s_hit = (l[j] <= stop) if d > 0 else (h[j] >= stop)
+        t_hit = (h[j] >= tp1) if d > 0 else (l[j] <= tp1)
+        if s_hit:
+            return 0, "stop"
+        if t_hit:
+            return 1, "tp1"
+    if now >= last + 60_000:                                  # ventana completa ya cerrada
+        if i1 > i0 and t[i1 - 1] >= last:
+            return 0, "ninguno"
+        if t0 + hm < now - 2 * 86400_000 or (len(t) and t[0] > first):
+            return -1, "hueco"
+    return None
+
+
+def resolver_sem(a1: dict, t0: int, now: int, umbral_pct: float, hm: int = 900_000) -> int | None:
+    """y=1 si el rango (max h - min l)/open de las hm/60000 velas 1m desde t0 (alineado al minuto hacia arriba) >= umbral. None = abierto."""
+    t, o, h, l = (np.asarray(a1[k]) for k in ("t", "o", "h", "l"))
+    n = hm // 60_000
+    t0a = -(-t0 // 60_000) * 60_000
+    if t0a + hm > now:
+        return None
+    i = int(np.searchsorted(t, t0a))
+    if i + n > len(t) or t[i] != t0a or t[i + n - 1] != t0a + (n - 1) * 60_000:
+        return -1 if (t0a + hm < now - 2 * 86400_000 or (len(t) and t[0] > t0a)) else None
+    return int((h[i:i + n].max() - l[i:i + n].min()) / o[i] * 100 >= umbral_pct)
+
+
+def prob_resolver(db, a1: dict, now: int) -> int:
+    n = 0
+    for pid, kind, t0, d, tp1, stop, um, hm in db.execute(
+            "SELECT id,kind,t,dir,tp1,stop,umbral_pct,horiz_ms FROM fb_prob WHERE y IS NULL AND t < ?", (now - 60_000,)).fetchall():
+        if kind == "tp1":
+            r = resolver_tp1(a1, t0, now, d, tp1, stop, hm)
+        else:
+            y = resolver_sem(a1, t0, now, um, hm)
+            r = None if y is None else (y, "ok" if y >= 0 else "hueco")
+        if r is None:
+            continue
+        db.execute("UPDATE fb_prob SET y=?, resultado=?, t_res=? WHERE id=?", (r[0], r[1], now, pid))
+        n += 1
+    db.commit()
+    return n
+
+
+def calibracion(pairs: list[tuple[float, int]], n_min: int = N_MIN_CAL, bins=BINS_CAL, z: float = 1.96) -> dict:
+    """pairs = [(prob prometida, y)] en orden temporal. n, Brier (vs. tasa base), por bin: prob media vs frecuencia observada + IC95 binomial
+    de la prometida. n >= n_min y algún bin (n_bin >= N_MIN_BIN) con frecuencia fuera del IC95 -> 'descalibrado'; n < n_min -> 'aprendiendo n/n_min'."""
+    pairs = [(float(p), int(y)) for p, y in pairs if y in (0, 1)][-VENT_CAL:]
+    n = len(pairs)
+    out = {"n": n, "aciertos": sum(y for _, y in pairs), "prob_media": None, "brier": None, "brier_base": None, "bins": [], "mostrar": True}
+    if n:
+        p = np.array([a for a, _ in pairs]); y = np.array([b for _, b in pairs], float)
+        out["prob_media"] = round(float(p.mean()), 3)
+        out["brier"] = round(float(((p - y) ** 2).mean()), 4)
+        out["brier_base"] = round(float(((y.mean() - y) ** 2).mean()), 4)
+        for lo, hi in zip(bins[:-1], bins[1:]):
+            m = (p >= lo) & (p < hi)
+            k = int(m.sum())
+            if not k:
+                continue
+            pm, fr = float(p[m].mean()), float(y[m].mean())
+            se = math.sqrt(max(pm * (1 - pm), 0.02) / k)
+            ic = [round(max(0.0, pm - z * se), 3), round(min(1.0, pm + z * se), 3)]
+            out["bins"].append({"desde": lo, "hasta": min(hi, 1.0), "n": k, "prob_media": round(pm, 3), "freq": round(fr, 3), "ic95": ic,
+                                "fuera": bool(k >= N_MIN_BIN and not ic[0] <= fr <= ic[1])})
+    if n < n_min:
+        out["estado"] = f"aprendiendo {n}/{n_min}"
+    elif any(b["fuera"] for b in out["bins"]):
+        out["estado"], out["mostrar"] = "descalibrado", False
+    else:
+        out["estado"] = "calibrado"
+    return out
+
+
+def prob_estado(db, kind: str) -> dict:
+    rows = db.execute("SELECT prob,y FROM fb_prob WHERE kind=? AND y IN (0,1) ORDER BY t DESC LIMIT ?", (kind, VENT_CAL)).fetchall()
+    out = calibracion(rows[::-1])
+    out["pendientes"] = db.execute("SELECT COUNT(*) FROM fb_prob WHERE kind=? AND y IS NULL", (kind,)).fetchone()[0]
+    return out
+
+
+def reentreno_pedido(cal: dict) -> dict:
+    """Flag para autotrain: {'pedir': bool, 'modelos': [...]} según calibración rota. tp1 -> rango/primer_paso; sem -> semaforo."""
+    m = [{"tp1": "primer_paso", "sem": "semaforo"}[k] for k in KINDS if (cal.get(k) or {}).get("estado") == "descalibrado"]
+    return {"pedir": bool(m), "modelos": m}
+
+
 # ------------------------------------------------------------------ plan: aprendizaje de pesos
 def _binom_p_peor(hits: int, n: int) -> float:
     """P(X <= hits | n, 0.5): p unilateral de acertar tan poco como el azar."""
@@ -296,7 +438,9 @@ def aprendizaje(db) -> dict:
     pend = db.execute("SELECT COUNT(DISTINCT plan_id) FROM fb_plan WHERE resultado IS NULL").fetchone()[0]
     ult = [{"t": t["t"], "dir": t["dir"], "tipo": t["tipo"], "modo": t["modo"], "resultado": t["resultado"], "r_net": t["r_net"],
             "mfe": t["mfe"], "mae": t["mae"]} for t in tr[-10:]][::-1]
+    cal = {k: prob_estado(db, k) for k in KINDS}
     return {"rango": {h: rango_estado(db, h) for h in HORIZ_MS},
+            "calibracion": cal, "reentreno": reentreno_pedido(cal),
             "plan": {"n": n, "aciertos": ganan, "exp_R": (round(sum(t["r_net"] for t in tr) / n, 3) if n >= N_MIN_PLAN else None),
                      "pendientes": pend, "pesos": p["pesos"], "estado": p["estado"], "componentes": p["componentes"],
                      "segmentos": ({"tipo_entrada": _seg(tr, lambda t: t["tipo"]), "modo": _seg(tr, lambda t: t["modo"]),

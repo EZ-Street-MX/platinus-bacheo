@@ -68,7 +68,15 @@ def build(sym: str) -> dict:
         z = np.load(cp)
         return {k: z[k] for k in z.files}
     from ..ml.corto import load_klines
-    a = load_klines(sym)
+    out = build_datos(load_klines(sym))
+    CACHE.mkdir(exist_ok=True)
+    np.savez(cp, **out)
+    return out
+
+
+def origenes(a: dict, desde_ms: int | None = None) -> tuple[dict, dict]:
+    """Orígenes (cierre de bloque 15 m con futuro 4 h contiguo) de las barras 1m `a` (t,h,l,c[,v,bv]). Devuelve (blk, org) con
+    org = t (cierre), c0, i1 (última vela 1m del bloque), X (features HAR), o (índice de bloque). `desde_ms`: solo t >= desde_ms."""
     blk = rc.blocks({k: a[k] for k in ("t", "h", "l", "c")})
     nb = len(blk["c"])
     o = np.arange(max(vm.WINDOWS) - 1, nb - max(HS.values()) - 1)
@@ -78,10 +86,36 @@ def build(sym: str) -> dict:
     i1 = np.searchsorted(a["t"], t_end - 60_000)                                # última vela 1m del bloque
     ok = (i1 + 240 < len(a["t"])) & (i1 >= 1440)
     ok[ok] &= (a["t"][i1[ok] + 240] - a["t"][i1[ok]] == 240 * 60_000) & (a["t"][i1[ok]] == t_end[ok] - 60_000)
+    if desde_ms is not None:
+        ok &= t_end >= desde_ms
     o, t_end, i1 = o[ok], t_end[ok], i1[ok]
-    X = vm.har_features(blk["rv"])[o]
+    return blk, {"t": t_end, "c0": a["c"][i1], "i1": i1, "o": o, "X": vm.har_features(blk["rv"])[o]}
+
+
+def _toques(a: dict, i1: np.ndarray, c0: np.ndarray, sig: dict) -> tuple[dict, dict]:
+    """Primer paso: índice (0..H-1) de la primera vela 1m que toca k·sigma_H (k en K_ALL); H = no toca. sig: {H: sigma por origen}."""
+    tu = {H: np.full((len(i1), len(K_ALL)), H, np.int16) for H in sig}
+    td = {H: np.full((len(i1), len(K_ALL)), H, np.int16) for H in sig}
+    for s0 in range(0, len(i1), 20_000):
+        sl = slice(s0, min(s0 + 20_000, len(i1)))
+        idx = i1[sl, None] + np.arange(1, 241)[None, :]
+        U = np.maximum.accumulate(np.log(a["h"][idx] / c0[sl, None]), axis=1).astype(np.float32)
+        D = np.minimum.accumulate(np.log(a["l"][idx] / c0[sl, None]), axis=1).astype(np.float32)
+        for H in sig:
+            sg = sig[H][sl]
+            for j, k in enumerate(K_ALL):
+                x = (k * sg)[:, None]
+                tu[H][sl, j] = (U[:, :H] < x).sum(1)
+                td[H][sl, j] = (D[:, :H] > -x).sum(1)
+    return tu, td
+
+
+def build_datos(a: dict, inicio_dias: int = START_MONTHS * 30) -> dict:
+    """Etapa 1 sobre barras 1m `a` (t,h,l,c,v,bv): sigma HAR walk-forward (OOS, refit cada REFIT_DAYS) y primer paso por origen."""
+    blk, org = origenes(a)
+    o, t_end, i1, X = org["o"], org["t"], org["i1"], org["X"]
     sig = {}
-    t0 = t_end[0] + START_MONTHS * 30 * DAY
+    t0 = t_end[0] + inicio_dias * DAY
     for H, h in HS.items():
         y = vm.fut_mean(blk["rv"], h)[o]
         s = np.full(len(o), np.nan)
@@ -93,24 +127,11 @@ def build(sym: str) -> dict:
             s[te] = np.sqrt(vm.har_pred(X[te], m) * h)
             cut += REFIT_DAYS * DAY
         sig[H] = s
-    c0 = a["c"][i1]
+    c0 = org["c0"]
     out = {"t": t_end, "c0": c0}
     for H in HS:
         out[f"sig{H}"] = sig[H]
-    # primer paso: índice (0..H-1) de la primera vela 1m que toca k·sigma_H; H = no toca
-    tu = {H: np.full((len(o), len(K_ALL)), H, np.int16) for H in HS}
-    td = {H: np.full((len(o), len(K_ALL)), H, np.int16) for H in HS}
-    for s0 in range(0, len(o), 20_000):
-        sl = slice(s0, min(s0 + 20_000, len(o)))
-        idx = i1[sl, None] + np.arange(1, 241)[None, :]
-        U = np.maximum.accumulate(np.log(a["h"][idx] / c0[sl, None]), axis=1).astype(np.float32)
-        D = np.minimum.accumulate(np.log(a["l"][idx] / c0[sl, None]), axis=1).astype(np.float32)
-        for H in HS:
-            sg = sig[H][sl]
-            for j, k in enumerate(K_ALL):
-                x = (k * sg)[:, None]
-                tu[H][sl, j] = (U[:, :H] < x).sum(1)
-                td[H][sl, j] = (D[:, :H] > -x).sum(1)
+    tu, td = _toques(a, i1, c0, sig)
     for H in HS:
         out[f"tu{H}"], out[f"td{H}"] = tu[H], td[H]
     # condicionantes (causales: solo velas <= i1)
@@ -121,8 +142,6 @@ def build(sym: str) -> dict:
     out["mom60"] = np.log(c0 / c[i1 - 60])
     out["hora"] = ((t_end // 3_600_000) % 24).astype(np.int8)
     out["i1"] = i1
-    CACHE.mkdir(exist_ok=True)
-    np.savez(cp, **out)
     return out
 
 
@@ -359,6 +378,86 @@ def table_json(datos: dict, final: dict) -> dict:
                           "brier_holdout": round(hr["brier_a1"], 5), "brier_teorico_holdout": round(hr["brier_a0"], 5)}
         out["simbolos"][sym] = {"H": sd, "har": har_final(sym), "interpolacion_holdout": final[sym].get("interp")}
     return out
+
+
+# ------------------------------------------------------------------ recalibración semanal (autotrain.py)
+FIT_VERSION = 1                                    # marca de ajuste de la tabla (modelos.FIT_VERSION["primer_paso"])
+MIN_ORIGENES = 2000                                # mínimo de orígenes de entrenamiento por horizonte
+
+
+def tabla_candidata(a: dict, corte_ms: int, inicio_dias: int = START_MONTHS * 30) -> dict | None:
+    """Tabla a1 por horizonte + HAR (sin filas RV=0, `limpio`) entrenados SOLO con orígenes cuyo resultado cierra antes de `corte_ms`
+    (barras `a` ya recortadas a < corte). Misma construcción que `table_json`. Sin fiabilidad: la rellena `calibrar_holdout`. None si faltan datos."""
+    prs = pairs(K_GRID)
+    d = build_datos(a, inicio_dias)
+    blk, org = origenes(a)
+    t, X = d["t"], org["X"]
+    out = {"H": {}, "har": {}}
+    for H, h in HS.items():
+        y_h = vm.fut_mean(blk["rv"], h)[org["o"]]
+        tr_h = (t + h * vm.BLOCK_MS < corte_ms) & limpio(X, y_h)
+        if tr_h.sum() < MIN_ORIGENES:
+            continue
+        y, _ = outcomes(d, H, prs)
+        tr = np.isfinite(d[f"sig{H}"]) & (t + DAY + H * 60_000 < corte_ms)
+        if tr.sum() < MIN_ORIGENES:
+            continue
+        null, _ = fit_table(y, tr)
+        cuts = np.quantile(np.log(d[f"sig{H}"][tr]), [1 / 3, 2 / 3])
+        out["har"][str(H)] = {**vm.fit_har(X[tr_h], y_h[tr_h]), "h": h}
+        out["H"][str(H)] = {"p": np.round(null.reshape(len(K_GRID), len(K_GRID)), 5).tolist(),
+                            "g": {"usar": False, "log_sigma_cortes": cuts.tolist(), "bins": "tercil_sigma*6 + hora_utc//4"},
+                            "n_origenes": int(tr.sum())}
+    return out if out["H"] else None
+
+
+def muestras_tabla(a: dict, org: dict, tab_sym: dict, H: int) -> dict | None:
+    """Evalúa una tabla (con SU HAR, tal como se despliega) sobre los orígenes `org` (de `origenes`): brier por origen (media de pares×lados),
+    resultados y = tp antes que stop (empate = stop). None si la tabla no cubre H o no hay orígenes válidos."""
+    prs = pairs(K_GRID)
+    m, ent = (tab_sym.get("har") or {}).get(str(H)), (tab_sym.get("H") or {}).get(str(H))
+    if not m or not ent:
+        return None
+    X = org["X"]
+    ok = np.isfinite(X).all(1) & (X[:, 1:] > np.log(1e-12)).all(1)
+    if not ok.any():
+        return None
+    sg = np.sqrt(vm.har_pred(X[ok], m) * m["h"])
+    tu, td = _toques(a, org["i1"][ok], org["c0"][ok], {H: sg})
+    y, _ = outcomes({f"tu{H}": tu[H], f"td{H}": td[H]}, H, prs)
+    p = np.asarray(ent["p"], float).reshape(-1)
+    bo = ((p[None, :, None] - y) ** 2).mean((1, 2))
+    return {"t": org["t"][ok], "sig": sg, "y": y, "p": p, "bo": bo}
+
+
+def metricas_muestras(ms: dict, mask: np.ndarray | None = None) -> dict:
+    mk = np.ones(len(ms["t"]), bool) if mask is None else mask
+    y = ms["y"][mk]
+    p = np.broadcast_to(ms["p"][None, :, None], y.shape)
+    fi = reliability(p, y)
+    return {"brier": float(ms["bo"][mk].mean()), "err_pp": fi["max_err_pp"] if fi["bins"] else 99.0, "n": int(mk.sum()),
+            "n_dias": int(len(np.unique(ms["t"][mk] // DAY)))}
+
+
+def calibrar_holdout(ent: dict, ms: dict) -> None:
+    """Rellena en la entrada de horizonte la fiabilidad medida en el holdout `ms` (muestras_tabla): fiab_holdout, estratos (tercil sigma y
+    hora 4 h UTC; 99 = sin datos suficientes => prob=None) y Brier vs fórmula teórica. Es holdout de ~4 semanas del autotrain, no el de 12 meses."""
+    y = ms["y"]
+    p = np.broadcast_to(ms["p"][None, :, None], y.shape)
+    ent["fiab_holdout"] = reliability(p, y)
+    if not ent["fiab_holdout"]["bins"]:
+        ent["fiab_holdout"]["max_err_pp"] = 99.0
+    cuts = np.asarray(ent["g"]["log_sigma_cortes"], float)
+    ter = np.searchsorted(cuts, np.log(ms["sig"]))
+    hb = ((ms["t"] // 3_600_000) % 24 // 4).astype(int)
+    est = {}
+    for nombre, idx in ([(f"tercil_sigma_{i}", ter == i) for i in range(3)] + [(f"hora4h_{i}", hb == i) for i in range(6)]):
+        r = reliability(p[idx], y[idx], nmin=500) if idx.any() else {"bins": [], "max_err_pp": 99.0}
+        est[nombre] = r["max_err_pp"] if r["bins"] else 99.0
+    ent["err_estratos_holdout_pp"] = est
+    teo = np.array([[p_barrera(a_, b_) for b_ in K_GRID] for a_ in K_GRID]).reshape(-1)
+    ent["brier_holdout"] = round(float(ms["bo"].mean()), 5)
+    ent["brier_teorico_holdout"] = round(float(((teo[None, :, None] - y) ** 2).mean()), 5)
 
 
 def interp_check(d: dict) -> dict:

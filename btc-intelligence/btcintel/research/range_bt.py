@@ -163,7 +163,7 @@ def decide(oos: dict | None, real: bool) -> tuple[bool, str]:
 
 
 def evaluate(bars_by_symbol: dict, real: bool, **kw) -> dict:
-    res = {"usar": False, "motivo": "", "datos_reales": bool(real), "generado": int(time.time()), "simbolos": {}}
+    res = {"usar": False, "motivo": "", "datos_reales": bool(real), "generado": int(time.time()), "fit_version": rc.FIT_VERSION, "simbolos": {}}
     razones = []
     for sym, bars in bars_by_symbol.items():
         blk = rc.blocks(bars)

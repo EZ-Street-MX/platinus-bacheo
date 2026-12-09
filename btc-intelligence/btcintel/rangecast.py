@@ -20,6 +20,7 @@ STEP = 12                      # orígenes cada 1 h (menos autocorrelación y co
 MIN_FIT = 300
 RV_MIN = 1e-12                 # RV de bloque <= esto = plano/mantenimiento: log(EPS) = -32 rompe HAR y smear (rango_v3_rv0.md)
 LOG_RV_MIN = float(np.log(RV_MIN))
+FIT_VERSION = 2                # marca del ajuste en rangecast.json (modelos.FIT_VERSION["rango"]); 1 = sin `limpio` (smear inflado)
 
 
 def blocks(bars: dict) -> dict:
