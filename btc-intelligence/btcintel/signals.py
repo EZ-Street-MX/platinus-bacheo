@@ -51,7 +51,8 @@ def combine(evs: list[Evidence]) -> float:
 
 def load_calibration(path: Path) -> dict:
     try:
-        return json.loads(Path(path).read_text())
+        j = json.loads(Path(path).read_text())
+        return j if isinstance(j, dict) else {}
     except (OSError, ValueError):
         return {}
 

@@ -441,9 +441,9 @@ function renderHeader(s) {
   const f = s.funding || {};
   $("funding").innerHTML = f.rate != null ? `<span style="color:${f.rate > 0.0003 ? C.down : f.rate < -0.0003 ? C.up : "inherit"}">${(f.rate * 100).toFixed(4)}%</span>` : "—";
   $("oi").textContent = s.oi ? `${fmt(s.oi, 0)} BTC` : "—";
-  $("bookState").innerHTML = s.book.synced ? `<span style="color:${C.up}">sincronizado</span>` : `<span style="color:${C.warn}">sincronizando</span>`;
+  $("bookState").innerHTML = s.book?.synced ? `<span style="color:${C.up}">sincronizado</span>` : `<span style="color:${C.warn}">sincronizando</span>`;
   const fresh = s.feeds.filter((x) => /mercado/.test(x.name));
-  const okLive = fresh.some((x) => x.connected && x.age_ms != null && x.age_ms < 10000) && s.book.synced;
+  const okLive = fresh.some((x) => x.connected && x.age_ms != null && x.age_ms < 10000) && !!s.book?.synced;
   $("live").innerHTML = `<i class="dot ${okLive ? "ok" : "bad"}"></i><span>${okLive ? (s.mode === "sim" ? "Simulador" : "En vivo") : "Datos con retraso"}</span>`;
   $("feeds").innerHTML = s.feeds.map((x) => {
     const cls = !x.connected ? "bad" : x.age_ms == null || x.age_ms > 15000 ? "bad" : x.age_ms > 3000 ? "slow" : "ok";

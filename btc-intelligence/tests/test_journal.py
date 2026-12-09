@@ -88,3 +88,10 @@ def test_size_by_risk_cap_and_invalid():
     assert r["capped"] and r["notional"] <= 5000 and r["loss_pct"] < 1
     assert J.size_by_risk(1000, 1, 100, 100)["ok"] is False
     assert J.size_by_risk(10, 1, 100_000, 99_000)["ok"] is False      # no alcanza la cantidad mínima
+
+
+def test_size_by_risk_rejects_nan_inf():
+    import math
+    from btcintel.journal import size_by_risk
+    for e in (math.nan, math.inf):
+        assert size_by_risk(100.0, 1.0, e, 1.0, 4, 2)["ok"] is False

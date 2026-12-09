@@ -238,7 +238,7 @@ def size_by_risk(balance: float, risk_pct: float = 1.0, entry: float = 0.0, stop
     Pérdida = notional·|entry−stop|/entry + notional·2·(fee+slip)/1e4 (igual que risk.evaluate).
     Si hace falta más apalancamiento que max_leverage, se reduce el tamaño (y el riesgo real queda por debajo).
     """
-    if balance <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+    if not all(math.isfinite(float(x)) for x in (balance, entry, stop)) or balance <= 0 or entry <= 0 or stop <= 0 or entry == stop:
         return {"ok": False, "warnings": ["Datos inválidos: saldo, entrada y stop deben ser positivos y distintos."]}
     side = 1 if stop < entry else -1
     d = abs(entry - stop) / entry

@@ -44,7 +44,7 @@ PRED_COLS = {"grp": "INTEGER", "scenario": "TEXT", "tipo": "TEXT", "trigger": "R
 class Store:
     def __init__(self, path: Path, source: str):
         self.path = Path(path)
-        self.db = sqlite3.connect(self.path, check_same_thread=False)
+        self.db = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)

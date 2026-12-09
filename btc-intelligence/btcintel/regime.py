@@ -188,7 +188,8 @@ def classify(a: dict[str, np.ndarray], params: dict | None = None) -> dict:
 
 def load_weights(path: Path) -> dict:
     try:
-        return json.loads(Path(path).read_text())
+        j = json.loads(Path(path).read_text())
+        return j if isinstance(j, dict) else {}
     except (OSError, ValueError):
         return {}
 

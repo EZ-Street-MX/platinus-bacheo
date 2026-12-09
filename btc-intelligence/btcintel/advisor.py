@@ -76,6 +76,8 @@ def load_validation(data_dir: Path = ROOT / "data", prefs: dict | None = None) -
     p = Path(data_dir) / "backtest_report.json"
     try:
         rep = json.loads(p.read_text())
+        if not isinstance(rep, dict):
+            raise ValueError
     except (OSError, ValueError):
         return {"ok": False, "note": "Todavía no se ha comprobado con datos históricos reales."}
     if "SINTÉTICO" in rep.get("fuente", ""):

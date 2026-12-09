@@ -410,7 +410,8 @@ def learn_horizon(bars: list[Bar], h: int, cost: float, n_folds: int = 6, extra:
 
 def load_learned(path: Path | None = None) -> dict:
     try:
-        return json.loads(Path(path or WEIGHTS_PATH).read_text())
+        j = json.loads(Path(path or WEIGHTS_PATH).read_text())
+        return j if isinstance(j, dict) else {}
     except (OSError, ValueError):
         return {}
 
