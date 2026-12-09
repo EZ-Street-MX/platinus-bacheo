@@ -56,6 +56,7 @@ class Engine:
         self.liqs: deque[dict] = deque(maxlen=500)
         self.oi: deque[tuple[int, float]] = deque(maxlen=2000)
         self.funding: dict = {}
+        self._last_funding_record_ms: int | None = None
         self.price = float("nan")
         self.price_hist: deque[tuple[int, float]] = deque(maxlen=8000)  # (t, precio) cada segundo, ~2.2 h
         self.sweep: dict | None = None
@@ -164,10 +165,13 @@ class Engine:
         self.store.add("oi", (ts, oi))
 
     def on_mark(self, ts: int, mark: float, idx: float, rate: float, next_t: int) -> None:
-        prev = self.funding.get("t", 0)
+        prev = self.funding.get("t")
+        if prev is not None and ts < prev:
+            return
         self.funding = {"t": ts, "mark": mark, "index": idx, "rate": rate, "next_t": next_t}
-        if ts - prev >= 60_000:
+        if self._last_funding_record_ms is None or ts - self._last_funding_record_ms >= 60_000:
             self.store.add("funding", (ts, mark, idx, rate, next_t))
+            self._last_funding_record_ms = ts
 
     def backfill(self, tf_ms: int, bars: list[Bar]) -> None:
         s = self.series[tf_ms]
