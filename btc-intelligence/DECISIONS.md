@@ -98,3 +98,5 @@
       2025-12-09. Se consultan tanto [órdenes abiertas](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Current-All-Open-Orders)
       como [órdenes Algo abiertas](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Current-All-Algo-Open-Orders),
       filtradas por símbolo. Un trailing stop se identifica sin asumir un precio fijo de ejecución.
+    - Si la consulta Algo falla o no devuelve una lista de órdenes, se informa que no se pudo verificar la
+      protección cuando no se observa otro stop. No se emite un aviso de retirada del stop hasta verificar las órdenes.

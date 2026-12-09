@@ -12,7 +12,7 @@ import numpy as np
 
 from . import market as mk
 from .advisor import Advisor
-from .risk import evaluate, position_guidance, position_lines, targets, technical_stop
+from .risk import evaluate, position_guidance, position_lines, position_stops, targets, technical_stop
 from .alerts import AlertManager, paper_stats
 from .bars import Bar, BarSeries
 from .book import BIN_FRAC, LiquidityTracker, OrderBook
@@ -339,7 +339,10 @@ class Engine:
         if a.get("status") == "ok" and self.signals and self.price == self.price:
             for p in a.get("positions", []):
                 if p["symbol"] == self.cfg.symbol:
-                    a["guidance"] = position_guidance(p, self.price, self.signals, a.get("open_orders", []))
+                    a["guidance"] = position_guidance(
+                        p, self.price, self.signals, a.get("open_orders", []),
+                        algo_orders_available=a.get("algo_orders_available", True),
+                    )
         if a.get("status") == "ok":
             pos = next((p for p in a.get("positions", []) if p["symbol"] == self.cfg.symbol), None)
             a["lines"] = position_lines(pos, a.get("open_orders", []))
@@ -351,25 +354,41 @@ class Engine:
         if a.get("status") != "ok":
             return
         pos = next((p for p in a.get("positions", []) if p["symbol"] == self.cfg.symbol), None)
-        stops = sorted(round(x["price"], 1) for x in a.get("lines", []) if x["kind"] == "stop")
+        stops, has_trailing = position_stops(pos, a.get("open_orders", [])) if pos else ([], False)
+        stops = sorted(round(sp, 1) for sp in stops)
         cur = (1 if pos["amt"] > 0 else -1, round(pos["entry"], 1)) if pos else None
         prev = self._pos_state
-        self._pos_state = (cur, stops)
+        algo_available = a.get("algo_orders_available", True)
+        protection = (stops, has_trailing) if algo_available else None
+        if protection is None and prev is not None and cur == prev[0]:
+            protection = prev[1]              # conserva la última verificación durante un fallo de Algo
+        self._pos_state = (cur, protection)
         if prev is None:                      # primera lectura tras arrancar: solo memoriza
             return
-        pcur, pstops = prev
+        pcur, previous_protection = prev
         msg = None
         if cur and not pcur:
             side = "LONG (compra)" if cur[0] > 0 else "SHORT (venta)"
-            msg = (f"Detecté tu nueva operación {side} en {cur[1]:,.1f}. "
-                   + (f"Stop en {stops[0]:,.1f}." if stops else "⚠ No tiene stop loss: colócalo ya."))
+            if stops:
+                stop_msg = f"Stop en {stops[0]:,.1f}."
+            elif has_trailing:
+                stop_msg = "Hay un trailing stop con precio de disparo variable."
+            elif not algo_available:
+                stop_msg = "No se pudo verificar si tiene stop loss."
+            else:
+                stop_msg = "⚠ No tiene stop loss: colócalo ya."
+            msg = f"Detecté tu nueva operación {side} en {cur[1]:,.1f}. {stop_msg}"
         elif pcur and not cur:
             msg = "Tu operación de futuros se cerró."
         elif cur and pcur and cur[0] != pcur[0]:
             msg = f"Tu posición cambió de sentido: ahora {'LONG' if cur[0] > 0 else 'SHORT'} en {cur[1]:,.1f}."
-        elif cur and stops != pstops:
-            msg = (f"Tu stop ahora está en {', '.join(f'{x:,.1f}' for x in stops)}." if stops
-                   else "⚠ Quitaste tu stop loss: tu operación quedó sin protección.")
+        elif cur and algo_available and protection != previous_protection:
+            if stops:
+                msg = f"Tu stop ahora está en {', '.join(f'{x:,.1f}' for x in stops)}."
+            elif has_trailing:
+                msg = "Ahora tienes un trailing stop con precio de disparo variable."
+            elif previous_protection is not None and any(previous_protection):
+                msg = "⚠ Quitaste tu stop loss: tu operación quedó sin protección."
         if msg:
             self.alerts.fire({"type": "asistente", "horizon": "pos", "dir": cur[0] if cur else 0, "intensity": 70,
                               "title": "Tu operación", "text": msg}, now, self.price, self.signals, {})

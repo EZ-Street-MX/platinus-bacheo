@@ -61,7 +61,7 @@ def test_guidance_warns_missing_stop_and_signals_against():
 SECRET = "s3cr3t"
 
 
-def fake_binance(restrictions: dict, calls: list, algo_orders=()):
+def fake_binance(restrictions: dict, calls: list, algo_orders=(), algo_status=200):
     def handler(req: httpx.Request) -> httpx.Response:
         calls.append(req)
         u = urlparse(str(req.url))
@@ -86,7 +86,7 @@ def fake_binance(restrictions: dict, calls: list, algo_orders=()):
             return httpx.Response(200, json=[])
         if u.path == "/fapi/v1/openAlgoOrders":
             assert q["symbol"] == "BTCUSDT"
-            return httpx.Response(200, json=algo_orders if isinstance(algo_orders, dict) else list(algo_orders))
+            return httpx.Response(algo_status, json=algo_orders if isinstance(algo_orders, dict) else list(algo_orders))
         if u.path == "/fapi/v1/userTrades":
             return httpx.Response(200, json=[{"time": 1, "side": "BUY", "price": "100000", "qty": "0.01", "realizedPnl": "0",
                                               "commission": "0.4", "commissionAsset": "USDT"}])
@@ -111,6 +111,7 @@ def test_read_only_key_works():
     asyncio.run(go())
     st = acc.public()
     assert st["status"] == "ok" and st["available"] == 420 and st["positions"][0]["leverage"] == 10
+    assert st["algo_orders_available"] is True and st["open_orders"] == []
     assert st["positions"][0]["liq"] == 90500 and st["income"][0]["type"] == "FUNDING_FEE"
     assert "KEY" not in json.dumps(st) and SECRET not in json.dumps(st)     # la clave nunca sale
     assert all(c.method == "GET" for c in calls)
@@ -177,6 +178,43 @@ def test_algo_stop_orders_protect_the_matching_position(wrapped):
     assert trailing["has_stop"] and "precio de disparo variable" in trailing["messages"][0][1]
 
 
+@pytest.mark.parametrize(("algo_status", "response", "available", "requests"), [
+    (404, {}, False, 1),
+    (503, {}, False, 2),
+    (200, {"orders": []}, True, 2),
+    (200, {"orders": None}, False, 2),
+])
+def test_algo_orders_availability(algo_status, response, available, requests):
+    calls = []
+    transport = fake_binance({"enableReading": True}, calls, response, algo_status)
+    account = BinanceAccount("https://api", "https://fapi", "BTCUSDT", transport, "KEY", SECRET)
+
+    async def refresh_twice():
+        assert account.public()["algo_orders_available"] is False
+        assert await account.check_permissions()
+        await account.refresh(slow=False)
+        await account.refresh(slow=False)
+
+    asyncio.run(refresh_twice())
+    state = account.public()
+    assert state["status"] == "ok"
+    assert state["algo_orders_available"] is available
+    assert sum(c.url.path == "/fapi/v1/openAlgoOrders" for c in calls) == requests
+    pos = state["positions"][0]
+    guidance = position_guidance(pos, 100_000, {}, [], algo_orders_available=available)
+    if available:
+        assert guidance["has_stop"] is False
+        assert "No tienes stop" in guidance["messages"][0][1]
+    else:
+        assert guidance["has_stop"] is None
+        assert guidance["messages"][0][0] == "info"
+        assert "No se pudo verificar" in guidance["messages"][0][1]
+    known_stop = {"type": "STOP_MARKET", "side": "SELL", "stopPrice": 99_000}
+    guidance = position_guidance(pos, 100_000, {}, [known_stop], algo_orders_available=available)
+    assert guidance["has_stop"] is True
+    assert "99,000" in guidance["messages"][0][1]
+
+
 def test_position_lines_and_detection(tmp_path):
     from btcintel.risk import position_lines
     pos = {"symbol": "BTCUSDT", "amt": -0.02, "entry": 100_000.0, "liq": 109_000.0}
@@ -214,3 +252,20 @@ def test_position_lines_and_detection(tmp_path):
     e.account.state = {"status": "ok", "positions": [], "open_orders": []}
     e._detect_position_changes(4)
     assert "se cerró" in fired[-1]
+
+
+    e.signals = {"5m": {}}
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": [], "algo_orders_available": False}
+    assert e.account_view()["guidance"]["has_stop"] is None
+    e._detect_position_changes(5)
+    assert "No se pudo verificar" in fired[-1]
+    assert len(fired) == 4
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": oo, "algo_orders_available": True}
+    e._detect_position_changes(6)
+    assert "101,000" in fired[-1]
+    e.account.state = {"status": "ok", "positions": [pos], "open_orders": [], "algo_orders_available": False}
+    e._detect_position_changes(7)
+    assert len(fired) == 5
+    e.account.state["algo_orders_available"] = True
+    e._detect_position_changes(8)
+    assert "Quitaste tu stop" in fired[-1]

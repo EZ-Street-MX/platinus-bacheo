@@ -110,28 +110,35 @@ def evaluate(margin: float, leverage: float, side: int, entry: float, stop: floa
             "liq_note": "aproximada (margen aislado)" if not liq_override else "dato de Binance"}
 
 
-def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dict]) -> dict:
-    """Consejo sobre una posición REAL del usuario (leída de Binance en solo lectura)."""
+def position_stops(pos: dict, open_orders: list[dict]) -> tuple[list[float], bool]:
+    """Precios de stop fijo y presencia de trailing stop que cierran esta posición."""
     side = 1 if pos["amt"] > 0 else -1
-    s15, s5 = sigs.get("15m", {}), sigs.get("5m", {})
-    stop_sug, why = technical_stop(price, side, s15, s5)
-    # ¿existe una orden de stop que cierre esta posición?
     closing_side = "SELL" if side > 0 else "BUY"
     position_side = pos.get("positionSide") or ("LONG" if side > 0 else "SHORT")
     closing_orders = [o for o in open_orders if o.get("side") == closing_side
                       and (o.get("positionSide") or "BOTH") in ("BOTH", position_side)]
-    stops = [o for o in closing_orders if o.get("type") in ("STOP_MARKET", "STOP")
-             and float(o.get("stopPrice") or 0) > 0]
-    stops.sort(key=lambda o: abs(float(o["stopPrice"]) - price))
+    stops = [float(o.get("stopPrice") or 0) for o in closing_orders if o.get("type") in ("STOP_MARKET", "STOP")]
     has_trailing = any(o.get("type") == "TRAILING_STOP_MARKET" for o in closing_orders)
-    has_stop = bool(stops) or has_trailing
+    return [sp for sp in stops if sp > 0], has_trailing
+
+
+def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dict],
+                      *, algo_orders_available: bool = True) -> dict:
+    """Orienta sobre una posición real y sobre sus stops observados."""
+    side = 1 if pos["amt"] > 0 else -1
+    s15, s5 = sigs.get("15m", {}), sigs.get("5m", {})
+    stop_sug, why = technical_stop(price, side, s15, s5)
+    stops, has_trailing = position_stops(pos, open_orders)
+    has_stop = True if stops or has_trailing else (False if algo_orders_available else None)
     msgs = []
     lev_note = ""
-    if not has_stop:
+    if has_stop is None:
+        msgs.append(("info", "No se pudo verificar tu stop: las órdenes condicionales de Binance no están disponibles."))
+    elif not has_stop:
         msgs.append(("peligro", f"No tienes stop loss. Colócalo en {stop_sug:,.0f} ({why})." if stop_sug else
                      "No tienes stop loss. Coloca uno cuanto antes."))
     elif stops:
-        sp = float(stops[0]["stopPrice"])
+        sp = min(stops, key=lambda sp: abs(sp - price))
         if pos.get("liq") and ((side > 0 and pos["liq"] >= sp) or (side < 0 and pos["liq"] <= sp)):
             msgs.append(("peligro", f"Tu liquidación ({pos['liq']:,.0f}) está antes que tu stop ({sp:,.0f}): te liquidarían primero."))
         else:
