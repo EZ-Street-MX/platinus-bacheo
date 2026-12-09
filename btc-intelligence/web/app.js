@@ -999,7 +999,7 @@ function renderAccount(a) {
     const msgs = g.messages.map(([k, m]) => {
       if (/^Tienes stop/.test(m)) return `<div class="okline">✓ ${esc(m.replace(/\.?\s*Bien\.?$/, ""))}</div>`;
       if (/^Las señales siguen a favor/.test(m)) return `<div class="okline">✓ El mercado sigue a tu favor</div>`;
-      if (/^Las señales se voltearon EN CONTRA/.test(m)) return !g.has_stop || lossUsd > riskUsd ? `<div class="msg riesgo">El mercado ya no te favorece. Revisa tu stop.</div>` : "";
+      if (/^(Las señales se voltearon EN CONTRA|El mercado ya no te favorece)/.test(m)) return !g.has_stop || lossUsd > riskUsd ? `<div class="msg riesgo">El mercado ya no te favorece. Revisa tu stop.</div>` : "";
       if (/^Señales mixtas/.test(m)) return "";
       return `<div class="msg ${k}">${esc(m)}</div>`;
     }).join("");

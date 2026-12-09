@@ -137,7 +137,7 @@ def position_guidance(pos: dict, price: float, sigs: dict, open_orders: list[dic
                   and sigs[h].get("intensity", 0) >= 35)
     favor = sum(1 for h in ("5m", "15m", "1h") if sigs.get(h, {}).get("bias") == ("alcista" if side > 0 else "bajista"))
     if against >= 2:
-        msgs.append(("riesgo", "Las señales se voltearon EN CONTRA de tu posición. Considera cerrar o ajustar el stop."))
+        msgs.append(("riesgo", "El mercado ya no te favorece. Revisa tu stop."))
     elif favor >= 2:
         msgs.append(("ok", "Las señales siguen a favor de tu posición."))
     else:

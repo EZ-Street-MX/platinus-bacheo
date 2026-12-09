@@ -886,6 +886,8 @@ class Engine:
         for kind, msg in g["messages"]:
             if kind not in ("peligro", "riesgo"):
                 continue
+            if msg.startswith("El mercado ya no te favorece") and g.get("has_stop"):
+                continue                       # con stop puesto no hace falta un aviso flotante
             key = "pos:" + kind + ":" + "".join(ch for ch in msg[:30] if not (ch.isdigit() or ch in ".,%"))
             if self.alerts._cool(key, now, 600_000):
                 self.alerts.fire({"type": "asistente", "horizon": "pos", "dir": 0, "intensity": 100 if kind == "peligro" else 60,
