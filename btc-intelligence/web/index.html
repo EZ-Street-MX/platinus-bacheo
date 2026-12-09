@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <title>BTC Intelligence</title>
-<link rel="stylesheet" href="/static/style.css?v=7">
+<link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
 <div id="simBanner" class="sim-banner" hidden>⚠ MODO SIMULADOR — DATOS SINTÉTICOS, NO SON DEL MERCADO REAL</div>
@@ -100,7 +100,7 @@
         <button data-tf="5s">5s</button><button data-tf="15s">15s</button><button data-tf="1m">1m</button>
         <button data-tf="5m" class="on">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1d">1d</button>
       </div>
-      <div class="predbtns"><button id="predBtn" class="btn ghost" title="Dibuja la predicción en la gráfica">🔮 Predecir</button><button id="predClear" class="btn ghost" hidden>Borrar dibujo</button></div>
+      <div class="predbtns"><button id="predBtn" class="btn ghost" title="Dibuja un plan de entrada, stop y objetivos en la gráfica">🔮 Predecir</button><button id="predClear" class="btn ghost" hidden>Borrar predicción</button><span id="predStats" class="predstats muted">aún sin historial</span></div>
       <div class="legend"><span class="lg vwap adv-inline">VWAP</span><span class="lg ema9 adv-inline">EMA 9</span><span class="lg ema21 adv-inline">EMA 21</span><span class="lg cvd adv-inline">CVD</span><span class="lg lvl">entrada · stop · objetivos</span><button id="lvlToggle" class="btn ghost adv-inline" aria-pressed="false" title="Mostrar/ocultar niveles clave (POC, VWAP, máx/mín...)">Niveles clave</button><button class="btn ghost posToggle" title="Mostrar/ocultar mi operación en la gráfica" aria-pressed="true">👁 Mi operación en la gráfica</button></div>
     </div>
     <div id="toolbar" class="toolbar" role="toolbar" aria-label="Herramientas de la gráfica"></div>
@@ -108,6 +108,7 @@
     <div id="liqInfo" class="liqinfo" hidden></div>
     <div id="posHud" class="poshud" hidden></div>
     <div class="chartwrap"><div id="chart" class="chart"></div><div id="chartTip" class="ctip" hidden></div></div>
+    <div id="predPanel" class="predpanel" hidden></div>
     <div id="radar" class="radar"></div>
   </section>
 
@@ -196,9 +197,9 @@
 </div>
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-<script src="/static/app.js?v=7"></script>
-<script src="/static/js/prims.js?v=7"></script>
-<script src="/static/js/position.js?v=7"></script>
-<script src="/static/js/tools.js?v=7"></script>
+<script src="/static/app.js?v=8"></script>
+<script src="/static/js/prims.js?v=8"></script>
+<script src="/static/js/position.js?v=8"></script>
+<script src="/static/js/tools.js?v=8"></script>
 </body>
 </html>

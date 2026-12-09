@@ -374,3 +374,9 @@ body.posdrag{overscroll-behavior:none}
 .predbtns.inbar{display:contents}
 .toolbar button[hidden]{display:none}
 .toolbar #predBtn{color:var(--text);border-color:var(--accent)}
+
+.predstats{font-size:11px;align-self:center;max-width:100%;white-space:normal}
+.predpanel{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px;line-height:1.4}
+.predpanel[hidden]{display:none}
+.predpanel p{margin:4px 0}.predpanel .pp-h{display:flex;justify-content:space-between;gap:8px}
+.predpanel .tag-note{color:#f5b80b;font-weight:600}.predpanel .pp-st{font-size:11px}

@@ -41,10 +41,10 @@ const PosTool = (() => {
     const m = money(b), pc = (p) => `${sgn(p / b.entry - 1)}${Math.abs((p / b.entry - 1) * 100).toFixed(2)} %`, r = b.rs || {};
     const usd = (v) => `${v >= 0 ? "+" : "−"}$${nf(Math.abs(v), 0)}`;
     const risk = Math.abs(b.entry - b.sl), rr = risk > 0 ? Math.abs(b.tp - b.entry) / risk : null, rr2 = b.tp2 && risk > 0 ? Math.abs(b.tp2 - b.entry) / risk : null;
-    const head = b.head || "Entrada", L = [];
+    const head0 = b.head || "Entrada", head = head0.includes("→") ? head0 : `${head0} ${nf(b.entry)}`, L = [];
     if (b.tp2) L.push({ k: "tp2", g: 1, t: narrow ? `Obj.2 ${nf(b.tp2)} ${pc(b.tp2)} ${usd(m.g2)}` : `Objetivo 2: ${nf(b.tp2)} (${pc(b.tp2)}) · ${usd(m.g2)}${r.tp2 ? " · " + r.tp2 : ""}` });
     L.push({ k: "tp", g: 1, t: narrow ? `Obj.1 ${nf(b.tp)} ${pc(b.tp)} ${usd(m.g1)}` : `Objetivo${b.tp2 ? " 1" : ""}: ${nf(b.tp)} (${pc(b.tp)}) · ${usd(m.g1)}${r.tp1 ? " · " + r.tp1 : ""}` });
-    L.push({ k: "entry", g: 0, t: narrow ? `${head} ${nf(b.entry)} · R:R ${rr == null ? "—" : rr.toFixed(1)}` : `${head} ${nf(b.entry)} · R:R ${rr == null ? "—" : rr.toFixed(1)}${rr2 ? "/" + rr2.toFixed(1) : ""} · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
+    L.push({ k: "entry", g: 0, t: narrow ? `${head} · R:R ${rr == null ? "—" : rr.toFixed(1)}` : `${head} · R:R ${rr == null ? "—" : rr.toFixed(1)}${rr2 ? "/" + rr2.toFixed(1) : ""} · Cantidad ${m.q.toFixed(3)} BTC${b.tag ? " · " + b.tag : ""}` });
     L.push({ k: "sl", g: -1, t: narrow ? `Stop ${nf(b.sl)} ${pc(b.sl)} ${usd(-m.loss)}` : `Stop: ${nf(b.sl)} (${pc(b.sl)}) · ${usd(-m.loss)}${r.stop ? " · " + r.stop : ""}` });
     return L;
   }

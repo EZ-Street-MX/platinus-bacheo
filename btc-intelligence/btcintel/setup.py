@@ -20,6 +20,7 @@ from .bias import H_MS, _closed, htf_aligned
 
 EXPIRA_MS = 72 * H_MS
 STOP_MIN, STOP_MAX = 0.003, 0.03
+ZONA_MAX = 0.03                    # zona a más de 3 % del precio: demasiado lejos para esperar el retroceso
 ZONA_LEJOS = 0.015                 # zona más lejos que esto => esperar retroceso con entrada límite en su borde
 MARGEN_ZONA = 0.15                 # x ATR(1h) detrás de la zona
 TP1_MIN, TP_MAX, RR_MIN = 0.01, 0.05, 1.5
@@ -88,6 +89,8 @@ def structure_levels(c1: dict) -> list[dict]:
 def _all_levels(c1: dict, key_lv: list[dict], magnets: dict | None) -> list[dict]:
     lv = structure_levels(c1)
     for x in key_lv or []:
+        if x["kind"] in ("hvn", "lvn", "open", "vwap_band"):   # ruido: no son máximos/mínimos previos relevantes
+            continue
         side = "L" if x["kind"] == "low" else "H" if x["kind"] == "high" else None
         lv.append({"price": float(x["price"]), "label": es_label(x["label"]), "strength": float(x["strength"]),
                    "src": "key", "side": side, "kind": x["kind"]})
@@ -119,6 +122,7 @@ def plan(sid: str, d: int, entry: float, levels: list[dict], atr1h: float, tipo:
     """Entrada/stop/objetivos para `d` (+1 LONG, -1 SHORT) con entrada en `entry`. Con `zonas`, el stop va detrás de la zona
     de demanda/oferta más cercana (o entrada límite en su borde si está lejos); si no hay, detrás del swing/nivel."""
     side = "L" if d > 0 else "H"
+    px_now = float(entry)                     # precio actual (antes de una posible entrada límite)
     zone = None
     st = None
     if zonas:
@@ -126,6 +130,8 @@ def plan(sid: str, d: int, entry: float, levels: list[dict], atr1h: float, tipo:
             edge = z["hi"] if d > 0 else z["lo"]
             far = z["lo"] if d > 0 else z["hi"]
             s = far - d * MARGEN_ZONA * atr1h
+            if abs(entry / edge - 1) > ZONA_MAX:                   # demasiado lejos: usar estructura cercana
+                break
             if abs(entry / edge - 1) > ZONA_LEJOS:                 # lejos: esperar retroceso, entrada límite en el borde
                 if tipo == "ahora":
                     entry, tipo, trigger = float(edge), "retroceso", float(edge)
@@ -158,15 +164,18 @@ def plan(sid: str, d: int, entry: float, levels: list[dict], atr1h: float, tipo:
                           "del precio: no operar", cond)
     stop, sx = st
     risk = d * (entry - stop)
-    tc = sorted([x for x in levels if TP1_MIN <= d * (x["price"] / entry - 1) <= TP_MAX and x["strength"] >= FUERZA_TP],
+    # Con entrada límite (retroceso), el objetivo debe estar más allá del precio ACTUAL (p. ej. volver al máximo previo):
+    # comprar en el retroceso para vender por debajo de donde ya está el precio no tiene sentido.
+    tc = sorted([x for x in levels if TP1_MIN <= d * (x["price"] / entry - 1) <= TP_MAX and x["strength"] >= FUERZA_TP
+                 and (tipo != "retroceso" or d * (x["price"] - px_now) > 0)],
                 key=lambda x: d * (x["price"] - entry))
     t1 = next((x for x in tc if d * (x["price"] - entry) >= RR_PREF * risk), None) \
         or next((x for x in tc if d * (x["price"] - entry) >= RR_MIN * risk), None)
     if t1 is None:
         return _no_operar(sid, d, tipo, entry, trigger, "no hay recorrido suficiente: no operar", cond)
-    t2 = next((x for x in tc if d * (x["price"] - t1["price"]) >= 0.003 * entry and x["strength"] >= 0.5), None) \
-        or next((x for x in tc if d * (x["price"] - t1["price"]) >= 0.003 * entry), None)
-    rs = lambda x: f"{x['label']} {_f(x['price'])}"  # noqa: E731
+    t2 = next((x for x in tc if d * (x["price"] - t1["price"]) >= 0.005 * entry and x["strength"] >= 0.5), None) \
+        or next((x for x in tc if d * (x["price"] - t1["price"]) >= 0.005 * entry), None)
+    rs = lambda x: x["label"] if x["label"].startswith("número redondo") else f"{x['label']} {_f(x['price'])}"  # noqa: E731
     pc = lambda p: round((p / entry - 1) * 100, 2)  # noqa: E731
     return {"id": sid, "dir": d, "dir_name": "LONG" if d > 0 else "SHORT", "tipo": tipo, "trigger": trigger, "condicion": cond,
             "operable": True, "entry": float(entry), "stop": float(stop), "tp1": float(t1["price"]),
@@ -196,9 +205,9 @@ def _texto(esc: list[dict], dir_name: str) -> list[str]:
                 f"{e['stop_reason']}, sal de la operación.")
 
     def obj(e):
-        s = f"Objetivo 1: {_f(e['tp1'])} ({_pct(e['tp1_dist_pct'])}), {e['tp_reasons'][0]}."
+        s = f"Objetivo 1: {_f(e['tp1'])} ({_pct(e['tp1_dist_pct'])}) en {e['tp_reasons'][0]}."
         if e["tp2"]:
-            s += f" Objetivo 2: {_f(e['tp2'])} ({_pct(e['tp2_dist_pct'])}), {e['tp_reasons'][1]}."
+            s += f" Objetivo 2: {_f(e['tp2'])} ({_pct(e['tp2_dist_pct'])}) en {e['tp_reasons'][1]}."
         return s + f" Relación riesgo/beneficio {e['rr1']:.1f} a 1."
     out: list[str] = []
     if dir_name == "SIN VENTAJA":

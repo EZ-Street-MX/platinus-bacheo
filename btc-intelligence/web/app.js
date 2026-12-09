@@ -508,55 +508,48 @@ function renderDirection(d) {
   $("dirBar").title = (d.reasons || []).concat(d.avisos || []).join("\n");
 }
 
-/* ---------------- predicción dibujada en la gráfica ---------------- */
-const pred = { series: [], lines: [], data: null };
-function predClear() {
-  pred.series.forEach((s) => { try { chart.removeSeries(s); } catch (e) { /* */ } }); pred.series = [];
-  pred.lines.forEach((l) => { try { candles.removePriceLine(l); } catch (e) { /* */ } }); pred.lines = [];
-  $("predClear").hidden = true;
+/* ---------------- setup de trading dibujado en la gráfica (🔮 Predecir): cajas verde/roja de web/js/position.js ---------------- */
+const pred = { data: null };
+function predClear() { if (typeof PosTool !== "undefined") PosTool.clearSetup(); $("predClear").hidden = true; $("predPanel").hidden = true; }
+function drawPred() { if (typeof PosTool !== "undefined") PosTool.prim.update(); }   // las cajas se anclan a la hora: sobreviven al cambio de temporalidad
+function predStatsTxt(st) { return st && st.n ? `${st.aciertos} de ${st.n} predicciones llegaron al objetivo` : "aún sin historial"; }
+async function predStats() {
+  try { const st = await (await fetch("/api/predictions/stats")).json(); $("predStats").textContent = predStatsTxt(st); return st; } catch (e) { return null; }
 }
-function interp(pts, t) {   // pts: [[t_ms, precio]] ordenados
-  if (t <= pts[0][0]) return pts[0][1];
-  for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) { const [t0, v0] = pts[i - 1], [t1, v1] = pts[i]; return v0 + (v1 - v0) * (t - t0) / (t1 - t0); }
-  return pts[pts.length - 1][1];
+function predBoxes(p) {
+  const last = state.times.length ? state.times[state.times.length - 1] : ct(p.t);
+  return (p.escenarios || []).filter((e) => e.operable).map((e) => ({
+    side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: last, dash: e.tipo !== "ahora", id: e.id,
+    head: e.tipo === "si rompe" ? `Si rompe ${fmt(e.trigger, 0)} →` : e.tipo === "retroceso" ? "Entrada límite" : "Entrada",
+    tag: e.tecnico ? "setup técnico" : null, zona: e.zona,
+    rs: { stop: (e.stop_reason || "").replace(/ \+ margen$/, ""), tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
 }
-function drawPred() {
-  predClear();
-  const p = pred.data, tf = TF_MS[state.tf], lb = state.lastBar;
-  if (!p || !p.disponible || !lb) return;
-  if (tf < 3e5) { toast({ title: "Predicción", text: "Cambia la gráfica a 5m o más para ver el dibujo." }); return; }
-  const H = 24 * 36e5, n = Math.min(Math.ceil(H / tf), 600), step = H / n, t0 = lb.t;
-  const T = (j) => t0 + j * step;
-  const mk = (pts, opt, j0 = 0) => {
-    const s = chart.addSeries(LC.LineSeries, { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...opt });
-    const px0 = p.price, d = [{ time: ct(t0), value: px0 }];
-    for (let j = 1; j <= n; j++) d.push({ time: ct(T(j)), value: interp(pts, p.t0 + j * step) });
-    s.setData(d); pred.series.push(s); return s;
-  };
-  const col = p.dir_code > 0 ? C.up : p.dir_code < 0 ? C.down : "#9aa4b2";
-  const label = `Predicción ${hhmmss(p.t).slice(0, 5)} · ${p.validado_real ? "comprobada" : "no validada"}`;
-  const c = mk(p.linea_central, { color: col, lineWidth: 2, lineStyle: 1, lastValueVisible: true, title: label });
-  mk(p.bandas["80"].hi, { color: "rgba(154,164,178,.7)", lineWidth: 1, lineStyle: 2 });
-  mk(p.bandas["80"].lo, { color: "rgba(154,164,178,.7)", lineWidth: 1, lineStyle: 2 });
-  const pl = (price, color, title, style, w = 1, ax = true) => price && pred.lines.push(candles.createPriceLine({ price, color, lineWidth: w, lineStyle: style, axisLabelVisible: ax, title }));
-  if (p.target) {
-    pl(p.target.price, C.up, `objetivo ${p.target.dist_pct}%`, 0, 2);
-    pl(p.target.lo, "rgba(22,199,132,.45)", "", 3, 1, false); pl(p.target.hi, "rgba(22,199,132,.45)", "", 3, 1, false);
-  }
-  pl(p.invalidation, C.down, "invalidación", 0, 2);
-  $("predClear").hidden = false;
-  try { chart.timeScale().setVisibleRange({ from: ct(t0 - 70 * tf), to: ct(T(n) + 2 * step) }); } catch (e) { /* */ }
+function predPanel(p) {
+  const el = $("predPanel"), st = p.stats;
+  const lines = (p.texto || []).map((t) => `<p>${esc(t)}</p>`).join("");
+  const nota = (p.escenarios || []).filter((e) => e.tecnico).map(() => `<p class="tag-note">Setup técnico (sin confirmación de tendencia).</p>`).join("");
+  el.innerHTML = `<div class="pp-h"><b>🔮 Plan</b> <span class="muted">${esc(p.dir)} · ${esc(hhmmss(p.t).slice(0, 5))}</span></div>${nota}${lines}
+    <p class="muted pp-st">Historial real: ${esc(predStatsTxt(st))}</p>`;
+  el.hidden = false;
 }
 async function predict() {
   if (document.body.classList.contains("expert") && !document.querySelector('.grid > .card[data-pane="chart"].show') && matchMedia("(max-width:720px)").matches) showTab("chart");
-  if (TF_MS[state.tf] < 36e5) await loadChart("1h");   // el dibujo es de 24 h: se ve proporcionado en 1h
+  if (TF_MS[state.tf] < 36e5) await loadChart("1h");   // las cajas cubren ~36 h: se ven proporcionadas en 1h
   document.querySelectorAll("#tfs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === state.tf));
   try { pred.data = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
-  if (!pred.data.disponible) { toast({ title: "Predicción", text: pred.data.motivo || "Sin datos suficientes." }); return; }
-  drawPred();
+  const p = pred.data;
+  if (!p.disponible) { toast({ title: "Predicción", text: p.motivo || "Sin datos suficientes." }); return; }
+  PosTool.setSetup(predBoxes(p));   // cada pulsación reemplaza la anterior
+  predPanel(p); $("predClear").hidden = false;
+  if (p.stats) $("predStats").textContent = predStatsTxt(p.stats);
+  try {
+    const i0 = idxOfSec(state.times[state.times.length - 1]), ahead = Math.round(36 * 3600 / (TF_MS[state.tf] / 1000));
+    chart.timeScale().setVisibleLogicalRange({ from: i0 - Math.max(30, ahead), to: i0 + ahead + 3 });
+  } catch (e) { /* */ }
 }
 $("predBtn").onclick = predict; $("dirPredict").onclick = predict;
 $("predClear").onclick = () => { pred.data = null; predClear(); try { chart.timeScale().scrollToRealTime(); } catch (e) { /* */ } };
+predStats();
 
 function renderAdvice(a) {
   if (!a || !a.action) return;

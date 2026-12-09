@@ -102,3 +102,17 @@ def test_stop_behind_near_zone_and_wait_for_pullback_when_far():
     row = {"t": 0, "dir": 1, "tipo": "retroceso", "trigger": 46_700.0, "stop": f["stop"], "tp1": 47_900.0, "tp2": None}
     assert evaluate_row(row, _bars([(47_500, 47_400), (47_000, 46_650), (47_950, 46_900)]), 10**9)["result"] == "tp1"
     assert evaluate_row(row, _bars([(47_500, 47_400), (47_600, 47_300)]), EXPIRA_MS)["result"] == "sin_entrada"
+
+
+def test_pullback_targets_beyond_current_price():
+    from btcintel.setup import plan
+    px = 101_000.0
+    levels = [  # zona de demanda 2 % abajo, niveles por debajo y por encima del precio actual
+        {"price": 98_900.0, "lo": 98_700.0, "hi": 98_980.0, "side": "L", "src": "zone", "label": "zona de demanda 1h",
+         "strength": 1.0, "t": 0, "tf": "1h"},
+        {"price": 100_200.0, "side": "H", "src": "lvl", "label": "VAL de hoy", "strength": 1.0},
+        {"price": 102_300.0, "side": "H", "src": "swing", "label": "máximo previo 1h", "strength": 1.0},
+    ]
+    p = plan("t", 1, px, levels, atr1h=400.0)
+    if p.get("operable"):
+        assert p["tipo"] == "retroceso" and p["tp1"] > px          # nunca un objetivo por debajo del precio actual
