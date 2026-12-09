@@ -236,11 +236,11 @@
   /* ---------- radar de movimientos bruscos (reutiliza las señales existentes) ---------- */
   const ORDER = ["30s", "1m", "5m", "15m", "1h"];
   function radarItems(list, kind) {
-    return list.map(([h, x]) => {
+    return list.slice().sort((a, b) => b[1].intensity - a[1].intensity).slice(0, 3).map(([h, x]) => {
       let ev = (x.pro || []).filter((e) => e.kind === kind); if (!ev.length) ev = x.pro || [];
       const col = x.bias === "alcista" ? "alcista" : "bajista";
       return `<div class="rd-i"><div class="rd-r"><span class="hz">${h}</span><span class="chip ${col}">${x.bias}</span><span class="muted small">puntaje ${x.intensity}/100</span></div>
-        <ul>${ev.slice(0, 3).map((e) => `<li>${esc(e.text)}</li>`).join("") || '<li class="muted">sin evidencias detalladas</li>'}</ul></div>`;
+        <ul>${ev.slice(0, 2).map((e) => `<li>${esc(e.text)}</li>`).join("") || '<li class="muted">sin evidencias detalladas</li>'}</ul></div>`;
     }).join("");
   }
   function renderRadar(s) {

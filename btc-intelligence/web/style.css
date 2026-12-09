@@ -339,7 +339,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .tn-i{background:none;border:1px solid var(--line);color:var(--text);border-radius:50%;width:24px;height:24px;font-size:13px;line-height:1;cursor:pointer;padding:0}
 .liqinfo{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:12px}
 .liqinfo ul{margin:6px 0;padding-left:18px}
-.radar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.radar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .rd{flex:1 1 240px;border-radius:10px;padding:8px 10px;font-size:12px;border:1px solid var(--line);background:var(--panel2)}
 .rd-a{border-color:rgba(76,141,255,.6);background:rgba(76,141,255,.08)}.rd-a .rd-h b{color:var(--accent)}
 .rd-b{border-color:rgba(245,184,11,.65);background:var(--warn-a)}.rd-b .rd-h b{color:var(--warn)}
@@ -355,5 +355,4 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .ph-row .g{color:var(--up)}.ph-row .r{color:var(--down)}.ph-row .o{color:#ff8c1a}
 .poshud .row-btns{margin:8px 0 0}.poshud .btn{min-height:34px}
 body.posdrag{overscroll-behavior:none}
-#chart{touch-action:pan-y}
 @media (max-width:720px){.legend{display:none}.toolbar button{min-height:38px}}
