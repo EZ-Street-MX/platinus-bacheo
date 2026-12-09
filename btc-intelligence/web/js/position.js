@@ -79,8 +79,7 @@ const PosTool = (() => {
   class PosPrim extends Prim {
     constructor() { super("top"); }
     draw(ctx, { width, height }) {
-      for (const z of SB) if (z.zona) drawZone(ctx, z, width);
-      for (const b of SB) drawSetup(ctx, b, width);
+      if (LY.get("pred")) { for (const z of SB) if (z.zona) drawZone(ctx, z, width); for (const b of SB) drawSetup(ctx, b, width); }
       if (!P || !active) return;
       const ts = chart.timeScale(), y = (p) => candles.priceToCoordinate(p);
       const yE = y(P.entry), yT = y(P.tp), yS = y(P.sl); if (yE == null || yT == null || yS == null) return;

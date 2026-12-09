@@ -415,8 +415,6 @@ body.posdrag{overscroll-behavior:none}
 @media (max-width:720px){.hero-dist{font-size:12px}.sighist .sg{font-size:12px;flex-wrap:wrap}}
 
 /* ===== barra simplificada + capas (experto) + línea Flujo ===== */
-.toolbar.layers{padding:0 0 8px;border-bottom:1px dashed var(--line);margin-bottom:6px;flex-wrap:wrap;overflow:visible}
-.toolbar.layers[hidden]{display:none}
 .toolbar #layersBtn.open{color:var(--text);border-color:var(--accent)}
 .hero-flow{margin:4px 0 0;font-size:12px;color:var(--muted)}.hero-flow b{color:var(--text)}
 .hero-flow .fl-s{font-weight:700}.hero-flow .fl-s.up{color:var(--up,#16c784)}.hero-flow .fl-s.down{color:var(--down,#f0465a)}
@@ -426,3 +424,17 @@ body.posdrag{overscroll-behavior:none}
 .hero-key.broke{background:rgba(240,70,90,.14)}
 @keyframes nkp{50%{box-shadow:0 0 0 2px rgba(245,184,11,.35)}}
 .hero-key.micro{border-color:#6ea8ff;font-size:12px;font-weight:500}
+
+/* menú Capas: panel flotante en escritorio, hoja inferior en iPhone */
+.layers-pop{position:fixed;z-index:60;width:320px;max-height:min(78vh,640px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.55);color:var(--text)}
+.layers-pop[hidden],.ly-back[hidden]{display:none}
+.ly-h{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 4px;font-size:14px}
+.ly-x{background:none;border:0;color:var(--muted);font-size:18px;min-width:36px;min-height:36px;cursor:pointer}
+.ly-pre{display:flex;gap:6px;padding:4px 12px 8px;border-bottom:1px solid var(--line)}
+.ly-pre button,.ly-b{flex:1;min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:600 12px/1 inherit;cursor:pointer}
+.ly-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 12px 12px}
+.ly-body h4{margin:10px 0 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ly-i{display:flex;align-items:center;gap:10px;min-height:38px;font-size:13px;cursor:pointer}
+.ly-i input{width:20px;height:20px;accent-color:#4c8dff;flex:0 0 auto}
+.ly-back{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.45)}
+@media (max-width:720px){.layers-pop{left:0;right:0;bottom:0;top:auto;width:auto;max-height:72vh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}}

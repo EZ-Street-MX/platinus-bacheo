@@ -7,11 +7,7 @@
     { k: "vp", ic: "▤", lb: "Volume Profile" }, { k: "fp", ic: "▦", lb: "Footprint" }, { k: "bub", ic: "●", lb: "Burbujas" },
     { k: "liqE", ic: "▒", lb: "Liquidaciones (est.)" }, { k: "liqR", ic: "◆", lb: "Liquidaciones reales" }, { k: "abs", ic: "◇", lb: "Absorción" }, { k: "pos", ic: "⇅", lb: "Posición L/S" },
   ];
-  const DEF = { simple: { abs: 1 }, expert: { abs: 1 } };   // capas de análisis apagadas por defecto; solo el marcador de absorción (aparece si el motor la detecta)
-  let store = {}; try { store = JSON.parse(localStorage.getItem("tools2") || "{}") || {}; } catch (e) { store = {}; }
-  const mode = () => (state.expert ? "expert" : "simple");
-  const cur = () => Object.assign({}, DEF[mode()], store[mode()] || {});
-  const isOn = (k) => !!cur()[k];
+  const isOn = (k) => LY.get(k);   // el estado de todas las capas vive en LY (app.js, localStorage "layers4")
   const applied = {}, S = {};   // S[k]: "ok" | "nodata" (endpoint sin datos)
   const D = { bub: [], bubKeys: new Set(), abs: [], liq: [], liqKeys: new Set(), oi: [], supuestos: null, vp: null, macd: [], bigMin: null };
   const P = { bub: new Bubbles(), liqR: new LiqReal(), heat: new LiqHeat(), vp: new VProfile(), fp: new Footprint(), abs: new Absorb() };
@@ -22,26 +18,37 @@
   const bar = $("toolbar");
   const btn = (t) => `<button type="button" data-k="${t.k}" aria-pressed="false"><i>${t.ic}</i><span>${t.lb}</span></button>`;
   bar.innerHTML = TOOLS.filter((t) => t.k === "pos").map(btn).join("")
-    + `<button type="button" id="layersBtn" aria-expanded="false" title="Capas de análisis para expertos (apagadas por defecto)"><i>☰</i><span>Capas (experto)</span></button>`;
-  const lay = document.createElement("div"); lay.id = "layers"; lay.className = "toolbar layers"; lay.hidden = true;
-  lay.innerHTML = TOOLS.filter((t) => t.k !== "pos").map(btn).join("")
-    + `<button type="button" id="paneH" title="Altura de los paneles inferiores"><i>↕</i><span>Alto paneles</span></button>`;
-  bar.after(lay);
-  function paintLayers() { const o = localStorage.getItem("layersOpen") === "1"; lay.hidden = !o; $("layersBtn").setAttribute("aria-expanded", o ? "true" : "false"); $("layersBtn").classList.toggle("open", o); }
-  $("layersBtn").onclick = () => { localStorage.setItem("layersOpen", localStorage.getItem("layersOpen") === "1" ? "0" : "1"); paintLayers(); };
-  paintLayers();
-  const pb = document.querySelector(".predbtns"); if (pb) { pb.classList.add("inbar"); bar.appendChild(pb); }   // 🔮 Predecir / Borrar dibujo (app.js)
-  function paintBar() { document.querySelectorAll("#toolbar button[data-k], #layers button[data-k]").forEach((b) => b.setAttribute("aria-pressed", isOn(b.dataset.k) ? "true" : "false")); }
-  const onBarClick = (e) => {
-    const b = e.target.closest("button"); if (!b || (!b.dataset.k && b.id !== "paneH")) return;
-    if (b.id === "paneH") { phi = (phi + 1) % PH.length; localStorage.setItem("paneH", phi); layoutPanes(); return; }
-    setTool(b.dataset.k, !isOn(b.dataset.k));
-  };
-  bar.addEventListener("click", onBarClick); lay.addEventListener("click", onBarClick);
-  function setTool(k, on) {
-    const m = mode(); store[m] = Object.assign({}, cur(), { [k]: on ? 1 : 0 }); localStorage.setItem("tools2", JSON.stringify(store));
-    apply(k); paintBar(); renderNotes();
+    + `<button type="button" id="layersBtn" aria-expanded="false" aria-controls="layers" title="Capas: enciende o apaga cada elemento de la gráfica"><i>☰</i><span>Capas</span></button>`;
+  const lay = document.createElement("div"); lay.id = "layers"; lay.className = "layers-pop"; lay.hidden = true; lay.setAttribute("role", "dialog"); lay.setAttribute("aria-label", "Capas de la gráfica");
+  lay.innerHTML = `<div class="ly-h"><b>Capas</b><button type="button" class="ly-x" data-p="close" aria-label="Cerrar">✕</button></div>
+    <div class="ly-pre"><button type="button" data-p="min">Mínimo</button><button type="button" data-p="full">Completo</button><button type="button" data-p="reset">Restablecer</button></div>
+    <div class="ly-body">${LY.G.map(([g, items]) => `<section><h4>${g}</h4>${items.map(([k, lb]) => `<label class="ly-i"><input type="checkbox" data-ly="${k}"><span>${lb}</span></label>`).join("")}</section>`).join("")}
+    <section><h4>Paneles</h4><button type="button" id="paneH" class="ly-b">↕ Alto de los paneles inferiores</button></section></div>`;
+  document.body.appendChild(lay);
+  const lyBack = document.createElement("div"); lyBack.className = "ly-back"; lyBack.hidden = true; document.body.appendChild(lyBack);
+  function placeLayers() {
+    if (lay.hidden) return;
+    if (innerWidth <= 720) { lay.style.top = lay.style.left = ""; return; }
+    const r = $("layersBtn").getBoundingClientRect(); lay.style.left = Math.max(8, Math.min(innerWidth - lay.offsetWidth - 8, r.right - lay.offsetWidth)) + "px"; lay.style.top = Math.min(r.bottom + 6, Math.max(8, innerHeight - lay.offsetHeight - 8)) + "px";
   }
+  function openLayers(o) { lay.hidden = !o; lyBack.hidden = !o || innerWidth > 720; $("layersBtn").setAttribute("aria-expanded", o ? "true" : "false"); $("layersBtn").classList.toggle("open", o); placeLayers(); }
+  $("layersBtn").onclick = () => openLayers(lay.hidden);
+  lyBack.onclick = () => openLayers(false);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !lay.hidden) openLayers(false); });
+  document.addEventListener("pointerdown", (e) => { if (!lay.hidden && innerWidth > 720 && !lay.contains(e.target) && !e.target.closest("#layersBtn")) openLayers(false); });
+  addEventListener("resize", placeLayers);
+  lay.addEventListener("change", (e) => { const k = e.target.dataset && e.target.dataset.ly; if (k) LY.set(k, e.target.checked); });
+  lay.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "paneH") { phi = (phi + 1) % PH.length; localStorage.setItem("paneH", phi); layoutPanes(); return; }
+    const p = b.dataset.p; if (p === "close") openLayers(false); else if (p === "min" || p === "reset") LY.preset("min"); else if (p === "full") LY.preset("full");
+  });
+  function paintLy() { lay.querySelectorAll("input[data-ly]").forEach((i) => { i.checked = LY.get(i.dataset.ly); }); }
+  const pb = document.querySelector(".predbtns"); if (pb) { pb.classList.add("inbar"); bar.appendChild(pb); }   // 🔮 Predecir / Borrar dibujo (app.js)
+  function paintBar() { document.querySelectorAll("#toolbar button[data-k]").forEach((b) => b.setAttribute("aria-pressed", isOn(b.dataset.k) ? "true" : "false")); paintLy(); }
+  bar.addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (b) setTool(b.dataset.k, !isOn(b.dataset.k)); });
+  function setTool(k, on) { LY.set(k, on); }   // LY avisa a onLayer, que aplica y repinta
+  LY.on((k) => { if (k == null) applyAll(); else if (TOOLS.some((t) => t.k === k)) { apply(k); paintBar(); renderNotes(); } else paintLy(); });
   bus.on("posdeleted", () => setTool("pos", false));
 
   /* ---------- paneles inferiores ---------- */
@@ -167,7 +174,7 @@
   // el perfil de liquidaciones va junto al eje derecho; si el Volume Profile ocupa ese borde, pasa al borde izquierdo
   function layoutHeatSides() { P.heat.profileSide = isOn("vp") ? "left" : "right"; P.heat.update(); }
   function applyAll() { TOOLS.forEach((t) => apply(t.k)); paintBar(); renderNotes(); }
-  bus.on("mode", applyAll);
+  bus.on("mode", applyAll); applyAll();
 
   // velas atenuadas cuando el footprint es legible (para ver las celdas)
   let dimmed = false;
@@ -267,14 +274,20 @@
     if (!pt) { if (!pinned || Date.now() - pinned > 4000) tip.hidden = true; return; }
     let best = null, bd = 1e9;
     for (const h of [...P.bub.hits, ...P.liqR.hits]) { const d = Math.hypot(h.x - pt.x, h.y - pt.y); if (d <= h.r + (click ? 14 : 5) && d < bd) { bd = d; best = h; } }
-    if (!best) { if (click || !pinned || Date.now() - pinned > 4000) tip.hidden = true; return; }
-    const it = best.it, when = hhmmss(it.t);
-    tip.innerHTML = best.liq
-      ? `<b style="color:rgb(${it.side === "long" ? COL.liqLong : COL.liqShort})">${it.sim || D.liqSim ? "LIQUIDACIÓN SIMULADA" : "LIQUIDACIÓN REAL"}</b><br>${it.side === "long" ? "Largo liquidado" : "Corto liquidado"}${it.venue ? " · " + esc(it.venue) : ""}<br>${when} · ${fmt(it.price, 1)} · <b>${usd(it.usd)}</b>`
-      : `<b style="color:rgb(${it.sell ? COL.sell : COL.buy})">${it.sell ? "VENTA agresiva" : "COMPRA agresiva"}</b><br>${when} · ${fmt(it.price, 1)} · <b>${usd(it.usd)}</b>`;
-    tip.hidden = false;
+    let html = null, bx = pt.x, by = pt.y;
+    if (best) {
+      const it = best.it, when = hhmmss(it.t); bx = best.x; by = best.y;
+      html = best.liq
+        ? `<b style="color:rgb(${it.side === "long" ? COL.liqLong : COL.liqShort})">${it.sim || D.liqSim ? "LIQUIDACIÓN SIMULADA" : "LIQUIDACIÓN REAL"}</b><br>${it.side === "long" ? "Largo liquidado" : "Corto liquidado"}${it.venue ? " · " + esc(it.venue) : ""}<br>${when} · ${fmt(it.price, 1)} · <b>${usd(it.usd)}</b>`
+        : `<b style="color:rgb(${it.sell ? COL.sell : COL.buy})">${it.sell ? "VENTA agresiva" : "COMPRA agresiva"}</b><br>${when} · ${fmt(it.price, 1)} · <b>${usd(it.usd)}</b>`;
+    } else {   // razones de líneas y zonas: solo al tocar / pasar el cursor
+      const ln = levelPrim.rects.find((r) => Math.abs(r.y - pt.y) <= (click ? 9 : 4)), zn = microZ.rects.find((r) => pt.y >= r.y1 - 2 && pt.y <= r.y2 + 2);
+      const t = ln ? ln.tip : zn ? zn.tip : null; if (t) html = esc(t);
+    }
+    if (!html) { if (click || !pinned || Date.now() - pinned > 4000) tip.hidden = true; return; }
+    tip.innerHTML = html; tip.hidden = false;
     const w = tip.offsetWidth, hh = tip.offsetHeight, W = $("chart").clientWidth;
-    tip.style.left = Math.max(4, Math.min(W - w - 70, best.x + 14)) + "px"; tip.style.top = Math.max(4, best.y - hh - 12 < 4 ? best.y + 16 : best.y - hh - 12) + "px";
+    tip.style.left = Math.max(4, Math.min(W - w - 70, bx + 14)) + "px"; tip.style.top = Math.max(4, by - hh - 12 < 4 ? by + 16 : by - hh - 12) + "px";
     if (click) pinned = Date.now();
   }
   chart.subscribeClick((p) => showTip(p.point, true));
@@ -305,8 +318,9 @@
   }
 
   /* cono de rango (prims.js RangeBand): visible solo con Predecir activo y snapshot.rango válido */
-  const microZ = new MicroZones(); candles.attachPrimitive(microZ); window.microRefresh = () => { microZ.zones = state.snap?.micro?.[state.tf] || []; microZ.update(); };
-  const rangeBand = new RangeBand(); candles.attachPrimitive(rangeBand); setInterval(() => rangeBand.update(), 2000);
+  const microZ = new MicroZones(); candles.attachPrimitive(microZ); window.microRefresh = () => { microZ.zones = microShown(); microZ.update(); };
+  const levelPrim = new LevelLines(); candles.attachPrimitive(levelPrim); window.levelPrim = levelPrim; rebuildLines();
+  const rangeBand = new RangeBand(); candles.attachPrimitive(rangeBand); window.rangeBand = rangeBand; setInterval(() => rangeBand.update(), 2000);
   document.addEventListener("click", () => setTimeout(() => rangeBand.update(), 300));
 
   paintBar(); renderNotes();

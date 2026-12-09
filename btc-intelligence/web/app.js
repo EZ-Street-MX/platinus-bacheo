@@ -42,6 +42,36 @@ const ct = (tms) => Math.floor(tms / 1000) + TZ;
 // Bus mínimo para los módulos de web/js/*.js (herramientas de la gráfica): app.js emite, los módulos escuchan.
 const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit(n, a) { for (const f of this.h[n] || []) { try { f(a); } catch (e) { console.error(e); } } } };
 
+/* ---------------- capas de la gráfica: un interruptor por elemento dibujado (menú "Capas", estado en localStorage "layers4") ---------------- */
+const LY = (() => {
+  const G = [
+    ["Esencial", [["vol", "Volumen"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
+      ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
+    ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Rango esperado (Predecir)"],
+      ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
+    ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
+    ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
+  ];
+  const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1 }, subs = [];
+  const ls = (k) => localStorage.getItem(k);
+  let st = null; try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
+  if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
+    st = Object.assign({}, MIN);
+    for (const [old, k] of [["showNk", "key"], ["showMicro", "micro"], ["showPos", "mypos"], ["showLvl", "lvl"]]) if (ls(old) != null) st[k] = ls(old) === "1" ? 1 : 0;
+    try { const t = JSON.parse(ls("tools2") || "{}") || {}, m = t[ls("expert") === "1" ? "expert" : "simple"] || {}; for (const k in m) if (KEYS.includes(k)) st[k] = m[k] ? 1 : 0; } catch (e) { /* */ }
+    if (ls("predOn") === "1") { st.pred = 1; st.range = 1; }
+    try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ }
+  }
+  const save = () => { try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } };
+  const emit = (k) => subs.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
+  return {
+    G, KEYS, get: (k) => !!st[k],
+    set(k, on) { if (!!st[k] === !!on) return; st[k] = on ? 1 : 0; save(); emit(k); },
+    preset(n) { st = n === "full" ? Object.fromEntries(KEYS.map((k) => [k, 1])) : Object.assign({}, MIN); save(); emit(null); },
+    on: (f) => subs.push(f),
+  };
+})();
+
 /* ---------------- gráfica de velas + CVD ---------------- */
 const chart = LC.createChart($("chart"), {
   autoSize: true,
@@ -145,53 +175,50 @@ function onLiveBar(b) {
   } catch (e) { loadChart(state.tf, { keep: true }); }
 }
 
-function setLevels(sig) {
-  state.priceLines.forEach((l) => candles.removePriceLine(l));
-  state.priceLines = [];
-  const add = (price, color, title, style = 2, w = 1) => price && state.priceLines.push(candles.createPriceLine({ price, color, lineWidth: w, lineStyle: style, axisLabelVisible: true, title }));
+/* ---- líneas horizontales (nivel clave, S/R finos, plan, mi operación, más niveles): una sola primitiva (prims.js LevelLines) con etiquetas cortas,
+   prioridad y anti-solape; las razones salen al tocar/pasar el cursor y en la tarjeta ---- */
+const POS_STYLE = { entrada: ["#6ea8ff", 1], stop: [C.down, 0], objetivo: [C.up, 0], liquidacion: ["#ff8c1a", 1] };   // color, 1 = punteada
+const LVL_COL = { poc: "rgba(245,184,11,.4)", vah: "rgba(110,168,255,.35)", val: "rgba(110,168,255,.35)", vwap: "rgba(180,120,255,.4)", high: "rgba(138,147,163,.35)", low: "rgba(138,147,163,.35)" };
+const NK_COL = { soporte: "22,199,132", resistencia: "240,70,90" };
+const f0 = (v) => Math.round(v).toLocaleString("en-US");
+function microShown() {   // zonas 1-5m a dibujar: las más cercanas arriba y abajo (capa "micro") o todas ("microAll")
+  const z = state.snap?.micro?.[state.tf], px = state.snap?.price;
+  if (!z || !z.length || !["1m", "5m"].includes(state.tf)) return [];
+  if (LY.get("microAll")) return z;
+  if (!LY.get("micro") || !px) return [];
+  const dist = (x) => (px >= x.desde && px <= x.hasta ? 0 : px > x.hasta ? px - x.hasta : x.desde - px), mid = (x) => (x.desde + x.hasta) / 2;
+  const below = z.filter((x) => mid(x) <= px).sort((a, b) => dist(a) - dist(b))[0], above = z.filter((x) => mid(x) > px).sort((a, b) => dist(a) - dist(b))[0];
+  return [below, above].filter(Boolean);
+}
+function rebuildLines() {
+  const lp = window.levelPrim; if (!lp) return;
+  const it = [], snap = state.snap, c = snap?.contexto, px = snap?.price, zs = microShown(), tol = px ? px * 0.0004 : 0;
+  const near = (a, b) => Math.abs(a - b) <= tol, inZone = (v) => zs.some((z) => v >= z.desde - tol && v <= z.hasta + tol);
+  if (LY.get("mypos")) for (const l of state.posData || []) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) it.push({ price: l.price, color: st[0], w: 1.5, dash: st[1] ? [5, 4] : [], label: String(l.label || l.kind).slice(0, 14), pr: 100, tip: String(l.label || l.kind) }); }
+  const k = c && c.nivel_clave;
+  if (LY.get("key") && k && !inZone(k.precio)) {   // si coincide con una zona dibujada, la zona lleva la marca ★ y no se repite la línea
+    const rz = (k.razones || []).join(" + ");
+    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 2, dash: k.roto ? [5, 4] : [], label: `Clave ${f0(k.precio)}${k.roto ? " (roto)" : ""}`, pr: 80, tip: `Nivel clave ${k.tipo}${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+  }
   const p = state.advice && state.advice.plan;
-  if (p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
-    const tent = state.advice.action === "VIGILAR" ? " (posible)" : "";
-    add(p.entry, "#e8ebf0", "entrada" + tent, 0, 1);
-    add(p.stop, C.down, "stop" + tent, 0, 2);
-    add(p.tp1, C.up, "objetivo 1", 2, 1);
-    add(p.tp2, C.up, "objetivo 2", 0, 2);
+  if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
+    const t = state.advice.action === "VIGILAR" ? " ?" : "";
+    for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrada", 0], [p.stop, "rgba(240,70,90,.75)", "Stop", 0], [p.tp1, "rgba(22,199,132,.7)", "Obj 1", 1], [p.tp2, "rgba(22,199,132,.7)", "Obj 2", 0]])
+      if (v) it.push({ price: v, color: col, w: 1, dash: d ? [4, 4] : [], label: `${lb}${t} ${f0(v)}`, pr: 60, tip: `Plan del asistente: ${lb.toLowerCase()} ${f0(v)}` });
   }
-  if (!state.expert || !sig || !sig.levels) return;
-  sig.levels.supports.slice(0, 2).forEach((x) => add(x, "rgba(22,199,132,.45)", "S"));
-  sig.levels.resistances.slice(0, 2).forEach((x) => add(x, "rgba(240,70,90,.45)", "R"));
-}
-
-/* ---- niveles clave (snapshot.contexto.niveles): solo modo experto, interruptor persistente (apagado por defecto) ---- */
-state.showLvl = localStorage.getItem("showLvl") === "1";
-const lvlLines = new Map();
-const LVL_COL = { poc: "rgba(245,184,11,.55)", vah: "rgba(110,168,255,.45)", val: "rgba(110,168,255,.45)", vwap: "rgba(180,120,255,.55)", high: "rgba(138,147,163,.5)", low: "rgba(138,147,163,.5)" };
-function syncLevelLines() {
-  const want = new Map();
-  const list = (state.expert && state.showLvl && state.snap?.contexto?.niveles) || [];
-  for (const x of list) want.set(`${x.price}|${x.label}`, x);
-  for (const [k, pl] of lvlLines) if (!want.has(k)) { try { candles.removePriceLine(pl); } catch (e) { /* */ } lvlLines.delete(k); }
-  for (const [k, x] of want) if (!lvlLines.has(k)) lvlLines.set(k, candles.createPriceLine({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.35)", lineWidth: 1, lineStyle: 1, axisLabelVisible: false, title: String(x.label).slice(0, 18) }));
-}
-function paintLvlToggle() { const b = $("lvlToggle"); b.setAttribute("aria-pressed", state.showLvl ? "true" : "false"); b.style.opacity = state.showLvl ? "1" : ".5"; }
-$("lvlToggle").onclick = () => { state.showLvl = !state.showLvl; localStorage.setItem("showLvl", state.showLvl ? "1" : "0"); paintLvlToggle(); syncLevelLines(); };
-paintLvlToggle();
-
-/* ---- nivel clave (snapshot.contexto.nivel_clave): visible por defecto, apagable; soporte/resistencia principales en línea fina ---- */
-state.showNk = localStorage.getItem("showNk") !== "0";
-const nkLines = new Map();
-const NK_COL = { soporte: "#16c784", resistencia: "#f0465a" };
-const nkTxt = (k) => `${fmt(k.precio, 0)} · ${k.tipo}${k.roto ? " (roto)" : ""}`;
-function syncNkLines() {
-  const c = state.snap?.contexto, want = new Map();
-  if (state.showNk && c) {
-    const k = c.nivel_clave;
-    for (const [x, key] of [[c.soporte, "S"], [c.resistencia, "R"]]) if (x && !(k && x.precio === k.precio)) want.set(`${key}|${x.precio}`, { price: x.precio, color: NK_COL[x.tipo] + "88", lineWidth: 1, lineStyle: 2, title: x.tipo === "soporte" ? "Soporte" : "Resist." });
-    if (k) want.set(`K|${k.precio}|${k.tipo}`, { price: k.precio, color: NK_COL[k.tipo], lineWidth: 3, lineStyle: k.roto ? 2 : 0, title: `Nivel clave ${nkTxt(k)}` });
+  if (LY.get("sr")) {
+    const sg = snap?.signals?.["15m"]?.levels, cand = [];
+    if (c) for (const x of [c.soporte, c.resistencia]) if (x) cand.push([x.precio, x.tipo === "soporte"]);
+    if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false])); }
+    for (const [v, sup] of cand) {
+      if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => o.pr === 30 && near(o.price, v))) continue;
+      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},.4)`, w: 1, dash: [3, 4], label: `${sup ? "S" : "R"} ${f0(v)}`, pr: 30, tip: `${sup ? "Soporte" : "Resistencia"} ${f0(v)}` });
+    }
   }
-  for (const [id, pl] of nkLines) if (!want.has(id)) { try { candles.removePriceLine(pl); } catch (e) { /* */ } nkLines.delete(id); }
-  for (const [id, o] of want) if (!nkLines.has(id)) nkLines.set(id, candles.createPriceLine({ ...o, axisLabelVisible: true }));
+  if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: String(x.label).slice(0, 14), pr: 10, tip: String(x.label) });
+  lp.items = it; lp.update();
 }
+const setLevels = () => rebuildLines();
 function renderNivelClave(c) {
   const el = $("heroKey"), k = c && c.nivel_clave;
   if (!k) { el.hidden = true; el.textContent = ""; return; }
@@ -200,15 +227,12 @@ function renderNivelClave(c) {
   el.className = `hero-key ${k.tipo}${k.cerca ? " near" : ""}${k.roto ? " broke" : ""}`;
   el.textContent = `Nivel clave: $${fmt(k.precio, 0)} ${k.tipo}${k.roto ? " (roto)" : ""} (${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${rz ? " · " + rz : ""}${k.cerca && !k.roto ? " · ¡cerca!" : ""}`;
 }
-function paintNkToggle() { const b = $("nkToggle"); b.setAttribute("aria-pressed", state.showNk ? "true" : "false"); b.style.opacity = state.showNk ? "1" : ".5"; }
-$("nkToggle").onclick = () => { state.showNk = !state.showNk; localStorage.setItem("showNk", state.showNk ? "1" : "0"); paintNkToggle(); syncNkLines(); };
-paintNkToggle();
 
 /* ---- soportes 1-5m (snapshot.micro): cajas en la gráfica (prims.js) + línea en la tarjeta; solo con la gráfica en 1m/5m ---- */
-state.showMicro = localStorage.getItem("showMicro") !== "0";
 function renderMicro() {
   const el = $("heroMicro"), z = state.snap?.micro?.[state.tf === "1m" ? "1m" : "5m"] || [], px = state.snap?.price;
   if (window.microRefresh) window.microRefresh();
+  rebuildLines();
   if (!el) return;
   const mid = (x) => (x.desde + x.hasta) / 2, pct = (x) => (px >= x.desde && px <= x.hasta ? 0 : (px > x.hasta ? x.hasta : x.desde) / px * 100 - 100);
   const near = (t) => z.filter((x) => x.tipo === t).sort((a, b) => Math.abs(mid(a) - px) - Math.abs(mid(b) - px))[0];
@@ -219,34 +243,31 @@ function renderMicro() {
   el.textContent = `Apoyo más cercano: ${s ? rg(s) : "sin zona clara"} · Resistencia: ${r ? rg(r) : "sin zona clara"}`;
   const nt = document.createElement("small"); nt.className = "muted"; nt.style.cssText = "display:block;font-weight:400;opacity:.7"; nt.textContent = "Zonas de referencia (confluencia, no probabilidad): no comprobado que reboten más que al azar"; el.appendChild(nt);
 }
-function paintMicroToggle() { const b = $("microToggle"); b.setAttribute("aria-pressed", state.showMicro ? "true" : "false"); b.style.opacity = state.showMicro ? "1" : ".5"; }
-$("microToggle").onclick = () => { state.showMicro = !state.showMicro; localStorage.setItem("showMicro", state.showMicro ? "1" : "0"); paintMicroToggle(); renderMicro(); };
-paintMicroToggle();
 
-/* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; interruptor persistente ---- */
-const POS_STYLE = { entrada: ["#6ea8ff", 2, 1], stop: [C.down, 0, 2], objetivo: [C.up, 0, 1], liquidacion: ["#ff8c1a", 2, 1] };
-const posLines = new Map();   // clave "kind|precio|label" -> priceLine
-state.showPos = localStorage.getItem("showPos") !== "0";
-function syncPosLines(lines) {
-  state.posData = lines = lines || state.posData || [];
-  const want = new Map();
-  if (state.showPos) for (const l of lines) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) want.set(`${l.kind}|${l.price}|${l.label}`, [l, st]); }
-  for (const [k, pl] of posLines) if (!want.has(k)) { try { candles.removePriceLine(pl); } catch (e) { /* */ } posLines.delete(k); }
-  for (const [k, [l, st]] of want) if (!posLines.has(k)) posLines.set(k, candles.createPriceLine({ price: l.price, color: st[0], lineStyle: st[1], lineWidth: st[2], axisLabelVisible: true, title: String(l.label || l.kind).slice(0, 22) }));
-}
-function paintPosToggle() { document.querySelectorAll(".posToggle").forEach((b) => { b.setAttribute("aria-pressed", state.showPos ? "true" : "false"); b.style.opacity = state.showPos ? "1" : ".5"; }); }
-document.querySelectorAll(".posToggle").forEach((b) => { b.onclick = () => { state.showPos = !state.showPos; localStorage.setItem("showPos", state.showPos ? "1" : "0"); paintPosToggle(); syncPosLines(); }; });
+/* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; capa "mypos" ---- */
+function syncPosLines(lines) { state.posData = lines || state.posData || []; rebuildLines(); }
+function paintPosToggle() { document.querySelectorAll(".posToggle").forEach((b) => { b.setAttribute("aria-pressed", LY.get("mypos") ? "true" : "false"); b.style.opacity = LY.get("mypos") ? "1" : ".5"; }); }
+document.querySelectorAll(".posToggle").forEach((b) => { b.onclick = () => LY.set("mypos", !LY.get("mypos")); });
 paintPosToggle();
+function applyLy() {   // aplica las capas que viven en app.js (las de tools.js escuchan LY por su cuenta)
+  volume.applyOptions({ visible: LY.get("vol") });
+  [ema9S, ema21S].forEach((x) => x.applyOptions({ visible: LY.get("ema") })); vwapS.applyOptions({ visible: LY.get("vwap") });
+  paintPosToggle(); refreshMarkers(); renderMicro();
+  if (typeof drawPred === "function") drawPred();
+  if (window.rangeBand) window.rangeBand.update();
+}
+LY.on(() => applyLy());
 
 function refreshMarkers() {
   if (!markersApi || !state.lastBar) return;
   const tf = TF_MS[state.tf];
-  const ms = state.markers.filter((a) => a.dir !== 0 && (state.expert || a.type === "asistente")).map((a) => ({
+  const ms = !LY.get("mark") ? [] : state.markers.filter((a) => a.dir !== 0 && (state.expert || a.type === "asistente")).map((a) => ({
     time: ct(a.t - (a.t % tf)), position: a.dir > 0 ? "belowBar" : "aboveBar", color: a.dir > 0 ? C.up : C.down,
     shape: a.dir > 0 ? "arrowUp" : "arrowDown", text: a.type === "asistente" ? (a.dir > 0 ? "LONG" : "SHORT") : a.horizon || "",
   })).sort((x, y) => x.time - y.time);
-  markersApi.setMarkers(ms.concat(state.decMk || []).sort((x, y) => x.time - y.time));
+  markersApi.setMarkers(ms.concat(LY.get("sig") ? state.decMk || [] : []).sort((x, y) => x.time - y.time));
 }
+
 
 $("tfs").addEventListener("click", (e) => {
   const tf = e.target.dataset.tf; if (!tf) return;
@@ -500,12 +521,9 @@ function onSnapshotRender(s) {
   syncPosLines((s.account && s.account.lines) || []);
   if (s.signals && Object.keys(s.signals).length) {
     renderSignals(s.signals);
-    if (state.expert) setLevels(s.signals["15m"]);
   }
   renderContext(s.contexto);
   renderNivelClave(s.contexto); renderMicro();
-  syncNkLines();
-  syncLevelLines();
   bus.emit("snap", s);
   renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);
 }
@@ -582,7 +600,7 @@ async function predict(restore) {
   try { p = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
   if (my !== pred.seq) return;   // se pulsó Borrar/Predecir de nuevo mientras cargaba
   if (!p.disponible) { if (!restore) toast({ title: "Predicción", text: p.motivo || "Sin datos suficientes." }); return; }
-  pred.data = p; pred.on = true; localStorage.setItem("predOn", "1");
+  pred.data = p; pred.on = true; localStorage.setItem("predOn", "1"); LY.set("pred", true); LY.set("range", true);
   PosTool.setSetup(predBoxes(p));   // cada pulsación reemplaza la anterior
   predPanel(p); predPaint();
   if (p.stats) $("predStats").textContent = predStatsTxt(p.stats);
@@ -957,11 +975,9 @@ if (window.matchMedia) { const mq = matchMedia("(orientation: portrait)"); (mq.a
 function setExpert(on) {
   state.expert = on; localStorage.setItem("expert", on ? "1" : "0");
   document.body.classList.toggle("expert", on); $("expertToggle").checked = on;
-  [ema9S, ema21S, vwapS].forEach((x) => x.applyOptions({ visible: on }));
   bus.emit("mode", on); refreshMarkers();
   showTab("assist");
-  setLevels(state.snap?.signals?.["15m"]);
-  syncLevelLines();
+  applyLy();
   if (on) setTimeout(drawHeat, 50);
 }
 $("expertToggle").addEventListener("change", (e) => setExpert(e.target.checked));
