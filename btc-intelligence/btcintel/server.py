@@ -49,6 +49,20 @@ def dumps(x) -> str:
     return json.dumps(clean(x), separators=(",", ":"))
 
 
+def _version() -> str:
+    """Versión instalada (commit de git y fecha) para que el usuario sepa si tiene lo último."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "log", "-1", "--format=%h %cd", "--date=format:%Y-%m-%d %H:%M"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=3)
+        return out.stdout.strip() or "desconocida"
+    except (OSError, subprocess.SubprocessError):
+        return "desconocida"
+
+
+VERSION = _version()
+
+
 def create_app(cfg: Settings | None = None) -> FastAPI:
     cfg = cfg or Settings()
     engine = Engine(cfg)
@@ -165,7 +179,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     @app.get("/api/health")
     async def health():
         n = now_ms()
-        return JSONResponse(clean({"ok": True, "mode": cfg.mode, "price": engine.price,
+        return JSONResponse(clean({"ok": True, "mode": cfg.mode, "price": engine.price, "version": VERSION,
                                    "feeds": [f.as_dict(n) for f in engine.feeds.values()],
                                    "book_synced": engine.book.synced, "uptime_s": (n - engine.started_ms) // 1000}))
 
@@ -402,7 +416,7 @@ def _main() -> None:
             import webbrowser
             webbrowser.open(local_url)
         return
-    print(f"\n  BTC Intelligence en esta computadora: {local_url}\n  (deja esta ventana abierta; ciérrala para apagar)\n",
+    print(f"\n  BTC Intelligence versión {VERSION}\n  BTC Intelligence en esta computadora: {local_url}\n  (deja esta ventana abierta; ciérrala para apagar)\n",
           flush=True)
     if os.environ.get("BTCI_OPEN_BROWSER", "0") == "1":
         import threading

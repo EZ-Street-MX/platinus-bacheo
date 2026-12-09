@@ -848,3 +848,6 @@ async function load24h() {
   await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); setTimeout(runCalc, 1500);
   setInterval(loadAlerts, 30000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
 })();
+
+// Versión instalada (para saber si tienes lo último)
+fetch("/api/health").then((r) => r.json()).then((h) => { const el = document.getElementById("appVer"); if (el && h.version) el.textContent = "· versión " + h.version; }).catch(() => {});
