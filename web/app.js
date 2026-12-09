@@ -1,951 +1,1125 @@
-'use strict';
+/* BTC Intelligence — cliente. Sin frameworks: WebSocket + Lightweight Charts (Apache-2.0) + canvas. */
+"use strict";
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = (n, d = 1) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('es-MX', {minimumFractionDigits: d, maximumFractionDigits: d});
-const KEY = 'platinus:proyecto';
+const LC = window.LightweightCharts;
+const TF_MS = { "5s": 5e3, "15s": 15e3, "1m": 6e4, "5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5, "1d": 864e5 };
+const TZ = -new Date().getTimezoneOffset() * 60; // las gráficas muestran hora local
+const C = { up: "#16c784", down: "#f0465a", warn: "#f5b80b", muted: "#8a93a3", line: "#262c36" };
+const state = { tf: "5m", times: [], advice: null, expert: localStorage.getItem("expert") === "1", lastBar: null, cvdBase: 0, ema9: null, ema21: null, vw: { day: null, pv: 0, vv: 0 },
+  priceLines: [], markers: [], heat: [], lastPrice: null, snap: null, open24: null, alertsSeen: new Set() };
 
-const state = {params: null, result: null, auto: null, overrides: {}, history: [], medicion: null, modo: "estimacion"};
-let segLayers = {}, selId = null;
+// Intl.NumberFormat cacheado por decimales (toLocaleString en cada llamada era el mayor costo de CPU).
+const NF = {};
+const fmt = (x, d = 1) => (x == null || isNaN(x)) ? "—" : (NF[d] || (NF[d] = new Intl.NumberFormat("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d }))).format(x);
+const usd = (x) => x == null ? "—" : x >= 1e9 ? `$${(x / 1e9).toFixed(2)} B` : x >= 1e6 ? `$${(x / 1e6).toFixed(2)} M` : x >= 1e3 ? `$${(x / 1e3).toFixed(0)} K` : `$${x.toFixed(0)}`;
+const p2 = (n) => (n < 10 ? "0" : "") + n;
+const hhmmss = (t) => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Asignar el mismo HTML no hace nada (evita reconstruir nodos y layout en cada snapshot).
+(() => {
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  Object.defineProperty(Element.prototype, "innerHTML", { configurable: true, get: d.get, set(v) { if (this._h === v) return; this._h = v; this._m = null; d.set.call(this, v); } });
+})();
+const tpl = document.createElement("template");
+// Lista con nodos reutilizados: solo se crean/mueven/borran las filas cuyo HTML cambió.
+function patchList(el, htmls, empty) {
+  if (!htmls.length) { el.innerHTML = empty; return; }
+  if (!el._m) { el.textContent = ""; el._m = new Map(); }
+  const old = el._m, nm = new Map(), seen = new Map();
+  let ref = el.firstChild;
+  for (const h of htmls) {
+    const n0 = seen.get(h) || 0; seen.set(h, n0 + 1);
+    const k = n0 ? h + "\u0000" + n0 : h;
+    let n = old.get(k);
+    if (n) old.delete(k); else { tpl.innerHTML = h; n = tpl.content.firstElementChild; }
+    nm.set(k, n);
+    if (n === ref) ref = ref.nextSibling; else el.insertBefore(n, ref);
+  }
+  old.forEach((n) => n.remove());
+  el._m = nm; el._h = undefined;
+}
+const ct = (tms) => Math.floor(tms / 1000) + TZ;
+// Bus mínimo para los módulos de web/js/*.js (herramientas de la gráfica): app.js emite, los módulos escuchan.
+const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit(n, a) { for (const f of this.h[n] || []) { try { f(a); } catch (e) { console.error(e); } } } };
 
-// ---------- Mapa ----------
-const map = L.map('map', {zoomControl: true}).setView([29.0892, -110.9613], 12);
-// Base cartográfica: CARTO Voyager (datos OSM, uso libre con atribución); tile.openstreetmap.org bloquea apps (403).
-const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-  maxZoom: 20, subdomains: 'abcd',
-  attribution: '&copy; Colaboradores de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+/* ---------------- capas de la gráfica: un interruptor por elemento dibujado (menú "Capas", estado en localStorage "layers4") ---------------- */
+const LY = (() => {
+  const G = [
+    ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles (como Binance)"], ["mypos", "Mi operación (entrada, stop, objetivo, liquidación)"], ["key", "Nivel clave"], ["micro", "Zonas 1-5m más cercanas (arriba y abajo)"],
+      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas del historial de señales"], ["mark", "Marcadores de alertas"], ["pos", "Caja Long/Short (herramienta)"]]],
+    ["Niveles", [["sr", "Soporte/resistencia finos"], ["microAll", "Todas las zonas 1-5m"], ["lvl", "Más niveles (POC, VWAP, máx/mín)"], ["range", "Rango esperado (Predecir)"],
+      ["pred", "Setup de Predecir"], ["vp", "Perfil de volumen"]]],
+    ["Flujo", [["abs", "Absorción"], ["bub", "Burbujas (operaciones grandes)"], ["fp", "Footprint"], ["liqE", "Liquidaciones (estimadas)"], ["liqR", "Liquidaciones reales"]]],
+    ["Indicadores", [["ema", "EMA 9 / 21"], ["vwap", "VWAP"], ["cvd", "CVD"], ["oi", "Open Interest"], ["macd", "MACD"]]],
+  ];
+  const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
+  let st = null;
+  const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
+  if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
+    st = Object.assign({}, MIN);
+    for (const [old, k] of [["showNk", "key"], ["showMicro", "micro"], ["showPos", "mypos"], ["showLvl", "lvl"]]) if (ls(old) != null) st[k] = ls(old) === "1" ? 1 : 0;
+    try { const t = JSON.parse(ls("tools2") || "{}") || {}, m = t[ls("expert") === "1" ? "expert" : "simple"] || {}; for (const k in m) if (KEYS.includes(k)) st[k] = m[k] ? 1 : 0; } catch (e) { /* */ }
+    if (ls("predOn") === "1") { st.pred = 1; st.range = 1; }
+    try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ }
+  }
+  const save = () => { try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } };
+  const emit = (k) => subs.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
+  return {
+    G, KEYS, get: (k) => cur(k),
+    set(k, on) { if (cur(k) === !!on) return; st[k] = on ? 1 : 0; save(); emit(k); },
+    preset(n) { st = n === "full" ? Object.fromEntries(KEYS.map((k) => [k, 1])) : Object.assign({}, MIN); save(); emit(null); },
+    on: (f) => subs.push(f),
+  };
+})();
+
+/* ---------------- gráfica de velas + CVD ---------------- */
+const chart = LC.createChart($("chart"), {
+  autoSize: true,
+  layout: { background: { color: "#141820" }, textColor: C.muted, fontSize: 11, panes: { separatorColor: C.line } },
+  grid: { vertLines: { color: "#1b2029" }, horzLines: { color: "#1b2029" } },
+  rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line, timeVisible: true, secondsVisible: true, rightOffset: 6 },
+  crosshair: { mode: 0 },
+  // Mover la gráfica arriba/abajo: con ratón arrastrando; con dedo solo si "Mover" está activo (si no, el dedo hace scroll de la página); el eje de precios siempre escala/mueve
+  handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+  handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } },
 });
-const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Imágenes &copy; Esri, Maxar, Earthstar Geographics y la comunidad de usuarios de GIS'});
-carto.addTo(map);
-L.control.layers({'Cartográfico': carto, 'Satelital': sat}, null, {position: 'topright'}).addTo(map);
-L.control.scale({imperial: false}).addTo(map);
-const gNeta = L.layerGroup().addTo(map), gSeg = L.layerGroup().addTo(map), gMk = L.layerGroup().addTo(map);
-
-const clasesMedicion = {
-  asfalto: ['Asfalto', '#1454a3'],
-  concreto: ['Concreto', '#6b7280'],
-  camellon: ['Camellón', '#247c41'],
-  vegetacion: ['Vegetación', '#548c31'],
-  banqueta: ['Banqueta / peatonal', '#bd8602'],
-  desconocido: ['Desconocido', '#633e79'],
-  otro: ['Otro', '#a75b3b'],
-  directo: ['Asfalto directo', '#16713a'],
-  inferido: ['Asfalto inferido', '#aa7400'],
-  excluido: ['Excluido', '#b42318'],
-  incierto: ['Incierto', '#5f6877'],
-  bordes: ['Bordes de calzada', '#163e62'],
-};
-const clasesContextuales = new Set(['directo', 'inferido', 'excluido', 'incierto', 'bordes']);
-const tiposInferencia = {por_sombra: 'Sombra', por_vehiculo: 'Vehículo',
-  por_follaje: 'Follaje', por_multitemporal: 'Multitemporal'};
-const medicionContextual = v => Number.isFinite(v.asfalto_total_m2) || Number.isFinite(v.asfalto_directo_m2);
-function inferencia(v) {
-  const fuente = v.desglose_inferido_m2 || v.asfalto_inferido_desglose_m2 || v.desglose_inferido || {};
-  return Object.entries(tiposInferencia)
-    .map(([k, label]) => [label, v[k] ?? fuente[k]])
-    .filter(([, valor]) => Number.isFinite(valor));
+const candles = chart.addSeries(LC.CandlestickSeries, { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down });
+const volume = chart.addSeries(LC.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
+chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+const lineOpts = (color) => ({ color, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+const vwapS = chart.addSeries(LC.LineSeries, lineOpts("#c792ea"));
+const ema9S = chart.addSeries(LC.LineSeries, lineOpts("#4c8dff"));
+const ema21S = chart.addSeries(LC.LineSeries, lineOpts("#f5b80b"));
+let cvdS = null;   // panel CVD: solo en modo experto (se crea/elimina para no dejar un panel vacío)
+function ensureCvd(on) {
+  if (on && !cvdS) {
+    cvdS = chart.addSeries(LC.LineSeries, { color: "#5ad8e6", lineWidth: 2, priceLineVisible: false, title: "CVD" }, chart.panes().length);
+    cvdS.setData(state.cvdData || []);
+  } else if (!on && cvdS) { chart.removeSeries(cvdS); cvdS = null; }
+  bus.emit("panes");
 }
-const gruposMedicion = Object.fromEntries(
-  Object.keys(clasesMedicion).map((clase) => [clase, L.layerGroup()])
-);
-const paneMedicion = map.createPane('medicion');
-paneMedicion.style.zIndex = '425';
-const rendererMedicion = L.svg({pane: 'medicion'});
-map.addLayer(rendererMedicion);
-const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-defs.innerHTML = '<pattern id="rayado-desconocido" width="8" height="8" patternUnits="userSpaceOnUse" ' +
-  'patternTransform="rotate(45)"><rect width="4" height="8" fill="#633e79" fill-opacity=".55"/></pattern>';
-paneMedicion.querySelector('svg').append(defs);
+/* botones "Mover" (el dedo arrastra la gráfica arriba/abajo) y "Auto" (reajusta el rango de precios solo) */
+const mv = { on: false };
+function chartVertPaint() {
+  const manual = !chart.priceScale("right").options().autoScale;
+  $("mvBtn").classList.toggle("on", mv.on); $("mvBtn").setAttribute("aria-pressed", mv.on ? "true" : "false");
+  $("mvBtn").textContent = mv.on ? "Fijar" : "Mover"; $("autoBtn").classList.toggle("on", !manual);
+  $("chart").classList.toggle("mv", mv.on);
+}
+$("mvBtn").onclick = () => { mv.on = !mv.on; chart.applyOptions({ handleScroll: { vertTouchDrag: mv.on } }); chartVertPaint(); };
+$("autoBtn").onclick = () => { chart.priceScale("right").applyOptions({ autoScale: true }); chartVertPaint(); };
+{ // al empezar un arrastre vertical (ratón; dedo solo con "Mover") se apaga el autoajuste para que la gráfica siga al dedo
+  let d0 = null;
+  $("chart").addEventListener("pointerdown", (e) => { d0 = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" }; }, { passive: true });
+  $("chart").addEventListener("pointermove", (e) => {
+    if (!d0 || (d0.touch && !mv.on) || Math.abs(e.clientY - d0.y) < 5 || Math.abs(e.clientY - d0.y) < Math.abs(e.clientX - d0.x)) return;
+    if (chart.priceScale("right").options().autoScale) { chart.priceScale("right").applyOptions({ autoScale: false }); chartVertPaint(); }
+  }, { passive: true });
+  addEventListener("pointerup", () => { d0 = null; }); addEventListener("pointercancel", () => { d0 = null; });
+}
+for (const ev of ["pointerup", "wheel", "touchend", "dblclick"]) $("chart").addEventListener(ev, () => setTimeout(chartVertPaint, 60), { passive: true });
+chartVertPaint();
+const markersApi = LC.createSeriesMarkers ? LC.createSeriesMarkers(candles, []) : null;
 
-function instalarLeyenda() {
-  for (const [clase, [etiqueta, color]] of Object.entries(clasesMedicion)) {
-    const label = document.createElement('label');
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = true;
-    input.id = `capa-${clase}`;
-    label.dataset.capa = clase;
-    input.addEventListener('change', () => alternarCapa(clase));
-    const muestra = document.createElement('span');
-    muestra.className = `muestra-capa muestra-${clase}`;
-    muestra.style.setProperty('--color-capa', color);
-    muestra.setAttribute('aria-hidden', 'true');
-    label.append(input, muestra, etiqueta);
-    $('leyendaMedicion').append(label);
+function volBar(b) { return { time: ct(b.t), value: b.v, color: (2 * b.bv - b.v) >= 0 ? "rgba(22,199,132,.45)" : "rgba(240,70,90,.45)" }; }
+function candle(b) { return { time: ct(b.t), open: b.o, high: b.h, low: b.l, close: b.c }; }
+
+function emaStep(prev, x, n) { const a = 2 / (n + 1); return prev == null ? x : a * x + (1 - a) * prev; }
+
+let loadSeq = 0;
+// opts.keep: resincroniza sin mover la vista si el usuario se desplazó hacia atrás (si está en tiempo real, sigue el auto-scroll).
+async function loadChart(tf, opts = {}) {
+  const seq = ++loadSeq, tfChanged = tf !== state.tf;
+  state.tf = tf; if (typeof renderMicro === "function") renderMicro();
+  if (tfChanged) { state.lastBar = null; state.loading = true; }   // ignora velas "live" de otra temporalidad hasta cargar
+  let rows;
+  try { rows = await (await fetch(`/api/candles?tf=${tf}&limit=1000`)).json(); }
+  catch (e) { if (seq === loadSeq) state.loading = false; return; }
+  if (seq !== loadSeq) return;   // llegó una carga más nueva
+  state.loading = false;
+  if (!rows.length) return;
+  const ts = chart.timeScale();
+  let atRT = true, vis = null;
+  if (opts.keep) {
+    try { const sp = ts.scrollPosition(); atRT = sp == null || sp > -1; vis = ts.getVisibleRange(); } catch (e) { /* */ }
+  }
+  const cd = [], vd = [], cvd = [], e9 = [], e21 = [], vw = [];
+  let cum = 0, a9 = null, a21 = null, day = null, pv = 0, vv = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const b = rows[i], last = i === rows.length - 1;
+    cd.push(candle(b)); vd.push(volBar(b));
+    const d = 2 * b.bv - b.v;
+    cvd.push({ time: ct(b.t), value: cum + d });
+    const tp = (b.h + b.l + b.c) / 3, dd = Math.floor(b.t / 864e5);
+    if (dd !== day) { day = dd; pv = 0; vv = 0; }
+    if (!last) {  // la última vela está abierta: sus acumuladores se actualizan en vivo
+      cum += d; a9 = emaStep(a9, b.c, 9); a21 = emaStep(a21, b.c, 21); pv += tp * b.v; vv += b.v;
+      e9.push({ time: ct(b.t), value: a9 }); e21.push({ time: ct(b.t), value: a21 });
+      vw.push({ time: ct(b.t), value: vv ? pv / vv : tp });
+    }
+  }
+  state.cvdBase = cum; state.ema9 = a9; state.ema21 = a21; state.vw = { day, pv, vv };
+  state.lastBar = rows[rows.length - 1];
+  state.cvdData = cvd; state.times = cd.map((x) => x.time);
+  candles.setData(cd); volume.setData(vd); if (cvdS) cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
+  updateLiveIndicators(state.lastBar);
+  refreshMarkers();
+  if (pred.data) drawPred();
+  if (opts.keep && !atRT && vis) { try { ts.setVisibleRange(vis); } catch (e) { /* */ } }
+  else ts.scrollToRealTime();
+  bus.emit("loaded", { tfChanged });
+}
+
+function updateLiveIndicators(b) {
+  const t = ct(b.t), tp = (b.h + b.l + b.c) / 3;
+  const cv = { time: t, value: state.cvdBase + (2 * b.bv - b.v) };
+  const cd = state.cvdData; if (cd) { if (cd.length && cd[cd.length - 1].time === t) cd[cd.length - 1] = cv; else cd.push(cv); }
+  if (cvdS) cvdS.update(cv);
+  ema9S.update({ time: t, value: emaStep(state.ema9, b.c, 9) });
+  ema21S.update({ time: t, value: emaStep(state.ema21, b.c, 21) });
+  const vv = state.vw.vv + b.v;
+  vwapS.update({ time: t, value: vv ? (state.vw.pv + tp * b.v) / vv : tp });
+}
+
+function onLiveBar(b) {
+  if (!b || state.loading) return;
+  const lb = state.lastBar;
+  if (lb && b.t < lb.t) return;
+  if (lb && b.t > lb.t) {   // cerró la vela anterior: consolidar acumuladores
+    state.cvdBase += 2 * lb.bv - lb.v;
+    state.ema9 = emaStep(state.ema9, lb.c, 9); state.ema21 = emaStep(state.ema21, lb.c, 21);
+    const dd = Math.floor(b.t / 864e5);
+    if (dd !== state.vw.day) state.vw = { day: dd, pv: 0, vv: 0 };
+    else { state.vw.pv += (lb.h + lb.l + lb.c) / 3 * lb.v; state.vw.vv += lb.v; }
+  }
+  state.lastBar = b;
+  try {
+    candles.update(candle(b)); volume.update(volBar(b)); updateLiveIndicators(b);
+    const tt = ct(b.t), T = state.times; if (!T.length || T[T.length - 1] < tt) { T.push(tt); bus.emit("newbar"); }
+  } catch (e) { loadChart(state.tf, { keep: true }); }
+}
+
+/* ---- líneas horizontales (nivel clave, S/R finos, plan, mi operación, más niveles): una sola primitiva (prims.js LevelLines) con etiquetas cortas,
+   prioridad y anti-solape; las razones salen al tocar/pasar el cursor y en la tarjeta ---- */
+const POS_STYLE = { entrada: ["#6ea8ff", 1], stop: [C.down, 0], objetivo: [C.up, 0], liquidacion: ["#ff8c1a", 1] };   // color, 1 = punteada
+const LVL_COL = { poc: "rgba(245,184,11,.4)", vah: "rgba(110,168,255,.35)", val: "rgba(110,168,255,.35)", vwap: "rgba(180,120,255,.4)", high: "rgba(138,147,163,.35)", low: "rgba(138,147,163,.35)" };
+const NK_COL = { soporte: "22,199,132", resistencia: "240,70,90" };
+const f0 = (v) => Math.round(v).toLocaleString("en-US");
+function microShown() {   // zonas 1-5m a dibujar: las más cercanas arriba y abajo (capa "micro") o todas ("microAll")
+  const z = state.snap?.micro?.[state.tf], px = state.snap?.price;
+  if (!z || !z.length || !["1m", "5m"].includes(state.tf)) return [];
+  if (LY.get("microAll")) return z;
+  if (!LY.get("micro") || !px) return [];
+  const dist = (x) => (px >= x.desde && px <= x.hasta ? 0 : px > x.hasta ? px - x.hasta : x.desde - px), mid = (x) => (x.desde + x.hasta) / 2;
+  const below = z.filter((x) => mid(x) <= px).sort((a, b) => dist(a) - dist(b))[0], above = z.filter((x) => mid(x) > px).sort((a, b) => dist(a) - dist(b))[0];
+  return [below, above].filter(Boolean);
+}
+function rebuildLines() {
+  const lp = window.levelPrim; if (!lp) return;
+  const it = [], snap = state.snap, c = snap?.contexto, px = snap?.price, zs = microShown(), tol = px ? px * 0.0004 : 0;
+  const near = (a, b) => Math.abs(a - b) <= tol, inZone = (v) => zs.some((z) => v >= z.desde - tol && v <= z.hasta + tol);
+  if (LY.get("mypos")) for (const l of state.posData || []) { const st = POS_STYLE[l.kind]; if (st && l.price > 0) it.push({ price: l.price, color: st[0], w: 1.5, dash: st[1] ? [5, 4] : [], label: String(l.label || l.kind).slice(0, 14), pr: 100, tip: String(l.label || l.kind) }); }
+  const k = c && c.nivel_clave;
+  if (LY.get("key") && k && !inZone(k.precio)) {   // si coincide con una zona dibujada, la zona lleva la marca ★ y no se repite la línea
+    const rz = (k.razones || []).join(" + ");
+    it.push({ price: k.precio, color: `rgba(${NK_COL[k.tipo]},.8)`, w: 3, dash: k.roto ? [5, 4] : [], label: `★ ${k.tipo === "soporte" ? "S1" : "R1"} fuerte ${f0(k.precio)}${k.roto ? " (roto)" : ""}`, pr: 80, tip: `${k.tipo === "soporte" ? "Soporte" : "Resistencia"} fuerte (nivel 1, nivel clave)${k.roto ? " (roto)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+  }
+  const p = state.advice && state.advice.plan;
+  if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
+    const t = state.advice.action === "VIGILAR" ? " ?" : "";
+    for (const [v, col, lb, d] of [[p.entry, "rgba(232,235,240,.7)", "Entrar", 0], [p.stop, "rgba(240,70,90,.75)", "Salir si pierde", 0], [p.tp1, "rgba(22,199,132,.7)", "Ganancia 1", 1], [p.tp2, "rgba(22,199,132,.7)", "Ganancia 2", 0]])
+      if (v) it.push({ price: v, color: col, w: 1, dash: d ? [4, 4] : [], label: `${lb}${t} ${f0(v)}`, pr: 60, tip: `Plan del asistente: ${lb.toLowerCase()} ${f0(v)}` });
+  }
+  if (LY.get("sr")) {
+    const sg = snap?.signals?.["15m"]?.levels, cand = [];
+    if (c) for (const x of [c.soporte, c.resistencia]) if (x) cand.push([x.precio, x.tipo === "soporte", 2]);
+    if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true, 3])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false, 3])); }
+    for (const [v, sup, n] of cand) {   // nivel 2 medio: línea media sólida; nivel 3 menor: fina punteada
+      if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => (o.pr === 30 || o.pr === 40) && near(o.price, v))) continue;
+      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: `${sup ? "S" : "R"}${n} ${NIVEL_TXT[n]} ${f0(v)}`, pr: n === 2 ? 40 : 30, tip: `${sup ? "Soporte" : "Resistencia"} ${NIVEL_TXT[n]} (nivel ${n}) ${f0(v)}` });
+    }
+  }
+  if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: String(x.label).slice(0, 14), pr: 10, tip: String(x.label) });
+  lp.items = it; lp.update();
+}
+const setLevels = () => rebuildLines();
+function renderNivelClave(c) {
+  const el = $("heroKey"), k = c && c.nivel_clave;
+  if (!k) { el.hidden = true; el.textContent = ""; return; }
+  const d = k.distancia_pct, rz = (k.razones || []).join(" + ");
+  el.hidden = false;
+  el.className = `hero-key ${k.tipo}${k.cerca ? " near" : ""}${k.roto ? " broke" : ""}`;
+  el.textContent = `Nivel clave: $${fmt(k.precio, 0)} ${k.tipo}${k.roto ? " (roto)" : ""} (${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${rz ? " · " + rz : ""}${k.cerca && !k.roto ? " · ¡cerca!" : ""}`;
+}
+
+/* ---- soportes 1-5m (snapshot.micro): cajas en la gráfica (prims.js) + línea en la tarjeta; solo con la gráfica en 1m/5m ---- */
+function renderMicro() {
+  const el = $("heroMicro"), z = state.snap?.micro?.[state.tf === "1m" ? "1m" : "5m"] || [], px = state.snap?.price;
+  if (window.microRefresh) window.microRefresh();
+  rebuildLines();
+  if (!el) return;
+  const mid = (x) => (x.desde + x.hasta) / 2, pct = (x) => (px >= x.desde && px <= x.hasta ? 0 : (px > x.hasta ? x.hasta : x.desde) / px * 100 - 100);
+  const near = (t) => z.filter((x) => x.tipo === t).sort((a, b) => Math.abs(mid(a) - px) - Math.abs(mid(b) - px))[0];
+  const s = near("soporte"), r = near("resistencia");
+  if (!px || (!s && !r)) { el.hidden = true; el.textContent = ""; return; }
+  const rg = (x) => `${fmt(x.desde, 0)}–${fmt(x.hasta, 0)} (${pct(x) > 0 ? "+" : pct(x) < 0 ? "−" : ""}${Math.abs(pct(x)).toFixed(2)} %)`;
+  el.hidden = false;
+  el.textContent = `Apoyo más cercano: ${s ? rg(s) : "sin zona clara"} · Resistencia: ${r ? rg(r) : "sin zona clara"}`;
+  const nt = document.createElement("small"); nt.className = "muted"; nt.style.cssText = "display:block;font-weight:400;opacity:.7"; nt.textContent = "Zonas de referencia (confluencia, no probabilidad): no comprobado que reboten más que al azar"; el.appendChild(nt);
+}
+
+/* ---- mi operación real (snapshot.account.lines): entrada, stop, objetivo, liquidación; capa "mypos" ---- */
+function syncPosLines(lines) { state.posData = lines || state.posData || []; rebuildLines(); }
+function paintPosToggle() { document.querySelectorAll(".posToggle").forEach((b) => { b.setAttribute("aria-pressed", LY.get("mypos") ? "true" : "false"); b.style.opacity = LY.get("mypos") ? "1" : ".5"; }); }
+document.querySelectorAll(".posToggle").forEach((b) => { b.onclick = () => LY.set("mypos", !LY.get("mypos")); });
+paintPosToggle();
+function applyLy() {   // aplica las capas que viven en app.js (las de tools.js escuchan LY por su cuenta)
+  volume.applyOptions({ visible: LY.get("vol") });
+  [ema9S, ema21S].forEach((x) => x.applyOptions({ visible: LY.get("ema") })); vwapS.applyOptions({ visible: LY.get("vwap") });
+  paintPosToggle(); refreshMarkers(); renderMicro();
+  if (typeof drawPred === "function") drawPred();
+  if (window.rangeBand) window.rangeBand.update();
+}
+LY.on(() => applyLy());
+
+function refreshMarkers() {
+  if (!markersApi || !state.lastBar) return;
+  const tf = TF_MS[state.tf];
+  const ms = !LY.get("mark") ? [] : state.markers.filter((a) => a.dir !== 0 && (state.expert || a.type === "asistente")).map((a) => ({
+    time: ct(a.t - (a.t % tf)), position: a.dir > 0 ? "belowBar" : "aboveBar", color: a.dir > 0 ? C.up : C.down,
+    shape: a.dir > 0 ? "arrowUp" : "arrowDown", text: a.type === "asistente" ? (a.dir > 0 ? "LONG" : "SHORT") : a.horizon || "",
+  })).sort((x, y) => x.time - y.time);
+  markersApi.setMarkers(ms.concat(LY.get("sig") ? state.decMk || [] : []).sort((x, y) => x.time - y.time));
+}
+
+
+$("tfs").addEventListener("click", (e) => {
+  const tf = e.target.dataset.tf; if (!tf) return;
+  [...$("tfs").children].forEach((b) => b.classList.toggle("on", b === e.target));
+  loadChart(tf);
+});
+
+/* ---------------- mapa de liquidez (estilo Bookmap) ---------------- */
+const HEAT_COLS = 600;
+const LUT = (() => {  // negro → azul → cian → amarillo → rojo
+  const stops = [[0, [6, 8, 11]], [0.25, [18, 40, 110]], [0.5, [20, 150, 190]], [0.75, [245, 200, 40]], [1, [255, 70, 50]]];
+  const out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255; let k = 0; while (k < stops.length - 2 && x > stops[k + 1][0]) k++;
+    const [x0, c0] = stops[k], [x1, c1] = stops[k + 1], f = (x - x0) / (x1 - x0);
+    for (let j = 0; j < 3; j++) out[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * f;
+  }
+  return out;
+})();
+const heatCanvas = $("heat"), hctx = heatCanvas.getContext("2d");
+// Imagen del mapa (HEAT_COLS × nb px, independiente del tamaño de pantalla y del devicePixelRatio): se desplaza 1 px por snapshot
+// y solo se pinta la columna nueva; reconstrucción completa solo si cambia la rejilla o cada HEAT_REBUILD columnas (reescala el color).
+const HEAT_REBUILD = 40, DPR_MAX = 2;
+const off = document.createElement("canvas"), octx = off.getContext("2d", { willReadFrequently: false });
+const H = { nb: 0, step: 0, lo: 0, lref: 1, since: 0, img: null, col: null, ok: false };
+function heatColor(v) { return Math.min(255, Math.floor(255 * Math.log1p(v) / H.lref * 0.85)); }
+function heatRebuild() {
+  const cols = state.heat, last = cols[cols.length - 1], nb = last.bids.length;
+  const sample = [];
+  for (let k = Math.max(0, cols.length - 60); k < cols.length; k++) for (let i = 0; i < nb; i++) { const v = cols[k].bids[i] + cols[k].asks[i]; if (v > 0) sample.push(v); }
+  sample.sort((a, b) => a - b);
+  H.lref = Math.log1p(sample.length ? sample[Math.floor(sample.length * 0.97)] : 1);
+  if (off.width !== HEAT_COLS || off.height !== nb) { off.width = HEAT_COLS; off.height = nb; }
+  if (!H.img || H.img.height !== nb) { H.img = octx.createImageData(HEAT_COLS, nb); H.col = octx.createImageData(1, nb); }
+  const d = H.img.data, x0 = HEAT_COLS - cols.length;
+  for (let p = 0; p < d.length; p += 4) { d[p] = 6; d[p + 1] = 8; d[p + 2] = 11; d[p + 3] = 255; }
+  for (let k = 0; k < cols.length; k++) {
+    const col = cols[k], shift = Math.round((col.lo - last.lo) / last.step);
+    for (let i = 0; i < nb; i++) {
+      const row = i + shift; if (row < 0 || row >= nb) continue;
+      const c = heatColor(col.bids[i] + col.asks[i]), p = ((nb - 1 - row) * HEAT_COLS + x0 + k) * 4;
+      d[p] = LUT[c * 3]; d[p + 1] = LUT[c * 3 + 1]; d[p + 2] = LUT[c * 3 + 2];
+    }
+  }
+  octx.putImageData(H.img, 0, 0);
+  H.nb = nb; H.step = last.step; H.lo = last.lo; H.since = 0; H.ok = true;
+}
+// Añade una columna (ya empujada a state.heat) a la imagen: desplazamiento + 1 columna.
+function heatPush() {
+  const cols = state.heat, last = cols[cols.length - 1], nb = last.bids.length;
+  const dr = Math.round((last.lo - H.lo) / last.step);   // filas que se movió la ventana de precios
+  if (!H.ok || nb !== H.nb || last.step !== H.step || ++H.since >= HEAT_REBUILD || Math.abs(dr) >= nb) { heatRebuild(); return; }
+  octx.globalCompositeOperation = "copy";
+  octx.drawImage(off, 0, 0, HEAT_COLS, nb, -1, dr, HEAT_COLS, nb);
+  octx.globalCompositeOperation = "source-over";
+  octx.fillStyle = "#06080b";
+  if (dr > 0) octx.fillRect(0, 0, HEAT_COLS, dr); else if (dr < 0) octx.fillRect(0, nb + dr, HEAT_COLS, -dr);
+  const d = H.col.data;
+  for (let i = 0; i < nb; i++) {
+    const c = heatColor(last.bids[i] + last.asks[i]), p = (nb - 1 - i) * 4;
+    d[p] = LUT[c * 3]; d[p + 1] = LUT[c * 3 + 1]; d[p + 2] = LUT[c * 3 + 2]; d[p + 3] = 255;
+  }
+  octx.putImageData(H.col, HEAT_COLS - 1, 0);
+  H.lo = last.lo;
+}
+
+function drawHeat() {
+  const cols = state.heat; if (!cols.length || document.hidden) return;
+  const W = heatCanvas.clientWidth, Hh = heatCanvas.clientHeight; if (W < 10 || Hh < 10) return;   // pestaña/tarjeta oculta
+  if (!H.ok) heatRebuild();
+  const last = cols[cols.length - 1], nb = H.nb, step = last.step, H_ = Hh;
+  const dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);   // tope: memoria en iPad (lienzo ≈ W·H·dpr²·4 B)
+  if (heatCanvas.width !== Math.round(W * dpr) || heatCanvas.height !== Math.round(H_ * dpr)) { heatCanvas.width = Math.round(W * dpr); heatCanvas.height = Math.round(H_ * dpr); }
+  const axisW = 64, plotW = W - axisW, curLo = last.lo, x0 = HEAT_COLS - cols.length;
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.fillStyle = "#06080b"; hctx.fillRect(0, 0, W, H_);
+  hctx.imageSmoothingEnabled = false;
+  hctx.drawImage(off, 0, 0, HEAT_COLS, nb, 0, 0, plotW, H_);
+  const yOf = (p) => H_ - ((p - curLo) / step) * (H_ / nb);
+  const xOf = (k) => (x0 + k + 0.5) * plotW / HEAT_COLS;
+  // traza del precio
+  hctx.strokeStyle = "#ffffff"; hctx.lineWidth = 1.5; hctx.beginPath();
+  cols.forEach((c, k) => { if (c.price) { const y = yOf(c.price); k ? hctx.lineTo(xOf(k), y) : hctx.moveTo(xOf(k), y); } });
+  hctx.stroke();
+  // operaciones grandes como burbujas
+  const t0 = cols[0].t, tN = last.t, span = Math.max(1, tN - t0);
+  for (const b of (state.snap?.big_trades || [])) {
+    if (b.t < t0) continue;
+    const x = (x0 + (b.t - t0) / span * (cols.length - 1) + 0.5) * plotW / HEAT_COLS, y = yOf(b.price);
+    const r = Math.min(16, 3 + Math.sqrt(b.usd / 1e5));
+    hctx.beginPath(); hctx.arc(x, y, r, 0, 7);
+    hctx.fillStyle = b.sell ? "rgba(240,70,90,.55)" : "rgba(22,199,132,.55)"; hctx.fill();
+    hctx.strokeStyle = b.sell ? C.down : C.up; hctx.lineWidth = 1; hctx.stroke();
+  }
+  // eje de precios
+  hctx.fillStyle = "#0e1116"; hctx.fillRect(plotW, 0, axisW, H_);
+  hctx.fillStyle = C.muted; hctx.font = "10px -apple-system,Segoe UI,sans-serif"; hctx.textBaseline = "middle";
+  const every = Math.max(1, Math.round(nb / 10));
+  for (let i = 0; i <= nb; i += every) { const p = curLo + i * step; hctx.fillText(fmt(p, 0), plotW + 6, yOf(p)); }
+  if (last.price) {
+    const y = yOf(last.price); hctx.fillStyle = C.warn; hctx.fillRect(plotW, y - 8, axisW, 16);
+    hctx.fillStyle = "#111"; hctx.fillText(fmt(last.price, 1), plotW + 4, y);
   }
 }
 
-function alternarCapa(clase) {
-  const grupo = gruposMedicion[clase];
-  if (state.modo === 'medicion' && $(`capa-${clase}`).checked) grupo.addTo(map);
-  else grupo.remove();
+/* ---------------- paneles ---------------- */
+const PHASE = { en_curso: "Movimiento en curso", anticipacion: "Anticipación", formandose: "Formándose", neutral: "Neutral", calentando: "Calentando…" };
+const KIND = { anticipa: "anticipa", confirma: "confirma", contexto: "contexto" };
+
+function renderSignals(sigs) {
+  const order = ["30s", "1m", "5m", "15m", "1h", "4h", "1d"];
+  $("signals").innerHTML = order.map((h) => {
+    const s = sigs[h]; if (!s) return "";
+    const col = s.bias === "alcista" ? C.up : s.bias === "bajista" ? C.down : C.warn;
+    const li = (arr, cls) => arr.map((e) => `<li class="${cls}">${esc(e.text)}<span class="kind">${KIND[e.kind] || ""}</span></li>`).join("");
+    const cal = s.calibrated ? `Histórico fuera de muestra: acierto de dirección ${(s.calibrated.hit * 100).toFixed(0)}% (IC95 ${(s.calibrated.ci_lo * 100).toFixed(0)}–${(s.calibrated.ci_hi * 100).toFixed(0)}%, n=${s.calibrated.n})`
+      : "Sin probabilidad: aún no hay calibración histórica suficiente para este horizonte.";
+    return `<div class="sig ${s.bias}">
+      <div class="sig-h"><span class="hz">${h}</span><span class="chip ${s.bias}">${s.bias}</span><b class="num">${s.intensity}</b><span class="muted">/100</span>
+      <span class="phase ${s.phase}">${PHASE[s.phase] || s.phase}</span></div>
+      <div class="meter"><i style="width:${s.intensity}%;background:${col}"></i></div>
+      <p class="expl">${esc(s.explanation)}</p>
+      ${s.phase === "calentando" ? "" : `<details ${h === "1m" || h === "5m" ? "open" : ""}><summary>Evidencias (${s.pro.length} a favor · ${s.contra.length} en contra · ${s.context.length} contexto)</summary>
+        <ul class="ev">${li(s.pro, "p")}${li(s.contra, "c")}${li(s.context, "x")}</ul>
+        <div class="levels"><span>Soportes: <b>${s.levels.supports.map((x) => fmt(x, 0)).join(" · ") || "—"}</b></span>
+        <span>Resistencias: <b>${s.levels.resistances.map((x) => fmt(x, 0)).join(" · ") || "—"}</b></span>
+        <span>Stop orientativo: <b>${fmt(s.stop, 0)}</b></span><span>Invalidación: <b>${fmt(s.invalidation, 0)}</b></span>
+        <span>ATR (${h}): <b>${fmt(s.atr, 1)}</b> (${fmt(s.atr_pct, 3)}%)</span><span>Recorrido: <b>${fmt(s.moved_atr, 2)} ATR</b></span></div>
+        <div class="cal">${cal}</div></details>`}
+    </div>`;
+  }).join("");
 }
 
-function drawMedicion(resultado) {
-  clearEstimacion();
-  const bounds = L.featureGroup();
-  const conContexto = resultado.vialidades.some(medicionContextual);
-  const conClasico = resultado.vialidades.some(v => !v.error && !medicionContextual(v));
-  for (const label of $('leyendaMedicion').querySelectorAll('label[data-capa]')) {
-    label.hidden = clasesContextuales.has(label.dataset.capa) ? !conContexto : conContexto && !conClasico;
+function renderPressure(p) {
+  const bar = (k, label) => {
+    const x = p[k]; const b = Math.round(x.ratio * 100);
+    return `<div class="pbar"><div class="lab"><span>${label} · compras ${usd(x.buy_usd)}</span><span>ventas ${usd(x.sell_usd)}</span></div>
+      <div class="bar"><div class="b" style="width:${b}%"></div><div class="s" style="width:${100 - b}%"></div></div>
+      <div class="lab"><span style="color:${C.up}">${b}%</span><span style="color:${C.down}">${100 - b}%</span></div></div>`;
+  };
+  $("pressure").innerHTML = bar("30s", "Últimos 30 s") + bar("5m", "Últimos 5 min");
+}
+
+function renderVol(v) {
+  $("vol").innerHTML = Object.entries(v).map(([k, x]) => `<div class="vbox"><h4>${k} · ATR</h4><div class="v">${fmt(x.atr, 1)} <small class="muted">${fmt(x.atr_pct, 3)}%</small></div>
+    <div class="muted" style="font-size:11px">Vol. realizada anual: ${fmt(x.rv_annual_pct, 1)}%</div>
+    <div class="gauge" title="Percentil del ancho de bandas (bajo = comprimida)"><i style="left:${Math.round((x.bbw_pctile || 0) * 100)}%"></i></div>
+    <div class="muted" style="font-size:10px;margin-top:3px">${x.bbw_pctile < 0.1 ? "Comprimida: posible movimiento fuerte" : x.bbw_pctile > 0.9 ? "Expandida: mercado agitado" : "Normal"}</div></div>`).join("") || `<div class="empty">Reuniendo datos…</div>`;
+}
+
+function renderExtras(x) {
+  const el = $("extras"); if (!el) return;
+  if (!x || !x.last) { el.innerHTML = `<div class="empty">Sin datos de contexto.</div>`; return; }
+  const L = x.last, n = (v, d = 2) => (v == null ? "–" : Number(v).toFixed(d)), p = (v) => (v == null ? "–" : `${(v * 100).toFixed(0)}%`);
+  const rows = [["Largos/cortos (cuentas)", n(L.ls_global)], ["Largos/cortos (top, posición)", n(L.ls_top)],
+    ["Taker compra/venta (5 m)", n(L.taker_ratio)], ["Basis perpetuo", L.basis_rate == null ? "–" : `${(L.basis_rate * 100).toFixed(3)}%`],
+    ["Prima Coinbase", L.cb_prem_bps == null ? "–" : `${n(L.cb_prem_bps, 1)} pb`],
+    ["Flujo perp / spot (10 m)", `${p(x.cvd_10m.perp_ratio)} / ${p(x.cvd_10m.spot_ratio)}`],
+    ["DVOL", x.dvol ? `${x.dvol.dvol} (${x.dvol.regimen})` : n(L.dvol, 1)]];
+  const bad = Object.entries(x.salud || {}).filter(([, v]) => v !== "ok").map(([k]) => k.slice(2));
+  el.innerHTML = rows.map(([a, b]) => `<div style="display:flex;justify-content:space-between"><span>${a}</span><b>${b}</b></div>`).join("")
+    + (x.candidatas || []).map((e) => `<div>· ${e.text}</div>`).join("")
+    + (bad.length ? `<div style="color:${C.down}">Sin datos: ${bad.join(", ")}</div>` : "");
+}
+
+function renderBook(bk, walls) {
+  if (!bk.synced || !bk.bids.length) { $("book").innerHTML = `<div class="empty">Sincronizando libro…</div>`; $("book")._rows = null; return; }
+  const asks = bk.asks.slice(0, 14).reverse(), bids = bk.bids.slice(0, 14);
+  const mx = Math.max(...asks.map((x) => x[1]), ...bids.map((x) => x[1]));
+  const wp = new Set(walls.map((w) => w.price));
+  const el = $("book");
+  if (!el._rows || el._rows.length !== asks.length + bids.length) {   // esqueleto una sola vez; luego solo se cambian textos/atributos
+    const mk = (cls) => `<div class="row ${cls}"><span class="p"></span><span></span><span></span><i class="fill"></i></div>`;
+    el.innerHTML = `<div class="row muted"><span>Precio</span><span>Cantidad</span><span>USD</span></div>` + asks.map(() => mk("ask")).join("") +
+      `<div class="mid"><span></span> <small class="muted"></small></div>` + bids.map(() => mk("bid")).join("");
+    el._rows = [...el.querySelectorAll(".row:not(.muted)")]; el._mid = el.querySelector(".mid");
+    el._h = undefined; el._m = null;
   }
-  $('leyendaBordes').hidden = !conContexto;
-  Object.values(gruposMedicion).forEach((grupo) => grupo.clearLayers());
-  for (const v of resultado.vialidades) {
-    const contextual = medicionContextual(v);
-    const bordes = v.bordes_calzada;
-    if (bordes) {
-      const registros = Array.isArray(bordes) ? bordes : [bordes];
-      for (const b of registros) {
-        const g = b.geometria || b.geometry && !b.type && b.geometry || b;
-        if (!g.type) continue;
-        const capa = L.geoJSON(g, {
-          renderer: rendererMedicion, style: f => {
-            const p = {...b.properties, ...f.properties};
-            return {color: '#163e62', weight: 2,
-              dashArray: p.interpolado || p.fiable === false || b.interpolado || b.fiable === false ? '5 5' : null};
-          },
-        }).addTo(gruposMedicion.bordes);
-        bounds.addLayer(capa);
-      }
-    }
-    for (const [clase, [, color]] of Object.entries(clasesMedicion)) {
-      if (clase === 'bordes' || clasesContextuales.has(clase) !== contextual) continue;
-      const geom = v.geometrias_clases?.[clase] ?? (clase === 'asfalto' ? v.geometria_asfalto : null);
-      if (!geom) continue;
-      const capa = L.geoJSON(geom, {renderer: rendererMedicion, style: {
-        color, fillColor: color, fillOpacity: .42, weight: 1.5, className: `medicion-${clase}`,
-      }});
-      const detalle = clase === 'inferido' ? inferencia(v).map(([k, n]) => `${esc(k)}: ${fmt(n)} m²`) : [];
-      const titulo = `${esc(clasesMedicion[clase][0])} · ${esc(v.nombre_osm || v.nombre_consultado)}`;
-      capa.bindTooltip([titulo, ...detalle].join('<br>'));
-      capa.addTo(gruposMedicion[clase]);
-      bounds.addLayer(capa);
-    }
-  }
-  for (const clase of Object.keys(clasesMedicion)) {
-    const interruptor = $(`capa-${clase}`);
-    interruptor.disabled = gruposMedicion[clase].getLayers().length === 0;
-    alternarCapa(clase);
-  }
-  const area = bounds.getBounds();
-  if (area.isValid()) map.fitBounds(area, {padding: [30, 30], maxZoom: 18});
-}
-
-function matClass(m) {
-  const t = String(m || '').toLowerCase();
-  if (t.includes('concret')) return 'concreto';
-  if (t.includes('asfalt')) return 'asfalto';
-  return 'no_confirmado';
-}
-const segStyle = (m, sel) => {
-  const c = matClass(m);
-  const base = {weight: sel ? 3 : 1, color: sel ? '#f59e0b' : '#073a7c', opacity: 1};
-  if (c === 'asfalto') return {...base, fillColor: '#0a4da2', fillOpacity: sel ? .55 : .3};
-  if (c === 'concreto') return {...base, color: sel ? '#f59e0b' : '#7a5c00', fillColor: '#d4a017', fillOpacity: .3, dashArray: '2 3'};
-  return {...base, color: sel ? '#f59e0b' : '#555', fillColor: '#8a8f98', fillOpacity: .45, dashArray: '5 4'};
-};
-function marker(pt, color, label) {
-  const ll = ptLatLng(pt);
-  if (!ll) return;
-  const m = L.marker(ll, {icon: L.divIcon({className: 'mk', html: `<span style="background:${color}"></span>`, iconSize: [16, 16]})});
-  m.bindTooltip(esc(label), {permanent: false, direction: 'top'}).addTo(gMk);
-  m.getElement()?.setAttribute('aria-label', label);
-}
-function ptLatLng(p) {
-  if (!p) return null;
-  if (Array.isArray(p)) return p.length >= 2 ? [p[1], p[0]] : null;           // [lon, lat]
-  if (p.type === 'Point') return [p.coordinates[1], p.coordinates[0]];
-  if (p.geometry) return ptLatLng(p.geometry);
-  const lat = p.lat ?? p.latitude, lon = p.lon ?? p.lng ?? p.longitude;
-  return lat != null && lon != null ? [lat, lon] : null;
-}
-
-function clearEstimacion() {
-  gNeta.clearLayers(); gSeg.clearLayers(); gMk.clearLayers(); segLayers = {}; selId = null;
-}
-
-function draw(res) {
-  clearEstimacion();
-  const bounds = L.featureGroup();
-  (res.vialidades || []).forEach((v) => {
-    if (v.geometria) {
-      const l = L.geoJSON(v.geometria, {style: {color: '#0a4da2', weight: 1, fillColor: '#0a4da2', fillOpacity: .22}, interactive: false});
-      l.addTo(gNeta); bounds.addLayer(l);
-    }
-    if (v.correccion_superficie && v.geometria_concreto) {
-      L.geoJSON(v.geometria_concreto, {style: {color: '#0a4da2', weight: 1, fillOpacity: .22}})
-        .addTo(gNeta);
-    }
-    if (v.geometria_no_confirmado) {
-      const l = L.geoJSON(v.geometria_no_confirmado, {style: {color: '#555', weight: 1, dashArray: '5 4', fillColor: '#8a8f98', fillOpacity: .5}, interactive: false});
-      l.addTo(gNeta); bounds.addLayer(l);
-    }
-    (v.correccion_superficie ? [] : (v.segmentos || [])).forEach((s) => {
-      if (!s.geometry) return;
-      const l = L.geoJSON(s.geometry, {style: () => segStyle(s.material, false)});
-      l.bindTooltip(`${esc(s.id)} · ${fmt(s.area_m2)} m² · ${fmt(s.ancho_m, 2)} m`, {sticky: true});
-      l.on('click', () => selectSeg(s.id, true));
-      l.addTo(gSeg); segLayers[s.id] = {layer: l, mat: s.material};
-    });
-    marker(v.inicio, '#1a9a4a', `Inicio: ${v.cruce_inicial || 'sin cruce identificado'}`);
-    marker(v.fin, '#d92d20', `Fin: ${v.cruce_final || 'sin cruce identificado'}`);
+  const put = (n, t) => { if (n.textContent !== t) n.textContent = t; };
+  const all = asks.concat(bids);
+  el._rows.forEach((r, k) => {
+    const x = all[k], side = k < asks.length ? "ask" : "bid", c = r.children;
+    const cls = `row ${side}${wp.has(x[0]) ? " wall" : ""}`; if (r.className !== cls) r.className = cls;
+    put(c[0], fmt(x[0], 1)); put(c[1], fmt(x[1], 3)); put(c[2], usd(x[0] * x[1]));
+    c[3].style.width = (x[1] / mx * 100).toFixed(1) + "%";
   });
-  [gNeta, gMk].forEach((g) => g.eachLayer((l) => bounds.addLayer(l)));
-  try { const b = bounds.getBounds(); if (b.isValid()) map.fitBounds(b, {padding: [30, 30]}); } catch (e) { /* sin geometría */ }
+  put(el._mid.firstChild, fmt((bk.asks[0][0] + bk.bids[0][0]) / 2, 1)); put(el._mid.lastChild, `spread ${fmt(bk.asks[0][0] - bk.bids[0][0], 1)}`);
+  const imb = (v) => v == null ? "—" : `<span style="color:${v > 0 ? C.up : C.down}">${v > 0 ? "+" : ""}${(v * 100).toFixed(0)}%</span>`;
+  $("imb").innerHTML = `Desequilibrio ±0.1%: ${imb(bk.imb_01)} · ±0.5%: ${imb(bk.imb_05)}`;
+  $("walls").innerHTML = walls.length ? "Muros: " + walls.sort((a, b) => b.usd - a.usd).slice(0, 6).map((w) => `<span class="tag ${w.side === "bid" ? "up" : "down"}">${w.side === "bid" ? "compra" : "venta"} ${fmt(w.price, 0)} · ${usd(w.usd)} · ${w.age_s}s</span>`).join(" ") : "Sin muros anormales cerca del precio.";
 }
 
-function selectSeg(id, scroll) {
-  if (selId && segLayers[selId]) segLayers[selId].layer.setStyle(segStyle(segLayers[selId].mat, false));
-  document.querySelectorAll('tr.sel').forEach((r) => r.classList.remove('sel'));
-  selId = id;
-  const o = segLayers[id];
-  if (o) { o.layer.setStyle(segStyle(o.mat, true)); o.layer.bringToFront(); try { map.fitBounds(o.layer.getBounds(), {maxZoom: 17, padding: [60, 60]}); } catch (e) { /* vacío */ } }
-  const row = document.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
-  if (row) { row.classList.add('sel'); if (scroll) row.scrollIntoView({block: 'nearest'}); }
+function renderLists(s) {
+  $("bigThr").textContent = `umbral dinámico ≥ ${usd(s.big_threshold_usd)} (barridos agrupados)`;
+  patchList($("big"), s.big_trades.slice().reverse().map((b) => `<div class="li ${b.sell ? "sell" : "buy"}"><span class="t">${hhmmss(b.t)}</span>
+    <span class="s">${b.sell ? "VENTA agresiva" : "COMPRA agresiva"} ${usd(b.usd)}${b.fills > 1 ? ` <small class="muted">(${b.fills} ejecuciones)</small>` : ""}</span><span class="num">${fmt(b.price, 1)}</span></div>`), `<div class="empty">Sin operaciones grandes recientes.</div>`);
+  patchList($("liqs"), s.liquidations.slice().reverse().map((x) => `<div class="li ${x.side === "SELL" ? "sell" : "buy"}"><span class="t">${hhmmss(x.t)}</span>
+    <span class="s">${x.side === "SELL" ? "Largo liquidado" : "Corto liquidado"} ${usd(x.usd)} <small class="muted">${esc(x.venue || "")}</small></span><span class="num">${fmt(x.price, 1)}</span></div>`), `<div class="empty">Sin liquidaciones recientes.</div>`);
+  patchList($("liqEvents"), (s.liq_events || []).slice().reverse().map((e) => `<div class="li"><span class="t">${hhmmss(e.t)}</span>
+    <span>${e.type === "aparece" ? "Aparece" : e.type === "consumido" ? "Consumido" : "Retirado"} muro de ${e.side === "bid" ? "compra" : "venta"} ${fmt(e.price, 0)} (${usd(e.usd)})${e.spoof_like ? ' <span class="tag neu">compatible con spoofing</span>' : ""}</span><span></span></div>`), `<div class="empty">Sin cambios relevantes de liquidez.</div>`);
+  const p = s.paper;
+  $("paper").innerHTML = !p || !p.n ? `<div class="empty">Sin operaciones simuladas cerradas todavía${p && p.open ? ` (${p.open} abiertas)` : ""}.</div>` :
+    `<div class="pstats"><div class="vbox"><h4>Operaciones</h4><div class="v">${p.n}</div></div><div class="vbox"><h4>Acierto</h4><div class="v">${(p.win_rate * 100).toFixed(0)}%</div></div>
+    <div class="vbox"><h4>Neto total</h4><div class="v" style="color:${p.total_bps >= 0 ? C.up : C.down}">${fmt(p.total_bps, 1)} bps</div></div>
+    <div class="vbox"><h4>Promedio</h4><div class="v">${fmt(p.avg_bps, 2)} bps</div></div><div class="vbox"><h4>Drawdown máx.</h4><div class="v">${fmt(p.max_dd_bps, 1)} bps</div></div>
+    <div class="vbox"><h4>Abiertas</h4><div class="v">${p.open}</div></div></div>`;
 }
 
-// ---------- Estado / UI ----------
-function setStatus(msg, cls = '') { const s = $('status'); s.className = cls; s.innerHTML = cls === 'load' ? `<span class="spin"></span>${esc(msg)}` : esc(msg); }
-
-function names() {
-  const l = [$('q').value, ...$('lote').value.split('\n')].map((x) => x.trim()).filter(Boolean);
-  return [...new Set(l)];
+function renderHeader(s) {
+  $("simBanner").hidden = s.mode !== "sim";
+  const f = s.funding || {};
+  $("funding").innerHTML = f.rate != null ? `<span style="color:${f.rate > 0.0003 ? C.down : f.rate < -0.0003 ? C.up : "inherit"}">${(f.rate * 100).toFixed(4)}%</span>` : "—";
+  $("oi").textContent = s.oi ? `${fmt(s.oi, 0)} BTC` : "—";
+  $("bookState").innerHTML = s.book?.synced ? `<span style="color:${C.up}">sincronizado</span>` : `<span style="color:${C.warn}">sincronizando</span>`;
+  const fresh = s.feeds.filter((x) => /mercado/.test(x.name));
+  const okLive = fresh.some((x) => x.connected && x.age_ms != null && x.age_ms < 10000) && !!s.book?.synced;
+  $("live").innerHTML = `<i class="dot ${okLive ? "ok" : "bad"}"></i><span>${okLive ? (s.mode === "sim" ? "Simulador" : "En vivo") : "Datos con retraso"}</span>`;
+  $("feeds").innerHTML = s.feeds.map((x) => {
+    const cls = !x.connected ? "bad" : x.age_ms == null || x.age_ms > 15000 ? "bad" : x.age_ms > 3000 ? "slow" : "ok";
+    const age = x.age_ms == null ? "sin datos" : x.age_ms < 1000 ? `${x.age_ms} ms` : `${(x.age_ms / 1000).toFixed(0)} s`;
+    return `<span class="feed" title="${esc(x.error || "")} · reconexiones: ${x.reconnects}"><i class="dot ${cls}"></i>${esc(x.name)} · ${age}</span>`;
+  }).join("");
 }
 
-async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
-  const opciones = body instanceof FormData ? {method, body} : body === undefined ? {method} :
-    {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
-  let r;
-  try {
-    r = await fetch(path, opciones);
-  } catch (e) { throw new Error('No hay conexión con el servidor.'); }
-  if (!r.ok) {
-    let d = '';
-    try { const j = await r.json(); d = Array.isArray(j.detail) ? j.detail.map((x) => (x.loc || []).slice(1).join('.') + ': ' + x.msg).join('; ') : j.detail; } catch (e) { /* no JSON */ }
-    throw new Error(d || `Error ${r.status} del servidor.`);
+// Precio de cabecera: nodo de texto único, número animado (rAF, sin layout: ancho fijo con tabular-nums), color por tick, título ≤ 1/s.
+const priceEl = $("price"), priceTxt = document.createTextNode("—");
+priceEl.textContent = ""; priceEl.appendChild(priceTxt);
+const PA = { shown: null, target: null, raf: 0, titleAt: 0, lastTxt: "" };
+function priceStep() {
+  PA.raf = 0;
+  if (document.hidden) { PA.shown = PA.target; }
+  else { const d = PA.target - PA.shown; PA.shown = Math.abs(d) < 0.05 ? PA.target : PA.shown + d * 0.35; if (PA.shown !== PA.target) PA.raf = requestAnimationFrame(priceStep); }
+  const t = fmt(PA.shown, 1); if (t !== PA.lastTxt) { PA.lastTxt = t; priceTxt.nodeValue = t; }
+}
+function setPrice(p) {
+  if (state.lastPrice != null && p !== state.lastPrice) { priceEl.classList.toggle("up", p > state.lastPrice); priceEl.classList.toggle("down", p < state.lastPrice); }
+  PA.target = p; if (PA.shown == null) PA.shown = p;
+  if (!PA.raf) PA.raf = requestAnimationFrame(priceStep);
+  if (state.open24) { const c = (p / state.open24 - 1) * 100, t = `${c >= 0 ? "+" : ""}${c.toFixed(2)}% 24h`; if (t !== PA.chg) { PA.chg = t; $("chg").textContent = t; $("chg").style.color = c >= 0 ? C.up : C.down; } }
+  const now = performance.now();
+  if (now - PA.titleAt > 1000) { PA.titleAt = now; document.title = `${state.lastPrice != null && p < state.lastPrice ? "▼" : "▲"} ${fmt(p, 0)} · BTC Intelligence`; }
+  state.lastPrice = p;
+}
+
+function onSnapshot(s) { state.snap = s; onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
+function onSnapshotRender(s) {
+  renderHeader(s);
+  if (s.price === s.price && s.price != null) setPrice(s.price);
+  renderHero(s);
+  renderAccount(s.account);
+  syncPosLines((s.account && s.account.lines) || []);
+  if (s.signals && Object.keys(s.signals).length) {
+    renderSignals(s.signals);
   }
-  return r;
+  renderContext(s.contexto);
+  renderNivelClave(s.contexto); renderMicro();
+  bus.emit("snap", s);
+  renderPressure(s.pressure); renderVol(s.volatility || {}); renderExtras(s.extras); renderBook(s.book, s.walls || []); renderLists(s);
 }
 
-let loteActivo = null;
+/* ---------------- contexto informativo (no cambia la recomendación) ---------------- */
+const ARROW = { alcista: "↑", bajista: "↓", rango: "↔" };
+function renderContext(c) {
+  const el = $("ctxLine");
+  if (!c) { el.hidden = true; return; }
+  const parts = [];
+  if (c.sesion) parts.push(`Sesión: ${esc(c.sesion)}` + (c.next_funding_min != null && c.next_funding_min <= 60 ? ` · funding en ${c.next_funding_min} min` : ""));
+  const tf = c.estructura && c.estructura.por_tf;
+  if (tf) parts.push("Estructura: " + ["15m", "1h", "4h"].filter((k) => tf[k]).map((k) => `${k} ${ARROW[tf[k].trend] || "↔"}`).join(" · "));
+  el.hidden = !parts.length;
+  el.innerHTML = parts.map((x) => `<div>${x}</div>`).join("");
+  renderLiqMap(c);
+}
+function renderLiqMap(c) {
+  const L = c.liquidaciones_estimadas, el = $("liqmap");
+  if (!L || !L.mapa || !L.mapa.length) { el.innerHTML = `<div class="empty">Reuniendo datos (OI y operaciones)…</div>`; $("icebergs").innerHTML = ""; return; }
+  const mx = Math.max(...L.mapa.map((b) => b.long_usd + b.short_usd), 1), px = state.snap?.price;
+  const rows = L.mapa.slice().reverse().map((b) => `<div class="lr"><span>${fmt(b.price, 0)}</span><span class="bars"><i class="bl" style="width:${(b.long_usd / mx * 100).toFixed(1)}%"></i><i class="bs" style="width:${(b.short_usd / mx * 100).toFixed(1)}%"></i></span><span>${usd(b.long_usd + b.short_usd)}</span></div>`);
+  el.innerHTML = rows.join("");
+  const mg = (k, n) => (L[k] || []).slice(0, 1).map((x) => `${n} ${fmt(x.price, 0)} (${x.dist_pct >= 0 ? "+" : ""}${x.dist_pct.toFixed(2)}%, ~${usd(x.usd)})`).join("");
+  $("liqNote").textContent = [mg("up", "imán ↑"), mg("down", "imán ↓")].filter(Boolean).join(" · ") + " · rojo = largos, verde = cortos";
+  const ice = c.icebergs || [];
+  $("icebergs").innerHTML = ice.length ? "Icebergs recientes: " + ice.map((e) => `<span class="tag ${e.side === "buy" ? "up" : "down"}">${e.side === "buy" ? "compra" : "venta"} oculta ${fmt(e.price, 1)} · ${usd(e.executed_usd)}</span>`).join(" ") : "Sin icebergs detectados.";
+}
 
-async function ejecutarLote(tipo, body) {
-  $('progresoLote').hidden = false;
-  $('barraLote').max = body.nombres.length;
-  $('barraLote').value = 0;
-  $('textoLote').textContent = `0 de ${body.nombres.length} vialidades`;
-  $('parcialesLote').replaceChildren();
-  $('cancelarLote').disabled = true;
-  let anteriores = -1;
+/* ---------------- asistente ---------------- */
+const ACT = { LONG: ["long", "COMPRAR", "long · ganas si sube"], SHORT: ["short", "VENDER", "short · ganas si baja"],
+  ESPERAR: ["wait", "ESPERAR", "no hagas nada por ahora"], VIGILAR: ["watch", "ATENTO", "aún no entres"], SALIR: ["exit", "CERRAR", "sal de la operación"] };
+const pct = (a, b) => `${((a / b - 1) * 100).toFixed(2)}%`;
+
+/* ---------------- setup de trading dibujado en la gráfica (🔮 Predecir): cajas verde/roja de web/js/position.js ---------------- */
+const pred = { data: null, on: localStorage.getItem("predOn") === "1", seq: 0 };
+function predPaint() {
+  ["predBtn", "dirPredict"].forEach((id) => { const b = $(id); b.setAttribute("aria-pressed", pred.on ? "true" : "false"); b.classList.toggle("on", pred.on); });
+  $("predClear").hidden = !pred.on;
+}
+function predClear() {
+  pred.seq++; pred.on = false; pred.data = null; localStorage.removeItem("predOn");
+  if (typeof PosTool !== "undefined") PosTool.clearSetup();
+  $("predPanel").hidden = true; $("predPanel").innerHTML = ""; predPaint();
+}
+function drawPred() { if (typeof PosTool !== "undefined") PosTool.prim.update(); }   // las cajas se anclan a la hora: sobreviven al cambio de temporalidad
+function predStatsTxt(st) { return st && st.n ? `${st.aciertos} de ${st.n} predicciones llegaron al objetivo` : "aún sin historial"; }
+async function predStats() {
+  try { const st = await (await fetch("/api/predictions/stats")).json(); $("predStats").textContent = predStatsTxt(st); return st; } catch (e) { return null; }
+}
+function predBoxes(p) {
+  const last = state.times.length ? state.times[state.times.length - 1] : ct(p.t);
+  return (p.escenarios || []).filter((e) => e.operable).map((e) => ({
+    side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: last, dash: e.tipo !== "ahora", id: e.id,
+    head: e.tipo === "si rompe" ? `Si rompe ${fmt(e.trigger, 0)} →` : e.tipo === "retroceso" ? "Entrar (espera el retroceso)" : "Entrar",
+    tag: e.tecnico ? "setup técnico" : null, zona: e.zona,
+    rs: { stop: (e.stop_reason || "").replace(/ \+ margen$/, ""), tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
+}
+function predPanel(p) {
+  const el = $("predPanel"), st = p.stats;
+  const lines = (p.texto || []).map((t) => `<p>${esc(t)}</p>`).join("");
+  const nota = (p.escenarios || []).filter((e) => e.tecnico).map(() => `<p class="tag-note">Setup técnico (sin confirmación de tendencia).</p>`).join("");
+  el.innerHTML = `<div class="pp-h"><b>🔮 Plan</b> <span class="muted">${esc(p.dir)} · ${esc(hhmmss(p.t).slice(0, 5))}</span></div>${nota}${lines}
+    <p class="muted pp-st">Historial real: ${esc(predStatsTxt(st))}</p>`;
+  el.hidden = false;
+}
+async function predict(restore) {
+  const my = ++pred.seq;
+  if (!restore && document.body.classList.contains("expert") && !document.querySelector('.grid > .card[data-pane="chart"].show') && matchMedia("(max-width:720px)").matches) showTab("chart");
+  if (!restore && matchMedia("(max-width:720px)").matches && !state.expert) document.getElementById("chart").scrollIntoView({ block: "start", behavior: "smooth" });
+  if (TF_MS[state.tf] < 36e5) await loadChart("1h");   // las cajas cubren ~36 h: se ven proporcionadas en 1h
+  document.querySelectorAll("#tfs button").forEach((b) => b.classList.toggle("on", b.dataset.tf === state.tf));
+  let p;
+  try { p = await (await fetch("/api/prediction")).json(); } catch (e) { return; }
+  if (my !== pred.seq) return;   // se pulsó Borrar/Predecir de nuevo mientras cargaba
+  if (!p.disponible) { if (!restore) toast({ title: "Predicción", text: p.motivo || "Sin datos suficientes." }); return; }
+  pred.data = p; pred.on = true; localStorage.setItem("predOn", "1"); LY.set("pred", true); LY.set("range", true);
+  PosTool.setSetup(predBoxes(p));   // cada pulsación reemplaza la anterior
+  predPanel(p); predPaint();
+  if (p.stats) $("predStats").textContent = predStatsTxt(p.stats);
   try {
-    const {id} = await (await api('/api/lotes', {tipo, ...body})).json();
-    loteActivo = id;
-    $('cancelarLote').disabled = false;
-    for (;;) {
-      const lote = await (await api(`/api/lotes/${id}`)).json();
-      if (lote.estado === 'cancelado') return null;
-      if (lote.estado === 'error') throw new Error(lote.error);
-      if (lote.estado === 'completo') return lote.resultado;
-      if (anteriores !== lote.completadas) {
-        anteriores = lote.completadas;
-        $('barraLote').value = anteriores;
-        $('textoLote').textContent = `${anteriores} de ${lote.total} vialidades · resultados provisionales`;
-        const parciales = lote.parciales.filter(Boolean);
-        $('parcialesLote').replaceChildren(...parciales.map((v) => {
-          const li = document.createElement('li');
-          const area = tipo === 'medicion' ? v.asfalto_m2 : v.neta_asfalto_m2;
-          li.textContent = `${v.nombre_consultado} · ${v.error || (Number.isFinite(area) ? fmt(area) + ' m²' : 'Sin resultado')}`;
-          return li;
-        }));
-        if (parciales.length) {
-          if (tipo === 'medicion') drawMedicion({vialidades: parciales});
-          else draw({vialidades: parciales});
-        }
-      }
-      await new Promise((resolver) => setTimeout(resolver, 350));
-    }
-  } finally {
-    loteActivo = null;
-    $('progresoLote').hidden = true;
-    $('parcialesLote').replaceChildren();
+    const i0 = idxOfSec(state.times[state.times.length - 1]), ahead = Math.round(36 * 3600 / (TF_MS[state.tf] / 1000));
+    chart.timeScale().setVisibleLogicalRange({ from: i0 - Math.max(30, ahead), to: i0 + ahead + 3 });
+  } catch (e) { /* */ }
+}
+// Predecir alterna: primera pulsación dibuja, segunda quita todo
+const predToggle = () => (pred.on ? (predClear(), chart.timeScale().scrollToRealTime()) : predict());
+$("predBtn").onclick = predToggle; $("dirPredict").onclick = predToggle;
+$("predClear").onclick = () => { predClear(); try { chart.timeScale().scrollToRealTime(); } catch (e) { /* */ } };
+predPaint(); predStats();
+
+/* ---------------- "Analizar ahora": plan concreto 1m/5m calculado al pulsar (POST /api/analizar); queda fijo hasta nueva pulsación ---------------- */
+const plan = { data: null, sig: "", busy: false };
+const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Ganancia 1 alcanzada", obj2: "Ganancia 2 alcanzada",
+  stop: "Salida por pérdida tocada: el plan falló", cancelado: "Cancelado (se activó el otro lado)" };
+const planSig = (p) => `${p.id}|${(p.escenarios || []).map((e) => e.estado).join(",")}`;
+function planBoxes(p) {
+  return (p.escenarios || []).filter((e) => e.estado !== "cancelado").map((e) => ({
+    side: e.dir, entry: e.entry, sl: e.stop, tp: e.tp1, tp2: e.tp2, t: ct(p.t), dash: e.estado === "esperando", id: "plan", qty: e.tamano && e.tamano.ok ? e.tamano.qty_btc : 0,
+    head: e.condicion ? `${e.dir > 0 ? "Si rompe" : "Si pierde"} ${fmt(e.trigger, 0)} →` : e.tipo === "límite" ? "Entrar (límite)" : "Entrar",
+    rs: { stop: e.stop_reason, tp1: (e.tp_reasons || [])[0], tp2: (e.tp_reasons || [])[1] } }));
+}
+function planEsc(e) {
+  const pc = (v) => `${v >= e.entry ? "+" : "−"}${Math.abs((v / e.entry - 1) * 100).toFixed(2)} %`, cls = e.dir > 0 ? "long" : "short";
+  const t = (c, lb, v) => `<div class="tile ${c}"><label>${lb}</label><b>$${fmt(v, 0)}</b><small>${pc(v)}</small></div>`;
+  const u = e.tamano && e.tamano.ok ? e.tamano : null, usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
+  return `<div class="pc-esc ${cls}${e.estado === "cancelado" ? " off" : ""}">
+    ${e.condicion ? `<div class="pc-cond"><b>${e.dir > 0 ? "Comprar" : "Vender"}: ${esc(e.condicion)}</b></div>` : ""}
+    <div class="plan">${t("", e.tipo === "límite" ? "Entrar (límite)" : e.condicion ? "Entrar (al romper)" : "Entrar (ahora)", e.entry)}${t("stop", "Salir si pierde", e.stop)}${t("tp", "Ganancia 1", e.tp1)}${t("tp", "Ganancia 2", e.tp2)}</div>
+    <p class="pc-rr">Relación ganancia/pérdida tras comisiones: <b>${e.rr1.toFixed(2)}</b> (ganancia 1) · <b>${e.rr2.toFixed(2)}</b> (ganancia 2) · pérdida ${e.riesgo_pct.toFixed(2)} % · comisiones ${e.costo_pct.toFixed(2)} %</p>
+    ${u ? `<p class="pc-size">Tamaño: <b>${u.qty_btc} BTC</b> · margen $${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} ×${fmt(u.apalancamiento, 0)} · pierdes −${usd(u.perdida_usdt)} · ganas +${usd(u.ganancia_usdt)}${u.sin_cuenta ? " <span class='muted'>(por cada 100 USDT)</span>" : ""}</p>` : ""}
+    ${e.prob ? `<p class="pc-prob">Probabilidad de llegar a ganancia 1 en 1 h: <b>${e.prob.p_obj1} %</b> · de tocar la salida por pérdida: <b>${e.prob.p_stop} %</b> <span class="muted">(calibrado)</span></p>` : ""}
+    <p class="muted small">Salida: ${esc(e.stop_reason)} · Ganancia 1: ${esc(e.tp_reasons[0])} · Ganancia 2: ${esc(e.tp_reasons[1])}</p></div>`;
+}
+const VALE = { "sí": ["ok", "Sí"], justo: ["mid", "Justo"], no: ["bad", "No"] };
+function planFrase(p) {   // frase llana del servidor; en condicional se parte en líneas
+  const parts = String(p.frase || p.titular || "").split(/ (?=Si compras: |Si vendes: )/);
+  return parts.map((x, i) => `<p class="${i ? "pc-sub" : "pc-main"}">${esc(x)}</p>`).join("");
+}
+function planRender() {
+  const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
+  btn.textContent = plan.busy ? "Analizando…" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
+  $("planHint").hidden = !!p;
+  if (!p) { el.hidden = true; return; }
+  const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2"].includes(e.estado));
+  const hora = new Date(p.t).toTimeString().slice(0, 8), fc = fin ? (fin.estado === "stop" ? "bad" : "good") : "";
+  const v = VALE[p.vale] || VALE.no, rrb = Math.max(...p.escenarios.map((e) => e.rr1)), fz = p.modo === "condicional" ? "sin inclinación clara" : p.fuerza;
+  const fu = p.fuertes || {}, fuTxt = `Soporte fuerte: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "—"}</b> · Resistencia fuerte: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "—"}</b>`;
+  el.hidden = false; el.className = `plancard ${cls}${fin ? " fin " + fc : ""}`;
+  el.innerHTML = `<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
+    <div class="pc-dir ${cls}">${p.modo === "condicional" ? "ESPERAR" : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
+    ${planFrase(p)}
+    <div class="pc-chips"><span class="chip ${v[0]}">Vale la pena: <b>${v[1]}</b> <small>(ganas ${rrb.toFixed(1)}× lo que arriesgas, tras comisiones)</small></span>
+      <span class="chip">Inclinación: <b>${esc(fz)}</b></span></div>
+    <div class="pc-state ${fc}">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
+    <p class="pc-fuertes">${fuTxt}</p>
+    <details class="pc-det"><summary>Ver detalles</summary>
+      ${p.escenarios.map((e) => planEsc(e)).join("")}
+      <ul class="pc-why">${(p.razones || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+      ${(p.advertencias || []).map((w) => `<p class="pc-warn">${esc(w)}</p>`).join("")}</details>
+    <p class="pc-aviso muted small">Sin ventaja comprobada: el plan limita la pérdida, no predice.</p>`;
+  planAge();
+}
+function planAge() {
+  const el = $("planAge"); if (!el || !plan.data) return;
+  const m = Math.floor((Date.now() - plan.data.t) / 60000); el.textContent = m < 1 ? "hace segundos" : `hace ${m} min`;
+}
+function planSet(p, fresh) {
+  plan.data = p; plan.sig = planSig(p); planRender();
+  if (typeof PosTool !== "undefined") PosTool.setSetup(planBoxes(p), "plan");
+  if (fresh) LY.set("analisis", true);
+}
+function planSync(p) { if (planSig(p) !== plan.sig && !plan.busy) planSet(p, false); }   // el servidor lleva el seguimiento de stop/objetivo
+async function analyze() {
+  if (plan.busy) return;
+  plan.busy = true; planRender();
+  try {
+    const p = await (await fetch("/api/analizar", { method: "POST" })).json();
+    if (!p.disponible) toast({ title: "Analizar ahora", text: p.motivo || "Aún no hay datos del mercado." }); else planSet(p, true);
+  } catch (e) { toast({ title: "Analizar ahora", text: "No se pudo conectar con el servidor." }); }
+  plan.busy = false; planRender();
+}
+$("analyzeBtn").onclick = analyze;
+setInterval(planAge, 20000);
+
+/* ---- tarjeta principal única: snapshot.decision si existe; si no, advice + direccion (modo anterior) ---- */
+const numv = (...v) => { for (const x of v) if (x != null && x !== "" && isFinite(+x)) return +x; return null; };
+const joinTxt = (v) => (Array.isArray(v) ? v.filter(Boolean).join(" · ") : v || "");
+function normDecision(s) {
+  const d = s.decision; if (!d || typeof d !== "object") return null;
+  const act = String(d.accion || d.action || "").toUpperCase(), map = { COMPRAR: "LONG", VENDER: "SHORT", ESPERA: "ESPERAR", ATENTO: "VIGILAR", CERRAR: "SALIR" };
+  const st = d.setup || {}, ob = st.objetivos || st.targets || [], since = numv(d.desde_ms, d.since_ms, st.desde_ms);
+  const hasSetup = numv(st.entrada, st.entry) != null || numv(st.stop) != null;
+  return { action: map[act] || act || "ESPERAR", since, sinceTxt: typeof d.desde === "string" ? d.desde : "", head: d.titular || d.headline || "",
+    setup: hasSetup ? { entry: numv(st.entrada, st.entry), stop: numv(st.stop), tp1: numv(st.tp1, st.objetivo1, ob[0] && (ob[0].precio || ob[0])), tp2: numv(st.tp2, st.objetivo2, ob[1] && (ob[1].precio || ob[1])) } : null,
+    cambia: joinTxt(d.cambia_si || d.cambia || d.invalidacion), razones: [].concat(d.razones || d.reasons || []), usdt: st.usdt || null, wait: d.estado === "vigilar" || !!d.tentativo };
+}
+function hhmm(ms) { const t = new Date(ms); return `${p2(t.getHours())}:${p2(t.getMinutes())}`; }
+function renderHero(s) {
+  if (s.analisis && s.analisis.disponible) planSync(s.analisis);
+  const a = s.advice, dr = s.direccion, dec = normDecision(s);
+  if (!dec && !(a && a.action)) return;
+  const prev = state.advice; if (a && a.action) state.advice = a;
+  let act, since, setup, cambia, why, usdt, tent;
+  if (dec) {
+    act = dec.action; since = dec.since; setup = dec.setup; cambia = dec.cambia; usdt = dec.usdt; tent = act === "VIGILAR" || dec.wait; why = dec.razones.map(String);
+    if (a && a.action === act && a.plan && !setup) setup = { entry: a.plan.entry, stop: a.plan.stop, tp1: a.plan.tp1, tp2: a.plan.tp2 };
+  } else {
+    act = a.action; tent = act === "VIGILAR"; const p = a.plan;
+    setup = p && ["LONG", "SHORT", "VIGILAR"].includes(act) ? { entry: p.entry, stop: p.stop, tp1: p.tp1, tp2: p.tp2 } : null;
+    since = dr && dr.dir_code ? dr.since_ms : null;
+    cambia = dr && dr.invalidation ? `${dr.dir_code > 0 ? "baja" : "sube"} de $${fmt(dr.invalidation, 0)}` : "";
+    why = [a.reason].concat(a.why || []).filter(Boolean).map(String).concat((a.blocks || []).map((b) => "⏸ " + b));
+  }
+  const side = act === "LONG" ? "long" : act === "SHORT" ? "short" : null; if (side) calc.side = side;
+  const [cls, word] = { LONG: ["long", "LONG"], SHORT: ["short", "SHORT"], SALIR: ["exit", "CERRAR"] }[act] || [tent ? "watch" : "wait", "ESPERAR"];
+  const dirn = cls === "long" || cls === "short";
+  const sinceTxt = since && dirn ? `desde ${hhmm(since)}` : dec && dec.sinceTxt && dirn ? dec.sinceTxt : tent ? "atento: aún no entres" : "";
+  $("heroAction").className = `action ${cls}`;
+  $("heroAction").innerHTML = `${word}${sinceTxt ? `<small>${esc(sinceTxt)}</small>` : ""}`;
+  $("heroHead").textContent = (dec ? dec.head : a.headline) || ""; $("heroHead").hidden = !$("heroHead").textContent;
+  $("autoTxt").textContent = ($("heroHead").textContent || word) + (sinceTxt && dirn ? ` (${sinceTxt})` : "");
+  if (a) {
+    const v = a.validated || {};
+    $("valBadge").className = `vbadge xp ${v.ok ? "ok" : ""}`; $("valBadge").textContent = v.ok ? "✓ Comprobado en histórico" : "En prueba · practica sin dinero"; $("valBadge").title = v.note || "";
+    const pn = $("heroPnl");
+    if (a.state === "activa" && a.pnl_pct != null) { pn.hidden = false; pn.textContent = `${a.pnl_pct >= 0 ? "+" : ""}${a.pnl_pct.toFixed(2)}%`; pn.style.color = a.pnl_pct >= 0 ? C.up : C.down; } else pn.hidden = true;
+    const cf = a.confidence;
+    $("heroConf").hidden = !cf || a.action === "ESPERAR";
+    if (cf) $("heroConf").innerHTML = `<div class="lab"><span>Fuerza de la señal: <b>${cf.label}</b></span><span>${cf.score}/100</span></div>
+      <div class="bar"><i style="width:${cf.score}%"></i></div><div class="lab" style="margin-top:4px"><span>${esc(cf.note)}</span></div>`;
+    const NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 hora", "4h": "4 horas", "1d": "1 día" };
+    $("hzChips").innerHTML = Object.entries(a.horizons || {}).map(([h, x]) => {
+      const c = x.bias === "alcista" ? "up" : x.bias === "bajista" ? "down" : "flat", ar = c === "up" ? "▲" : c === "down" ? "▼" : "■";
+      return `<div class="hzc ${c}" title="${x.bias} ${x.intensity}/100"><b>${ar}</b>${NAME[h] || h}</div>`;
+    }).join("");
+  }
+  const pl = $("heroPlan"), tile = (cl, lb, v) => (v == null ? "" : `<div class="tile ${cl}"><label>${lb}</label><b>$${fmt(v, 0)}</b></div>`);
+  pl.hidden = !setup; pl.classList.toggle("dim", !!tent);
+  if (setup) pl.innerHTML = tile("", "Entrar", setup.entry) + tile("stop", "Salir si pierde", setup.stop) + tile("tp", "Ganancia 1", setup.tp1) + tile("tp", "Ganancia 2", setup.tp2);
+  renderDist(setup, side, tent);
+  $("heroChange").hidden = !cambia; $("heroChange").innerHTML = cambia ? `<b>Cambia si…</b> ${esc(cambia)}` : "";
+  $("heroWhy").hidden = !why.length; $("whyList").innerHTML = why.map((w) => `<li${w.startsWith("⏸") ? ' class="block"' : ""}>${esc(w)}</li>`).join("");
+  renderAutoSize(usdt);
+  if (!prev || (a && (prev.action !== a.action || JSON.stringify(prev.plan) !== JSON.stringify(a.plan)))) setLevels(state.snap?.signals?.["15m"]);
+}
+/* distancia a stop/objetivos desde el precio actual y R:R del plan */
+function renderDist(setup, side, tent) {
+  const el = $("heroDist"), px = state.lastPrice, d = side === "long" ? 1 : side === "short" ? -1 : 0;
+  if (!setup || !d || !px || setup.stop == null || tent) { el.hidden = true; return; }
+  const pc = (v) => { const x = (v / px - 1) * 100; return `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`; };
+  const e = setup.entry ?? px, risk = Math.abs(e - setup.stop);
+  const rr = (t) => (risk > 0 ? (Math.abs(t - e) / risk).toFixed(1) : "—");
+  let h = `<span class="dn">Stop $${fmt(setup.stop, 0)} (${pc(setup.stop)})</span>`;
+  if (setup.tp1 != null) h += `<span class="up">Obj.1 $${fmt(setup.tp1, 0)} (${pc(setup.tp1)}) · R:R ${rr(setup.tp1)}</span>`;
+  if (setup.tp2 != null) h += `<span class="up">Obj.2 $${fmt(setup.tp2, 0)} (${pc(setup.tp2)}) · R:R ${rr(setup.tp2)}</span>`;
+  el.innerHTML = h; el.hidden = false;
+}
+/* cuenta regresiva al próximo cierre de vela de 15 m (la decisión solo se revisa ahí) + aviso de datos viejos */
+function tickNext() {
+  const t = Date.now(), left = 900000 - (t % 900000), m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+  const el = $("heroNext"); if (el) el.textContent = `se revisa en ${p2(m)}:${p2(s)}`;
+  const sb = $("staleBanner"); if (!sb) return;
+  const age = (t - lastMsgAt) / 1000, blk = ((state.snap && state.snap.advice && state.snap.advice.blocks) || []).find((b) => /retraso|sin datos|frescos/i.test(b));
+  let msg = "";
+  if (age > 10) msg = `Sin conexión con el servidor hace ${Math.floor(age)} s: los precios y la señal mostrados pueden estar desactualizados. No operes con ellos.`;
+  else if (blk) msg = `Datos del mercado atrasados: ${esc(blk)}`;
+  sb.hidden = !msg; sb.innerHTML = msg;
+}
+setInterval(tickNext, 1000);
+/* historial de señales (track record real) y flechas de entradas/salidas pasadas */
+function renderTrack(tr) {
+  state.track = tr;
+  const L = tr.ultimas || [], ico = (x) => (x.r > 0 ? "✓" : "✗");
+  const sg = L.slice(0, state.expert ? 15 : 5).map((x) => `<div class="sg"><span>${hhmm(x.desde_ms)} ${x.dir > 0 ? "LONG" : "SHORT"} @ $${fmt(x.entry, 0)}</span>` +
+    (x.status === "cerrada" ? `<b class="${x.r > 0 ? "ok" : "no"}">${ico(x)} ${x.result === "expiro" ? "expiró " : ""}${x.r >= 0 ? "+" : ""}${fmt(x.r, 1)} R</b>` : `<span class="muted">abierta</span>`) + `</div>`).join("");
+  const c = tr.conteos || {};
+  const sum = tr.muestra_suficiente ? `n=${tr.n}: ${tr.pct_tp}% llegó a objetivo · R esperado ${tr.exp_r >= 0 ? "+" : ""}${fmt(tr.exp_r, 2)}`
+    : `Muestra insuficiente (n=${tr.n} de ${tr.min_n} mínimos): aún no se calcula % de acierto.`;
+  $("sigList").innerHTML = (sg || '<div class="empty">Aún no hay señales registradas.</div>') +
+    `<div class="sgsum">${sum}<br>Cerradas: ${(c.tp1 || 0) + (c.tp2 || 0)} objetivo · ${c.stop || 0} stop · ${c.expiro || 0} expiró · ${tr.abiertas} abiertas</div>`;
+  $("sigSum").textContent = `Historial de señales (n=${tr.n})`;
+  refreshDecMarkers();
+}
+async function loadTrack() { try { renderTrack(await (await fetch("/api/track-record")).json()); } catch (e) { /* reintenta */ } }
+function refreshDecMarkers() {
+  if (!markersApi || !state.lastBar) return;
+  const tf = TF_MS[state.tf], out = [];
+  for (const x of (state.track && state.track.ultimas) || []) {
+    out.push({ time: ct(x.desde_ms - (x.desde_ms % tf)), position: x.dir > 0 ? "belowBar" : "aboveBar", color: x.dir > 0 ? C.up : C.down,
+      shape: x.dir > 0 ? "arrowUp" : "arrowDown", text: `${x.dir > 0 ? "L" : "S"} ${fmt(x.entry, 0)}` });
+    if (x.status === "cerrada" && x.result_t) out.push({ time: ct(x.result_t - (x.result_t % tf)), position: x.dir > 0 ? "aboveBar" : "belowBar",
+      color: x.r > 0 ? C.up : C.down, shape: x.dir > 0 ? "arrowDown" : "arrowUp", text: `${x.r > 0 ? "✓" : "✗"} ${x.r >= 0 ? "+" : ""}${fmt(x.r, 1)}R` });
+  }
+  state.decMk = out; refreshMarkers();
+}
+const renderAdvice = (a) => renderHero({ advice: a, direccion: state.snap && state.snap.direccion });
+
+/* ---------------- tamaño recomendado automático (backend: snapshot.decision.setup.usdt; sin él la sección queda oculta, sin sondear /api/auto-size para no ensuciar la consola con 404) ---------------- */
+const calc = { margin: 100, lev: 5, side: "long" };   // solo para dibujar la caja de "Mi operación" (position.js); se rellena con el tamaño automático
+function renderAutoSize(u) {
+  const el = $("autoSize");
+  if (!u || !(u.margen_usdt > 0)) { el.hidden = true; return; }
+  calc.margin = u.margen_usdt; if (u.apalancamiento > 0) calc.lev = u.apalancamiento;
+  const usd = (v) => (v == null ? "—" : `$${fmt(Math.abs(v), 2)}`);
+  el.hidden = false;
+  el.innerHTML = `<div class="as-h"><b>Tamaño recomendado</b> <span class="muted">${u.sin_cuenta ? "" : "con tu saldo real"}</span></div>
+    <div class="as-g"><span>Margen <b class="amt">${fmt(u.margen_usdt, u.margen_usdt < 100 ? 2 : 0)} USDT</b></span><span>Apalanc. <b>×${fmt(u.apalancamiento, 0)}</b></span><span>Tamaño <b class="amt">${u.qty_btc} BTC</b></span>
+      <span>Pierdes <b class="r amt">−${usd(u.perdida_usdt)}</b></span><span>Ganas <b class="g amt">+${usd(u.ganancia_usdt)}</b></span></div>
+    ${u.sin_cuenta ? `<div class="muted small">por cada 100 USDT de saldo · conecta tu Binance para usar tu saldo real</div>` : ""}`;
+  if (typeof PosTool !== "undefined") PosTool.prim.update();
+}
+
+/* ---------------- tu cuenta de Binance ---------------- */
+$("eyeBtn").onclick = () => { document.body.classList.toggle("hideamt"); localStorage.setItem("hideamt", document.body.classList.contains("hideamt") ? "1" : "0"); };
+if (localStorage.getItem("hideamt") === "1") document.body.classList.add("hideamt");
+const INCOME = { REALIZED_PNL: "Ganancia/pérdida realizada", FUNDING_FEE: "Funding", COMMISSION: "Comisión", TRANSFER: "Transferencia", INSURANCE_CLEAR: "Liquidación (seguro)" };
+function renderAccount(a) {
+  const body = $("acctBody");
+  const pb = $("heroPos");
+  if (!a || !a.configured) {
+    body.innerHTML = `<div class="empty">No conectada. Conéctala para ver tu saldo, tus posiciones y tus movimientos en tiempo real, y para que el asistente vigile tu stop.</div>
+      <button class="btn primary" onclick="document.getElementById('connect').hidden=false">Cómo conectar (solo lectura)</button>`;
+    pb.hidden = true; return;
+  }
+  if (a.status !== "ok") {
+    body.innerHTML = `<div class="msg ${a.status === "rechazada" ? "peligro" : "info"}">${a.status === "rechazada" ? "⛔ Clave rechazada: " : a.status === "error" ? "Error: " : "Verificando permisos de la clave…"}${esc(a.msg || "")}</div>`;
+    pb.hidden = true; return;
+  }
+  const pos = (a.positions || []);
+  const mv = [...(a.trades || []).map((t) => ({ t: t.t, txt: `${t.side === "BUY" ? "Compra" : "Venta"} ${t.qty} BTC a ${fmt(t.price, 1)}`, v: t.pnl - (t.fee_asset === "USDT" ? t.fee : 0) })),
+    ...(a.income || []).filter((x) => x.type !== "COMMISSION" && x.type !== "REALIZED_PNL").map((x) => ({ t: x.t, txt: INCOME[x.type] || x.type, v: x.amount }))]
+    .sort((x, y) => y.t - x.t).slice(0, 15);
+  const ord = (a.open_orders || []).map((o) => `<div class="li"><span class="t">${esc(({STOP_MARKET: "Stop", STOP: "Stop", TRAILING_STOP_MARKET: "Stop móvil", TAKE_PROFIT_MARKET: "Objetivo", TAKE_PROFIT: "Objetivo", LIMIT: "Límite", MARKET: "Mercado"})[o.type] || o.type)}</span><span>${o.side === "BUY" ? "Compra" : "Venta"} ${o.qty || ""} ${o.stopPrice ? "· activa en " + fmt(o.stopPrice, 0) : o.price ? "· a " + fmt(o.price, 0) : ""}</span><span></span></div>`).join("");
+  body.innerHTML = `${a.demo ? '<div class="msg riesgo">CUENTA DEMO sintética (modo simulador)</div>' : ""}
+    ${a.ip_restricted === false ? '<div class="msg riesgo">Tu clave no está restringida a tu IP. Es recomendable restringirla en Binance.</div>' : ""}
+    <div class="kp"><div class="vbox"><h4>Saldo futuros</h4><div class="v amt">$${fmt(a.wallet, 2)}</div></div>
+      <div class="vbox"><h4>Disponible</h4><div class="v amt">$${fmt(a.available, 2)}</div></div>
+      <div class="vbox"><h4>PnL abierto</h4><div class="v amt" style="color:${a.unrealized >= 0 ? C.up : C.down}">${a.unrealized >= 0 ? "+" : ""}$${fmt(a.unrealized, 2)}</div></div></div>
+    ${pos.length ? pos.map((p) => `<div class="li"><span class="t">${esc(p.symbol)}</span><span><span class="tag ${p.amt > 0 ? "up" : "down"}">${p.amt > 0 ? "LONG" : "SHORT"}</span>
+      <span class="amt">${Math.abs(p.amt)}</span> · ×${p.leverage || "?"} · entrada ${fmt(p.entry, 1)} · liq. ${p.liq ? fmt(p.liq, 0) : "—"}</span>
+      <b class="amt" style="color:${p.pnl >= 0 ? C.up : C.down}">${p.pnl >= 0 ? "+" : ""}${fmt(p.pnl, 2)}</b></div>`).join("") : '<div class="empty">Sin posiciones abiertas.</div>'}
+    <div class="card-h sub"><h3>Órdenes abiertas</h3></div>${ord || '<div class="empty">Ninguna.</div>'}
+    <div class="card-h sub"><h3>Movimientos recientes</h3></div>
+    <div class="list">${mv.map((m) => `<div class="li"><span class="t">${hhmmss(m.t)}</span><span>${esc(m.txt)}</span><b class="amt" style="color:${m.v >= 0 ? C.up : C.down}">${m.v >= 0 ? "+" : ""}${fmt(m.v, 2)}</b></div>`).join("") || '<div class="empty">Sin movimientos.</div>'}</div>
+    <div class="muted small">Actualizado ${hhmmss(a.updated_ms)} · se actualiza cada 3 s</div>`;
+  // bloque "Tu posición" en el asistente
+  const me = pos.find((p) => p.symbol === (state.snap?.symbol || "BTCUSDT"));
+  if (me && a.guidance) {
+    const g = a.guidance;
+    pb.hidden = false;
+    pb.innerHTML = `<div class="ph"><span>TU POSICIÓN: <span style="color:${me.amt > 0 ? C.up : C.down}">${me.amt > 0 ? "LONG" : "SHORT"}</span> ×${me.leverage || "?"}</span>
+      <span class="pnlv amt" style="color:${me.pnl >= 0 ? C.up : C.down}">${me.pnl >= 0 ? "+" : ""}$${fmt(me.pnl, 2)}</span></div>
+      <div class="pg"><span>Entrada<b>${fmt(me.entry, 0)}</b></span><span>Stop sugerido<b style="color:${C.down}">${fmt(g.suggested_stop, 0)}</b></span><span>Liquidación<b style="color:${C.warn}">${me.liq ? fmt(me.liq, 0) : "—"}</b></span></div>
+      ${g.messages.map(([k, m]) => `<div class="msg ${k}">${esc(m)}</div>`).join("")}`;
+  } else pb.hidden = true;
+}
+
+/* ---------------- mi diario (solo lectura) ---------------- */
+async function loadJournal() {
+  const box = $("jBody");
+  let j;
+  try { j = await (await fetch("/api/journal")).json(); } catch (e) { box.textContent = "No se pudo cargar el diario."; return; }
+  if (!j.ok) { box.innerHTML = esc(j.msg || "Cuenta no conectada."); return; }
+  const st = j.stats || {};
+  if (!st.n) { box.innerHTML = `${j.demo ? "<b>DEMO</b> · " : ""}${esc(st.nota || "Aún no hay operaciones cerradas.")}`; return; }
+  const col = (v) => v == null ? "" : `style="color:${v >= 0 ? C.up : C.down}"`;
+  const tile = (l, v, c = "") => `<div class="tile"><label>${l}</label><b ${c}>${v}</b></div>`;
+  box.innerHTML = `${j.demo ? "<b>DEMO (sintética)</b>" : ""}${st.muestra_pequena ? `<div class="msg info">Muestra pequeña (${st.n} operaciones): tómalo como pista, no como veredicto.</div>` : ""}
+    <div class="jgrid">${tile("Operaciones", st.n)}${tile("% ganadoras", st.pct_ganadoras + "%")}
+      ${tile("Ganancia media", st.ganancia_media == null ? "—" : "+$" + fmt(st.ganancia_media, 2), col(1))}${tile("Pérdida media", st.perdida_media == null ? "—" : "−$" + fmt(Math.abs(st.perdida_media), 2), col(-1))}
+      ${tile("Factor de beneficio", st.factor_beneficio == null ? "—" : fmt(st.factor_beneficio, 2))}${tile("Neto", (st.pnl_neto >= 0 ? "+" : "−") + "$" + fmt(Math.abs(st.pnl_neto), 2), col(st.pnl_neto))}</div>
+    ${(j.mistakes || []).filter((m) => m.tipo !== "muestra").map((m) => `<div class="msg ${m.nivel === "info" ? "info" : m.nivel}">${esc(m.texto)}</div>`).join("") || '<div class="muted small">Sin errores típicos detectados.</div>'}`;
+}
+$("journal").addEventListener("toggle", () => { if ($("journal").open) loadJournal(); });
+setInterval(() => { if ($("journal").open) loadJournal(); }, 30000);
+
+/* ---------------- preferencias: tipo de operación y frecuencia ---------------- */
+async function loadPrefs() {
+  try { const p = await (await fetch("/api/prefs")).json(); $("pStyle").value = p.estilo; $("pFreq").value = p.frecuencia; if (p.riesgo_pct != null) $("pRisk").value = String(+p.riesgo_pct); } catch (e) { /* opcional */ }
+}
+async function savePrefs() {
+  try {
+    await fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estilo: $("pStyle").value, frecuencia: $("pFreq").value }) });
+  } catch (e) { return; }
+  setTimeout(() => { loadAdvisor(); }, 1200);   // el motor recalcula cada 1 s
+}
+async function saveRisk() {
+  try { await fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ riesgo_pct: +$("pRisk").value }) }); } catch (e) { return; }
+}
+$("pRisk").addEventListener("change", saveRisk);
+$("pStyle").addEventListener("change", savePrefs); $("pFreq").addEventListener("change", savePrefs);
+
+async function loadAdvisor() {
+  try {
+    const r = await (await fetch("/api/advisor?limit=30")).json(), h = r.history;
+    const wr = h.n ? Math.round(h.wins / h.n * 100) : 0;
+    $("advStats").innerHTML = `<div class="vbox"><h4>Recomendaciones</h4><div class="v">${h.n}</div></div>
+      <div class="vbox"><h4>Ganadoras</h4><div class="v">${h.n ? wr + "%" : "—"}</div></div>
+      <div class="vbox"><h4>Resultado total</h4><div class="v" style="color:${h.net_pct >= 0 ? C.up : C.down}">${h.n ? (h.net_pct >= 0 ? "+" : "") + h.net_pct.toFixed(2) + "%" : "—"}</div></div>`;
+    $("advList").innerHTML = h.items.map((x) => {
+      const res = x.result_pct == null ? '<span class="muted">abierta</span>' : `<b style="color:${x.result_pct >= 0 ? C.up : C.down}">${x.result_pct >= 0 ? "+" : ""}${x.result_pct.toFixed(2)}%</b>`;
+      return `<div class="li adv-li"><span class="t">${new Date(x.open_t).toLocaleDateString("es-MX", { day: "2-digit", month: "short" })}<br>${hhmmss(x.open_t)}</span>
+        <span><span class="tag ${x.side > 0 ? "up" : "down"}">${x.side > 0 ? "LONG" : "SHORT"}</span> ${fmt(x.entry, 0)} → ${x.exit ? fmt(x.exit, 0) : "…"} <small class="muted">${esc(x.why || "")}</small></span>${res}</div>`;
+    }).join("") || `<div class="empty">Aún no hay recomendaciones cerradas. Cada vez que el asistente diga COMPRAR o VENDER, aquí verás cómo le fue realmente.</div>`;
+  } catch (e) { /* reintenta */ }
+}
+
+/* ---------------- alertas ---------------- */
+function renderAlerts(list) {
+  patchList($("alerts"), list.map((a) => {
+    const tag = a.dir > 0 ? "up" : a.dir < 0 ? "down" : "neu";
+    let out = "";
+    if (a.outcome && a.outcome.ret_bps) {
+      out = Object.entries(a.outcome.ret_bps).map(([h, v]) => `<span style="color:${v * (a.dir || 1) >= 0 ? C.up : C.down}">${h}: ${v > 0 ? "+" : ""}${v} bps</span>`).join(" · ");
+    } else out = '<span class="muted">midiendo resultado posterior…</span>';
+    return `<div class="li"><span class="t">${hhmmss(a.t)}<br>${fmt(a.price, 0)}</span><div><div class="al-title"><span class="tag ${tag}">${esc(a.type)}</span>${esc(a.title)}</div>
+      <div class="al-text">${esc(a.text)}</div><div class="al-out">${out}</div></div></div>`;
+  }), `<div class="empty">Sin alertas todavía.</div>`);
+}
+async function loadAlerts() {
+  try { const l = await (await fetch("/api/alerts?limit=150")).json(); state.markers = l; renderAlerts(l); refreshMarkers(); } catch (e) { /* reintenta en el siguiente ciclo */ }
+}
+let audio;
+function beep(dir) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = dir > 0 ? 880 : dir < 0 ? 440 : 660; g.gain.value = 0.08;
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.25);
+  } catch (e) { /* sin audio */ }
+}
+function toast(a) {
+  if (!state.expert && !["asistente", "prueba"].includes(a.type)) return;   // modo sencillo: solo avisos del asistente
+  const el = document.createElement("div");
+  el.className = `toast ${a.dir > 0 ? "up" : a.dir < 0 ? "down" : ""}`;
+  el.innerHTML = `<b>${esc(a.title)}</b><div class="al-text">${esc(a.text)}</div>`;
+  $("toasts").appendChild(el); setTimeout(() => el.remove(), 12000);
+  if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+    const opts = { body: `${fmt(a.price, 1)} · ${a.text}`.slice(0, 220), tag: `${a.type}-${a.horizon}`, icon: "/static/icon.svg" };
+    navigator.serviceWorker?.ready.then((r) => r.showNotification(a.title, opts)).catch(() => new Notification(a.title, opts));
   }
 }
-
-$('cancelarLote').onclick = async () => {
-  if (!loteActivo) return;
-  $('cancelarLote').disabled = true;
-  try { await api(`/api/lotes/${loteActivo}/cancelar`, {}); }
-  catch (err) { $('cancelarLote').disabled = false; setStatus(err.message, 'err'); }
+$("notifBtn").onclick = async () => {
+  if (!("Notification" in window)) { alert("Este navegador no admite notificaciones web. En iPhone: agrega la app a la pantalla de inicio (iOS 16.4+)."); return; }
+  const p = await Notification.requestPermission(); $("notifBtn").textContent = p === "granted" ? "🔔 Activadas" : "🔕 Bloqueadas";
 };
+$("testBtn").onclick = () => fetch("/api/test-alert", { method: "POST" });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
-async function run(withOverrides) {
-  if ($('go').disabled) return;
-  const nombres = names();
-  if (!nombres.length) { setStatus('Escriba al menos una vialidad.', 'err'); return; }
-  if (nombres.length > 50) { setStatus('El lote admite máximo 50 vialidades.', 'err'); return; }
-  const carril = $('carril').value ? parseFloat($('carril').value) : null;
-  const params = {nombres, seg_m: parseInt($('seg').value, 10), ancho_carril_m: carril};
-  const body = {...params};
-  if (!carril) delete body.ancho_carril_m;
-  if (withOverrides && Object.keys(state.overrides).length) body.overrides = state.overrides;
-  $('go').disabled = true;
-  $('modo').disabled = true;
-  setStatus(withOverrides ? 'Recalculando con anchos corregidos…' : 'Consultando OpenStreetMap y calculando… puede tardar unos segundos.', 'load');
+/* ---------------- conexión (a prueba de fallos) ---------------- */
+let ws = null, backoff = 1000, retryT = null, lastMsgAt = Date.now(), connectedAt = 0, everOpen = false, lastSync = 0;
+const WATCHDOG_MS = 5000;
+
+// Un repintado por frame como máximo: se guarda solo el último mensaje de cada tipo y se aplica en requestAnimationFrame.
+const pend = { live: null, book: null, snap: null };
+let rafId = 0, lastBookDraw = 0;
+function schedule() { if (!rafId) rafId = requestAnimationFrame(flush); }
+function flush() {
+  rafId = 0;
+  if (document.hidden) { pend.live = pend.book = pend.snap = null; return; }
+  const { live, book, snap } = pend; pend.live = pend.book = pend.snap = null;
   try {
-    const res = nombres.length > 1
-      ? await ejecutarLote('estimacion', body)
-      : await (await api('/api/analyze', body)).json();
-    if (!res) {
-      if (state.result) render(); else clearEstimacion();
-      return setStatus('Lote cancelado.');
+    if (snap) onSnapshot(snap);
+    if (live) { onLiveBar(live.bars && live.bars[state.tf]); if (live.price != null) setPrice(live.price); window.__lastLiveT = live.t; }
+    if (book && !snap) {   // el libro (DOM grande) a ritmo menor: máx. ~5/s
+      const now = performance.now();
+      if (now - lastBookDraw >= 180) { lastBookDraw = now; renderBook({ ...book }, (state.snap && state.snap.walls) || []); }
+      else { pend.book = book; setTimeout(schedule, 200); }
     }
-    if (!withOverrides) { state.auto = res; state.overrides = {}; }
-    else if (!state.auto) state.auto = null;
-    state.params = params;
-    estadoEdicion.estimacion.original = res;
-    if (!withOverrides) estadoEdicion.estimacion.operaciones = [];
-    state.result = await aplicarEdicion('estimacion', estadoEdicion.estimacion.operaciones);
-    actualizarBasesPrograma();
-    if (withOverrides) {
-      state.history.push({fecha: new Date().toISOString(), correcciones: {...state.overrides}, neta_total_m2: res.totales?.neta_asfalto_m2 ?? null});
-    }
-    render();
-    const n = (res.vialidades || []).length;
-    setStatus(n ? `Listo: ${n} vialidad${n > 1 ? 'es' : ''} analizada${n > 1 ? 's' : ''}.` : 'Sin resultados.', n ? 'ok' : 'err');
-  } catch (e) { setStatus(e.message, 'err'); }
-  finally { $('go').disabled = false; $('modo').disabled = false; }
+  } catch (e) { console.error(e); }
 }
 
-function autoOf(v) { return (state.auto?.vialidades || []).find((a) => a.nombre_consultado === v.nombre_consultado); }
-
-function render() {
-  const res = state.result;
-  actualizarEdicion();
-  if (state.modo !== 'estimacion' || !res) return;
-  draw(res);
-  $('exportCard').hidden = false;
-  $('histBox').hidden = !state.history.length;
-  $('hist').innerHTML = state.history.map((h) => `<li>${esc(new Date(h.fecha).toLocaleString('es-MX'))}: ${Object.keys(h.correcciones).length} ancho(s) corregido(s)${h.neta_total_m2 != null ? ` → neta ${fmt(h.neta_total_m2)} m²` : ''}</li>`).join('');
-  const t = res.totales || {};
-  const tot = (res.vialidades || []).length > 1 || Object.keys(t).length ? `<section class="card tot"><h2>Totales del lote</h2><dl>
-    ${row('Superficie bruta', t.superficie_bruta_m2, 'm²')}${row('Excluidas', t.excluidas_m2, 'm²')}
-    ${row('Neta asfalto', t.neta_asfalto_m2, 'm²', true)}${row('No confirmado', t.no_confirmado_m2, 'm²')}${row('Concreto hidráulico', t.concreto_m2, 'm²')}</dl></section>` : '';
-  $('results').innerHTML = tot + (res.vialidades || []).map(vialHtml).join('');
-  document.querySelectorAll('tbody tr').forEach((tr) => tr.addEventListener('click', (e) => { if (e.target.tagName !== 'INPUT') selectSeg(tr.dataset.id, false); }));
-  document.querySelectorAll('input[data-seg]').forEach((i) => i.addEventListener('input', onEdit));
-  document.querySelectorAll('button[data-recalc]').forEach((b) => b.addEventListener('click', () => run(true)));
-}
-const row = (k, v, u, big, decimales = 1) => v == null ? '' : `<dt>${esc(k)}</dt><dd${big ? ' class="big"' : ''}>${fmt(v, decimales)} ${u}</dd>`;
-
-function vialHtml(v, i) {
-  const alt = (v.alternativas || []).map((a) => esc(typeof a === 'string' ? a : (a.nombre || a.name || JSON.stringify(a))));
-  const rg = v.rango_neta_m2;
-  const rango = Array.isArray(rg) ? `${fmt(rg[0])} – ${fmt(rg[1])} m²` : (rg && typeof rg === 'object' ? `${fmt(rg.min ?? rg.minimo)} – ${fmt(rg.max ?? rg.maximo)} m²` : null);
-  const confs = v.confianza_pct_longitud
-    ? Object.entries(v.confianza_pct_longitud).map(([k, x]) => `${k} ${fmt(x, 0)} %`)
-    : [...new Set((v.segmentos || []).map((s) => s.confianza).filter(Boolean))];
-  const fuentes = v.fuentes ? (Array.isArray(v.fuentes) ? v.fuentes : Object.values(v.fuentes)).map((f) => esc(typeof f === 'string' ? f : JSON.stringify(f))) : [];
-  const a = autoOf(v);
-  let cmp = '';
-  if (a && Object.keys(state.overrides).length === 0 && state.history.length) cmp = cmpHtml(a, v);
-  else if (a && a !== v && v.neta_asfalto_m2 != null) cmp = cmpHtml(a, v);
-  return `<section class="card" data-v="${i}"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>
-  <div class="small"><b>Estimado por anchos supuestos</b> (cartografía OSM; no medido en imagen; sin porcentaje de precisión)</div>
-  <div class="small">Consultado: ${esc(v.nombre_consultado)}${alt.length ? `<br>Alternativas: ${alt.join(', ')}` : ''}</div>
-  <dl>
-    <dt>Cruce inicial</dt><dd>${esc(v.cruce_inicial || 'sin cruce identificado')}</dd>
-    <dt>Cruce final</dt><dd>${esc(v.cruce_final || 'sin cruce identificado')}</dd>
-    ${row('Longitud corredor', v.longitud_corredor_m, 'm')}
-    ${v.longitud_por_sentido_m != null ? `<dt>Longitud por sentido</dt><dd>${esc(typeof v.longitud_por_sentido_m === 'object' ? Object.entries(v.longitud_por_sentido_m).map(([k, x]) => `${k}: ${fmt(x)} m`).join(' · ') : fmt(v.longitud_por_sentido_m) + ' m')}</dd>` : ''}
-    ${row('Superficie bruta', v.superficie_bruta_m2, 'm²')}${row('Excluidas', v.excluidas_m2, 'm²')}
-    ${row('Neta asfalto', v.neta_asfalto_m2, 'm²', true)}${row('No confirmado', v.no_confirmado_m2, 'm²')}${row('Concreto', v.concreto_m2, 'm²')}
-    ${rango ? `<dt>Rango neta (sensibilidad)</dt><dd>${rango}</dd>` : ''}
-    ${confs.length ? `<dt>Confianza (% longitud)</dt><dd>${confs.map((c) => `<span class="conf">${esc(c)}</span>`).join(' ')}</dd>` : ''}
-  </dl>
-  ${compararSuperficie(v)}
-  ${(v.advertencias || []).map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
-  ${fuentes.length ? `<details><summary>Fuentes</summary><ul>${fuentes.map((f) => `<li>${f}</li>`).join('')}</ul></details>` : ''}
-  <div class="tablewrap" tabindex="0" role="region" aria-label="Segmentos de vialidad"><table><thead><tr><th class="l">ID</th><th>Sent.</th><th>km</th><th>Carr.</th><th>Ancho m</th><th class="l">Fuente</th><th class="l">Mat.</th><th>m²</th></tr></thead><tbody>
-  ${(v.segmentos || []).map((s) => segRow(s)).join('')}</tbody></table></div>
-  <button data-recalc style="margin-top:8px">Recalcular con anchos corregidos</button>
-  <div class="cmp" id="cmp-${i}" ${cmp ? '' : 'hidden'}>${cmp}</div></section>`;
-}
-function segRow(s) {
-  const ov = state.overrides[s.id];
-  return `<tr data-id="${esc(s.id)}"><td>${esc(s.id)}</td><td>${esc(s.sentido)}</td><td>${fmt(s.km_ini, 2)}–${fmt(s.km_fin, 2)}</td><td>${esc(s.carriles ?? '')}</td>
-  <td><input type="number" step="0.1" min="1" max="100" data-seg="${esc(s.id)}" data-orig="${esc(s.ancho_m)}" value="${esc(ov ?? s.ancho_m)}" class="${ov != null ? 'mod' : ''}" aria-label="Ancho del segmento ${esc(s.id)}"></td>
-  <td class="l">${esc(s.fuente_ancho)}</td><td class="l">${esc(s.material)}</td><td>${fmt(s.area_m2)}</td></tr>`;
-}
-function cmpHtml(a, v) {
-  const x = a.neta_asfalto_m2, y = v.neta_asfalto_m2;
-  if (x == null || y == null) return '';
-  const d = y - x, p = x ? d / x * 100 : 0, c = d >= 0 ? 'pos' : 'neg';
-  return `<b>Automático vs corregido</b><br>Automático: ${fmt(x)} m² · Corregido: ${fmt(y)} m² · <span class="${c}">Δ ${d >= 0 ? '+' : ''}${fmt(d)} m² (${d >= 0 ? '+' : ''}${fmt(p, 2)} %)</span>`;
-}
-function onEdit(e) {
-  const i = e.target, id = i.dataset.seg, orig = parseFloat(i.dataset.orig), val = parseFloat(i.value);
-  if (isFinite(val) && val > 0 && val <= 100 && Math.abs(val - orig) > 1e-9) { state.overrides[id] = val; i.classList.add('mod'); }
-  else { delete state.overrides[id]; i.classList.remove('mod'); }
-}
-
-// ---------- Medición por imagen ----------
-async function listarOrtofotos(seleccion = $('ortofoto').value) {
-  const ortofotos = await (await api('/api/ortofotos')).json();
-  const selector = $('ortofoto');
-  selector.replaceChildren(new Option('Seleccione una ortofoto', ''));
-  for (const orto of ortofotos) {
-    const etiqueta = [orto.fuente, orto.fecha, `GSD ${fmt(orto.gsd_m, 3)} m`].filter(Boolean).join(' · ');
-    selector.add(new Option(etiqueta, orto.id));
-  }
-  selector.value = ortofotos.some((orto) => orto.id === seleccion) ? seleccion : '';
-  state.ortofotos = ortofotos;
-  actualizarFechasExtra();
-}
-
-function actualizarFechasExtra() {
-  const extra = $('ortofotosExtra');
-  const marcadas = new Set([...extra.selectedOptions].map((o) => o.value));
-  const referencia = $('ortofoto').value;
-  extra.replaceChildren();
-  for (const orto of state.ortofotos || []) {
-    if (orto.id === referencia) continue;
-    const etiqueta = [orto.fecha, orto.fuente, `GSD ${fmt(orto.gsd_m, 3)} m`].filter(Boolean).join(' · ');
-    const opcion = new Option(etiqueta, orto.id);
-    opcion.selected = marcadas.has(orto.id);
-    extra.add(opcion);
-  }
-}
-$('ortofoto').addEventListener('change', actualizarFechasExtra);
-
-$('subirOrtofoto').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const form = e.currentTarget;
-  const boton = form.querySelector('button');
-  const archivos = [...$('archivoOrtofoto').files];
-  const mosaico = archivos.length > 1 || archivos.some((f) => /\.zip$/i.test(f.name));
-  const body = new FormData();
-  for (const campo of ['fuente', 'licencia', 'fecha']) {
-    const valor = new FormData(form).get(campo);
-    if (valor) body.append(campo, valor);
-  }
-  for (const f of archivos) body.append(mosaico ? 'archivos' : 'archivo', f);
-  boton.disabled = true;
-  $('statusOrtofoto').textContent = mosaico ? 'Uniendo y validando las teselas…' : 'Cargando y validando la ortofoto…';
-  try {
-    const orto = await (await api(mosaico ? '/api/ortofotos/mosaico' : '/api/ortofotos', body)).json();
-    await listarOrtofotos(orto.id);
-    form.reset();
-    const n = orto.teselas?.length;
-    $('statusOrtofoto').textContent = mosaico
-      ? `Mosaico registrado${n ? ` (${n} teselas)` : ''}${orto.fecha_min ? `; imágenes de ${orto.fecha_min} a ${orto.fecha_max}` : ''}.`
-      : 'Ortofoto registrada.';
-  } catch (err) {
-    $('statusOrtofoto').textContent = err.message;
-  } finally {
-    boton.disabled = false;
-  }
-});
-
-async function medir() {
-  if ($('go').disabled) return;
-  const nombres = names();
-  const ortofoto_id = $('ortofoto').value;
-  if (!nombres.length || nombres.length > 50) return setStatus('Escriba entre 1 y 50 vialidades.', 'err');
-  if (!ortofoto_id) return setStatus('Seleccione o cargue una ortofoto.', 'err');
-  $('go').disabled = true;
-  $('modo').disabled = true;
-  setStatus('Midiendo la superficie en la ortofoto…', 'load');
-  try {
-    const body = {nombres, ortofoto_id};
-    const adicionales = [...$('ortofotosExtra').selectedOptions].map((o) => o.value);
-    if (adicionales.length) body.ortofoto_ids = [ortofoto_id, ...adicionales];
-    const resultado = nombres.length > 1
-      ? await ejecutarLote('medicion', body)
-      : await (await api('/api/medir', body)).json();
-    if (!resultado) {
-      if (state.medicion) renderMedicion(); else drawMedicion({vialidades: []});
-      return setStatus('Lote cancelado.');
-    }
-    estadoEdicion.medicion = {original: resultado, operaciones: []};
-    state.medicion = resultado;
-    actualizarBasesPrograma();
-    renderMedicion();
-    const correctas = state.medicion.vialidades.filter((v) => !v.error).length;
-    setStatus(`Vialidades medidas: ${correctas} de ${state.medicion.vialidades.length}.`, correctas ? 'ok' : 'err');
-  } catch (err) {
-    setStatus(err.message, 'err');
-  } finally {
-    $('go').disabled = false;
-    $('modo').disabled = false;
-  }
-}
-
-function renderMedicion() {
-  const resultado = state.medicion;
-  actualizarEdicion();
-  if (!resultado) return;
-  drawMedicion(resultado);
-  $('capasMedicion').hidden = false;
-  $('exportCard').hidden = false;
-  const imagen = resultado.ortofoto;
-  $('results').innerHTML = `<section class="card"><h2>Imagen de referencia</h2><dl>
-    <dt>Fuente</dt><dd>${esc(imagen.fuente)}</dd><dt>Licencia</dt><dd>${esc(imagen.licencia)}</dd>
-    <dt>Fecha</dt><dd>${esc(imagen.fecha || 'Sin fecha')}</dd>${row('GSD', imagen.gsd_m, 'm/píxel', false, 3)}
-    </dl></section>` + resultado.vialidades.map((v) => {
-    const encabezado = `<section class="card"><h3>${esc(v.nombre_osm || v.nombre_consultado)}</h3>`;
-    if (v.error) return encabezado + `<p class="warn">${esc(v.error)}</p></section>`;
-    const excluidas = v.excluidas_m2 || {};
-    const banderas = v.banderas || [];
-    const noSep = banderas.includes('concreto_no_separable');
-    const parcial = v.cobertura_imagen_pct != null && v.cobertura_imagen_pct < 100;
-    const concreto = noSep ? '<dt>Concreto</dt><dd>no separable (el modelo no distingue asfalto de concreto; no equivale a 0 m²)</dd>' : row('Concreto medido', v.concreto_m2, 'm²');
-    if (medicionContextual(v)) {
-      return encabezado + `<dl>
-        ${row('Asfalto total', v.asfalto_total_m2 ?? v.asfalto_m2, 'm²', true)}
-        ${row('Directo', v.asfalto_directo_m2, 'm²')}${row('Inferido', v.asfalto_inferido_m2, 'm²')}
-        ${inferencia(v).map(([k, n]) => row(k, n, 'm²')).join('')}
-        ${v.recuperado_multitemporal_m2 != null ? row('Recuperado multitemporal (incluido en directo)', v.recuperado_multitemporal_m2, 'm²') + `<dt>Fechas usadas</dt><dd>${esc((v.fechas_multitemporal || []).join(', ') || 'ninguna')}</dd>` + (v.cobertura_otras_fechas_pct != null ? row('Fuera de la referencia cubierto por otras fechas (no medido)', v.cobertura_otras_fechas_pct, '%') : '') : ''}
-        ${row('Excluido', v.excluido_m2, 'm²')}${row('Incierto', v.incierto_m2, 'm²')}
-        ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
-        </dl>${compararSuperficie(v)}
-        ${(v.advertencias || []).map(aviso => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
-    }
-    return encabezado + `<p class="small"><b>Medido en imagen</b> (segmentación por píxel, sin validación de campo; sin porcentaje de precisión)</p>
-      ${parcial ? `<p class="warn">⚠ Cobertura parcial: solo ${fmt(v.cobertura_imagen_pct, 1)} % de la vialidad está dentro de la imagen; el resto no está medido.</p>` : ''}<dl>
-      ${row('Material sin confirmar', v.no_confirmado_m2, 'm²')}
-      ${row('Asfalto medido', v.asfalto_m2, 'm²', true)}${concreto}
-      ${row('Desconocido', v.desconocido_m2, 'm²')}${row('Fuera de imagen', v.fuera_de_imagen_m2, 'm²')}
-      ${row('Banqueta', excluidas.banqueta, 'm²')}${row('Camellón', excluidas.camellon, 'm²')}
-      ${row('Vegetación', excluidas.vegetacion, 'm²')}${row('Otro', excluidas.otro, 'm²')}
-      ${row('Cobertura de imagen', v.cobertura_imagen_pct, '%')}
-      <dt>Modelo</dt><dd>${esc(v.modelo)} ${esc(v.version)}</dd>
-      ${v.metodo ? `<dt>Método</dt><dd>${esc(v.metodo)}</dd>` : ''}
-      ${banderas.length ? `<dt>Banderas</dt><dd>${banderas.map((b) => `<span class="conf">${esc(b)}</span>`).join(' ')}</dd>` : ''}</dl>
-      ${compararSuperficie(v)}
-      ${(v.advertencias || []).map((aviso) => `<p class="warn">${esc(aviso)}</p>`).join('')}</section>`;
-  }).join('');
-}
-
-function exportarMedicion() {
-  const resultado = state.medicion;
-  const estimados = new Set(state.params?.nombres || []);
-  const coincide = resultado.vialidades.length === estimados.size &&
-    resultado.vialidades.every((v) => estimados.has(v.nombre_consultado));
-  return coincide && state.result
-    ? {estimacion_cartografica: state.result, medicion_ia: resultado}
-    : resultado;
-}
-
-function cambiarModo() {
-  state.modo = $('modo').value;
-  const imagen = state.modo === 'medicion';
-  $('opcionesMedicion').hidden = !imagen;
-  $('opcionesEstimacion').hidden = imagen;
-  $('ortofotoCard').hidden = !imagen;
-  $('ortofoto').disabled = !imagen;
-  $('ortofotosExtra').disabled = !imagen;
-  $('go').textContent = imagen ? 'Medir superficie' : 'Calcular superficie';
-  $('capasMedicion').hidden = true;
-  $('exportCard').hidden = true;
-  $('results').replaceChildren();
-  document.querySelectorAll('button[data-fmt]:not([data-fmt="xlsx"])').forEach((b) => { b.hidden = imagen; });
-  clearEstimacion();
-  for (const clase of Object.keys(clasesMedicion)) alternarCapa(clase);
-  setStatus('');
-  if (imagen) {
-    renderMedicion();
-    listarOrtofotos().catch((e) => { $('statusOrtofoto').textContent = e.message; });
-  } else render();
-}
-
-// ---------- Programa de bacheo ----------
-const formularioPrograma = $('programaForm');
-const basePrograma = $('basePrograma');
-const camposPrograma = [...formularioPrograma.querySelectorAll('input')];
-const etiquetasBase = {medicion: 'Medición IA', medicion_total: 'Medición IA · Total',
-  medicion_directa: 'Medición IA · Solo directo', estimacion: 'Estimación cartográfica'};
-let basesPrograma = {};
-
-function actualizarBasesPrograma(preferida) {
-  const superficies = (resultado, campo) => (resultado?.vialidades || [])
-    .filter((v) => !v.error && v.encontrada !== false && Number.isFinite(v[campo]))
-    .map((v) => ({nombre: v.nombre_osm || v.nombre_consultado, neta_asfalto_m2: v[campo]}));
-  basesPrograma = {
-    ...((state.medicion?.vialidades || []).some(medicionContextual)
-      ? {
-          medicion_total: (state.medicion.vialidades || []).filter(v => !v.error &&
-            Number.isFinite(v.asfalto_total_m2 ?? v.asfalto_m2)).map(v => ({
-              nombre: v.nombre_osm || v.nombre_consultado, neta_asfalto_m2: v.asfalto_total_m2 ?? v.asfalto_m2,
-            })),
-          medicion_directa: state.medicion.vialidades.filter(v => !v.error).every(v =>
-            Number.isFinite(v.asfalto_directo_m2)) ? superficies(state.medicion, 'asfalto_directo_m2') : [],
-        }
-      : {medicion: superficies(state.medicion, 'asfalto_m2')}),
-    estimacion: superficies(state.result, 'neta_asfalto_m2'),
+function connect() {
+  clearTimeout(retryT); retryT = null;
+  if (ws) { const o = ws; ws = null; o.onopen = o.onmessage = o.onclose = o.onerror = null; try { o.close(); } catch (e) { /* */ } }
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  let w;
+  try { w = new WebSocket(`${proto}://${location.host}/ws${location.search}`); } catch (e) { scheduleRetry(); return; }
+  ws = w; connectedAt = Date.now();
+  w.onopen = () => { backoff = 1000; lastMsgAt = Date.now(); if (everOpen) resync(); everOpen = true; };
+  w.onmessage = (ev) => {
+    lastMsgAt = Date.now();
+    if (document.hidden && !ev.data.startsWith('{"type":"alert"')) return;   // pestaña oculta: ni parsear ni pintar; al volver se repinta todo
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === "live") { pend.live = m; schedule(); }
+    else if (m.type === "book") { pend.book = m.book; schedule(); }
+    else if (m.type === "snapshot") { pend.snap = m.data; schedule(); }
+    else if (m.type === "fp" || m.type === "trade_big" || m.type === "liq" || m.type === "oi") bus.emit("ws", m);
+    else if (m.type === "alert") { toast(m.alert); loadAlerts(); if (m.alert.type === "asistente") { beep(m.alert.dir); loadAdvisor(); } }
   };
-  const disponibles = Object.keys(basesPrograma).filter((base) => basesPrograma[base].length);
-  basePrograma.replaceChildren(...disponibles.map((base) => new Option(etiquetasBase[base], base)));
-  basePrograma.value = disponibles.includes(preferida) ? preferida : (disponibles[0] || '');
-  $('programaCard').hidden = !disponibles.length;
-  limpiarPrograma();
+  w.onclose = () => { if (ws === w) scheduleRetry(); };
+  w.onerror = () => { try { w.close(); } catch (e) { /* */ } };
 }
-
-function limpiarPrograma() {
-  $('tablaPrograma').replaceChildren();
-  $('estadoPrograma').textContent = '';
+function scheduleRetry() {
+  if (retryT) return;
+  retryT = setTimeout(() => { retryT = null; connect(); }, backoff); backoff = Math.min(backoff * 2, 5000);
 }
-
-function datosPrograma() {
-  return Object.fromEntries(camposPrograma.filter((campo) => campo.value !== '')
-    .map((campo) => [campo.name, campo.valueAsNumber]));
+// Rellena huecos tras una reconexión o al volver a la app: velas, alertas, asistente y calculadora.
+function resync(force) {
+  const now = Date.now(); if (!force && now - lastSync < 1500) return; lastSync = now;
+  loadChart(state.tf, { keep: true }); loadAlerts(); loadAdvisor(); loadPrefs(); load24h();
 }
-
-function solicitudPrograma() {
-  const base = basePrograma.value;
-  return {vialidades: basesPrograma[base], parametros: datosPrograma(), base: etiquetasBase[base]};
+function wake() { backoff = 1000; connect(); resync(true); }   // Safari mata el WebSocket en segundo plano
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  wake();
+  if (state.snap) { try { H.ok = false; onSnapshotRender(state.snap); drawHeat(); } catch (e) { console.error(e); } }   // repintar todo al volver
+});
+window.addEventListener("pageshow", wake);
+window.addEventListener("online", wake);
+// Vigilante: sin mensajes en 5 s => cerrar y reconectar. Ping cada 15 s para mantener vivo el canal.
+setInterval(() => {
+  const now = Date.now();
+  if (document.visibilityState === "hidden") return;
+  if (!ws || ws.readyState > 1) { if (!retryT) scheduleRetry(); }
+  else if (now - Math.max(lastMsgAt, connectedAt) > WATCHDOG_MS) { backoff = 1000; connect(); }
+}, 1000);
+setInterval(() => { try { if (ws && ws.readyState === 1) ws.send("ping"); } catch (e) { /* */ } }, 15000);
+// Resincronización completa de la gráfica cada 5 min (sin mover la vista si el usuario se desplazó).
+setInterval(() => loadChart(state.tf, { keep: true }), 300000);
+// Indicador "Actualizado hace X s"
+function updateAge() {
+  const el = $("age"); if (!el) return;
+  const s = (Date.now() - lastMsgAt) / 1000;
+  if (s < 3) { el.className = "age ok"; el.textContent = `Actualizado hace ${Math.floor(s)} s`; }
+  else if (s < 10) { el.className = "age slow"; el.textContent = `Actualizado hace ${Math.floor(s)} s`; }
+  else { el.className = "age bad"; el.textContent = "Reconectando…"; }
 }
+setInterval(updateAge, 500); updateAge();
 
-formularioPrograma.addEventListener('input', limpiarPrograma);
-basePrograma.addEventListener('change', limpiarPrograma);
-formularioPrograma.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const solicitud = solicitudPrograma();
-  const boton = $('calcularPrograma');
-  boton.disabled = true;
-  $('estadoPrograma').textContent = 'Calculando programa…';
+/* ---------------- pestañas (teléfono, modo experto) ---------------- */
+function showTab(tab) {
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll(".grid > .card").forEach((c) => c.classList.toggle("show", c.dataset.pane === tab));
+  if (tab === "chart") setTimeout(drawHeat, 50);
+}
+$("tabs").addEventListener("click", (e) => e.target.dataset.tab && showTab(e.target.dataset.tab));
+window.addEventListener("resize", () => drawHeat());
+window.addEventListener("orientationchange", () => { drawHeat(); setTimeout(drawHeat, 300); setTimeout(drawHeat, 900); });
+if (window.matchMedia) { const mq = matchMedia("(orientation: portrait)"); (mq.addEventListener ? mq.addEventListener("change", () => setTimeout(drawHeat, 300)) : null); }
+
+/* ---------------- modo experto ---------------- */
+function setExpert(on) {
+  state.expert = on; localStorage.setItem("expert", on ? "1" : "0");
+  document.body.classList.toggle("expert", on); $("expertToggle").checked = on;
+  bus.emit("mode", on); refreshMarkers();
+  showTab("assist");
+  applyLy();
+  if (on) setTimeout(drawHeat, 50);
+}
+$("expertToggle").addEventListener("change", (e) => setExpert(e.target.checked));
+
+/* ---------------- ajustes y ayuda ---------------- */
+$("settingsBtn").onclick = () => { $("settings").hidden = false; };
+$("settings").addEventListener("click", (e) => { if (e.target.id === "settings") $("settings").hidden = true; });
+$("lanBtn").onclick = async () => {
+  const box = $("lanOut"); box.hidden = false; box.textContent = "Consultando…";
+  const steps = `<ol class="steps"><li>Cierra el programa y vuelve a iniciarlo con <b>"Iniciar para iPhone-iPad.bat"</b> (en Linux/Mac: <code>BTCI_LAN=1 ./iniciar.sh</code>).</li>
+    <li>El iPhone/iPad debe estar en la <b>misma red wifi</b> que la computadora.</li>
+    <li>Si Windows pregunta por el firewall, pulsa <b>Permitir acceso</b>.</li>
+    <li>Vuelve a abrir esta ventana y pulsa este botón para ver el código QR.</li>
+    <li>En Safari: <b>Compartir → Agregar a inicio</b>.</li></ol>`;
   try {
-    const res = await (await api('/api/presupuesto', solicitud)).json();
-    if (JSON.stringify(solicitud) !== JSON.stringify(solicitudPrograma())) return;
-    const columnas = [
-      ['superficie_carpeta_m2', 'Carpeta (m²)'], ['bacheo_m2', 'A bachear (m²)'],
-      ['mezcla_m3', 'Mezcla (m³)'], ['toneladas', 'Mezcla (t)'],
-      ['costo_por_tonelada', 'Costo por tonelaje'], ['costo_por_m2', 'Costo por superficie'], ['dias', 'Días'],
-    ];
-    const filas = (v) => `<tr><th scope="row">${esc(v.nombre)}</th>${columnas.map(([clave]) =>
-      `<td>${fmt(v[clave], clave === 'dias' ? 0 : 2)}</td>`).join('')}</tr>`;
-    $('tablaPrograma').innerHTML = `<div class="tablewrap" tabindex="0" role="region" aria-label="Programa de bacheo"><table class="programa-tabla">
-      <thead><tr><th scope="col">Vialidad</th>${columnas.map(([, nombre]) =>
-        `<th scope="col">${nombre}</th>`).join('')}</tr></thead>
-      <tbody>${res.vialidades.map(filas).join('')}</tbody>
-      <tfoot>${filas({nombre: 'Total', ...res.totales})}</tfoot></table></div>`;
-    $('estadoPrograma').textContent = `Base: ${res.base}. Los costos son alternativas de cálculo.`;
-  } catch (err) {
-    if (JSON.stringify(solicitud) === JSON.stringify(solicitudPrograma())) $('estadoPrograma').textContent = err.message;
-  } finally {
-    boton.disabled = false;
-  }
-});
-
-// ---------- Exportación ----------
-async function exportFmt(f) {
-  const resultado = state.modo === 'medicion' ? state.medicion && exportarMedicion() : state.result;
-  if (!resultado) return;
-  setStatus(`Generando ${f.toUpperCase()}…`, 'load');
-  try {
-    const payload = {resultado};
-    if (f === 'xlsx' && basePrograma.value && formularioPrograma.checkValidity()) {
-      payload.presupuesto = solicitudPrograma();
-    }
-    const r = await api(`/api/export/${f}`, payload);
-    const blob = await r.blob();
-    download(blob, `platinus.${f}`);
-    setStatus(`${f.toUpperCase()} descargado.`, 'ok');
-  } catch (e) { setStatus(e.message, 'err'); }
-}
-function download(blob, name) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
-// ---------- Edición de superficie ----------
-let estadoEdicion = {estimacion: {operaciones: []}, medicion: {operaciones: []}};
-let dibujoActivo = null;
-let operacionActiva = null;
-let guardandoSuperficie = false;
-
-function compararSuperficie(v) {
-  const c = v.correccion_superficie;
-  if (!c) return '';
-  const delta = c.delta_pct == null ? '' : ` · Δ ${fmt(c.delta_pct, 2)} %`;
-  return `<p class="cmp"><strong>Corrección manual</strong><br>
-    Pavimento automático ${fmt(c.automatico_m2, 2)} m² · corregido ${fmt(c.corregido_m2, 2)} m²${delta}</p>`;
-}
-
-function actualizarEdicion() {
-  const edicion = estadoEdicion[state.modo];
-  const resultado = state.modo === 'medicion' ? state.medicion : state.result;
-  const selector = $('vialCorreccion');
-  const actual = selector.value;
-  const vias = resultado?.vialidades || [];
-  selector.replaceChildren(...vias.map(v =>
-    new Option(v.nombre_osm || v.nombre_consultado, v.nombre_consultado)));
-  if (vias.some(v => v.nombre_consultado === actual)) selector.value = actual;
-  $('edicionSuperficie').hidden = !vias.length;
-  $('deshacerCorreccion').disabled = !edicion.operaciones.length || guardandoSuperficie;
-  $('dibujarCorreccion').disabled = !L.Draw || guardandoSuperficie;
-}
-
-async function aplicarEdicion(modo, operaciones) {
-  const original = estadoEdicion[modo].original;
-  if (!operaciones.length) return original;
-  return (await api('/api/correcciones', {resultado: original, operaciones})).json();
-}
-
-async function fijarOperaciones(modo, operaciones) {
-  if (guardandoSuperficie) return;
-  guardandoSuperficie = true;
-  actualizarEdicion();
-  try {
-    const resultado = await aplicarEdicion(modo, operaciones);
-    estadoEdicion[modo].operaciones = operaciones;
-    if (modo === 'medicion') state.medicion = resultado;
-    else state.result = resultado;
-    actualizarBasesPrograma();
-    if (state.modo === 'medicion') renderMedicion(); else render();
-    $('avisoCorreccion').textContent = 'Cambios aplicados. Guarda el proyecto para versionarlos.';
-  } catch (err) { $('avisoCorreccion').textContent = err.message; }
-  finally { guardandoSuperficie = false; actualizarEdicion(); }
-}
-
-$('tipoCorreccion').onchange = () => {
-  const tipo = $('tipoCorreccion').value;
-  $('campoClaseCorreccion').hidden = !['agregar', 'tramo'].includes(tipo);
-  $('campoAnchoCorreccion').hidden = tipo !== 'tramo';
+    const r = await fetch("/api/lan-info");
+    if (r.status === 403) { box.innerHTML = `<div class="msg riesgo">Este botón solo funciona abriendo la app en la propia computadora (http://127.0.0.1).</div>`; return; }
+    const d = await r.json();
+    if (d.enabled && d.url) {
+      let svg = "";
+      try { const q = window.qrcode(0, "M"); q.addData(d.url); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch (e) { svg = ""; }
+      box.innerHTML = `<div class="qr">${svg}</div><p class="small">Apunta la cámara del iPhone/iPad al código, o escribe:<br><a href="${esc(d.url)}" target="_blank" rel="noopener"><b>${esc(d.url)}</b></a></p>
+        <p class="muted small">Luego en Safari: <b>Compartir → Agregar a inicio</b>. Misma red wifi.</p>`;
+    } else box.innerHTML = `<div class="msg info">${esc(d.help || "El acceso desde iPhone/iPad no está activado.")}</div>${steps}`;
+  } catch (e) { box.innerHTML = `<div class="msg riesgo">No se pudo consultar la información de red.</div>${steps}`; }
 };
+$("settingsSave").onclick = () => { $("settings").hidden = true; };
+$("connect").addEventListener("click", (e) => { if (e.target.id === "connect") $("connect").hidden = true; });
+$("help").hidden = localStorage.getItem("helpOk") === "1";
+$("helpOk").onclick = () => { localStorage.setItem("helpOk", "1"); $("help").hidden = true; };
+$("helpShow").onclick = () => { localStorage.removeItem("helpOk"); $("help").hidden = false; $("settings").hidden = true; };
 
-$('dibujarCorreccion').onclick = () => {
-  if (dibujoActivo) dibujoActivo.disable();
-  const tipo = $('tipoCorreccion').value;
-  const ancho = $('anchoCorreccion').valueAsNumber;
-  if (tipo === 'tramo' && !(ancho > 0 && ancho <= 100)) {
-    $('avisoCorreccion').textContent = 'Indica un ancho mayor que cero y de hasta 100 m.';
-    return;
-  }
-  const limite = tipo === 'inicio' || tipo === 'fin';
-  const Modo = limite ? L.Draw.Marker : tipo === 'tramo' ? L.Draw.Polyline : L.Draw.Polygon;
-  operacionActiva = {
-    modo: state.modo, vialidad: $('vialCorreccion').value, tipo: limite ? 'limite' : tipo,
-    clase: $('claseCorreccion').value, extremo: limite ? tipo : null,
-    ancho_m: tipo === 'tramo' ? ancho : null,
-  };
-  dibujoActivo = new Modo(map, {allowIntersection: false});
-  dibujoActivo.enable();
-  $('terminarCorreccion').hidden = limite;
-  $('avisoCorreccion').textContent = limite ? 'Marca el nuevo límite en el mapa.'
-    : 'Marca los vértices y pulsa el último punto para terminar la línea o el primero para cerrar el polígono.';
-};
-
-$('terminarCorreccion').onclick = () => dibujoActivo?.completeShape();
-map.on('draw:drawstop', () => { $('terminarCorreccion').hidden = true; });
-map.on('draw:created', (evento) => {
-  if (!operacionActiva) return;
-  const {modo, ...datos} = operacionActiva;
-  operacionActiva = null;
-  const operacion = {...datos, geometria: evento.layer.toGeoJSON(8).geometry};
-  fijarOperaciones(modo, [...estadoEdicion[modo].operaciones, operacion]);
-});
-$('deshacerCorreccion').onclick = () => {
-  const modo = state.modo;
-  fijarOperaciones(modo, estadoEdicion[modo].operaciones.slice(0, -1));
-};
-
-// ---------- Proyecto ----------
-let proyectoActual = null;
-let proyectoOcupado = false;
-const selectorProyecto = $('proyectoServidor');
-const projectObj = () => ({
-  version: 1, guardado: new Date().toISOString(), vialidades: names(),
-  params: state.params, result: state.result, auto: state.auto,
-  overrides: state.overrides, history: state.history, medicion: state.medicion,
-  presupuesto: {base: basePrograma.value, parametros: datosPrograma()},
-  correcciones_superficie: estadoEdicion,
-});
-
-function applyProject(p) {
-  if (!Array.isArray(p?.vialidades) && !Array.isArray(p?.result?.vialidades) && !Array.isArray(p?.medicion?.vialidades)) {
-    throw new Error('Archivo de proyecto no válido.');
-  }
-  state.params = p.params || null; state.result = p.result || null; state.auto = p.auto || null;
-  state.medicion = p.medicion || null;
-  estadoEdicion = p.correcciones_superficie || {
-    estimacion: {original: state.result, operaciones: []},
-    medicion: {original: state.medicion, operaciones: []},
-  };
-  state.overrides = p.overrides || {}; state.history = Array.isArray(p.history) ? p.history : [];
-  $('q').value = '';
-  $('lote').value = (p.vialidades || p.params?.nombres || []).join('\n');
-  $('seg').value = String(p.params?.seg_m || 100);
-  $('carril').value = p.params?.ancho_carril_m || '';
-  for (const campo of camposPrograma) campo.value = p.presupuesto?.parametros?.[campo.name] ?? '';
-  actualizarBasesPrograma(p.presupuesto?.base);
-  $('modo').value = state.medicion && (!state.result || p.presupuesto?.base?.startsWith('medicion')) ? 'medicion' : 'estimacion';
-  cambiarModo();
+async function load24h() {
+  try { const r = await (await fetch("/api/candles?tf=1h&limit=25")).json(); if (r.length > 24) state.open24 = r[r.length - 25].c; else if (r.length) state.open24 = r[0].o; } catch (e) { /* opcional */ }
 }
+(async function init() {
+  connect();
+  await loadChart("5m"); setExpert(state.expert); load24h(); loadAlerts(); loadAdvisor(); loadPrefs();
+  if (pred.on) predict(true).then(() => { if (!pred.data) predClear(); });
+  setInterval(loadAlerts, 30000); loadTrack(); setInterval(loadTrack, 60000); setInterval(load24h, 300000); setInterval(loadAdvisor, 15000);
+})();
 
-function fijarProyecto(proyecto) {
-  proyectoActual = proyecto;
-  $('versionProyecto').textContent = proyecto ? `Versión guardada: ${proyecto.version}` : '';
-  $('reporteProyecto').hidden = !proyecto;
-  $('reporteProyecto').href = proyecto ? `/api/proyectos/${proyecto.id}/reporte.pdf` : '#';
-  $('historialServidor').hidden = !proyecto;
-  if (!proyecto) $('comparacionProyecto').replaceChildren();
-}
-
-async function listarProyectos(preferido = selectorProyecto.value) {
-  const lista = await (await api('/api/proyectos')).json();
-  selectorProyecto.replaceChildren(new Option('Selecciona un proyecto', ''),
-    ...lista.map((p) => new Option(p.nombre, p.id)));
-  selectorProyecto.value = lista.some((p) => p.id === preferido) ? preferido : '';
-}
-
-async function historialProyecto() {
-  const {versiones} = await (await api(`/api/proyectos/${proyectoActual.id}/historial`)).json();
-  $('versionesProyecto').replaceChildren(...versiones.map((v) => {
-    const li = document.createElement('li');
-    const fecha = new Date(v.fecha).toLocaleString('es-MX');
-    const cambio = v.restaurada_de ? ` · Restaurada desde v${v.restaurada_de}` : '';
-    li.textContent = `v${v.version} · ${fecha}${v.autor ? ` · ${v.autor}` : ''}${cambio}`;
-    return li;
-  }));
-  for (const id of ['desdeProyecto', 'hastaProyecto']) {
-    $(id).replaceChildren(...versiones.map((v) => new Option(`v${v.version}`, v.version)));
-  }
-  if (versiones.length > 1) $('desdeProyecto').selectedIndex = 1;
-  $('comparacionProyecto').replaceChildren();
-}
-
-async function operarProyecto(accion) {
-  if (proyectoOcupado) return;
-  proyectoOcupado = true;
-  $('proyecto').setAttribute('aria-busy', 'true');
-  try { await accion(); }
-  catch (e) { setStatus(e.message, 'err'); }
-  finally { proyectoOcupado = false; $('proyecto').removeAttribute('aria-busy'); }
-}
-
-async function guardarProyecto(comoNuevo) {
-  const nombre = $('nombreProyecto').value.trim();
-  if (!nombre) throw new Error('Escribe un nombre para el proyecto.');
-  const autor = $('autorProyecto').value.trim() || null;
-  const cuerpo = {nombre, autor, datos: projectObj()};
-  const actual = comoNuevo ? null : proyectoActual;
-  if (actual) cuerpo.version = actual.version;
-  const url = actual ? `/api/proyectos/${actual.id}` : '/api/proyectos';
-  const proyecto = await (await api(url, cuerpo, actual ? 'PUT' : 'POST')).json();
-  fijarProyecto(proyecto);
-  await Promise.all([listarProyectos(proyecto.id), historialProyecto()]);
-  setStatus('Versión guardada en el servidor.', 'ok');
-}
-
-$('save').onclick = () => operarProyecto(() => guardarProyecto(false));
-$('guardarNuevo').onclick = () => operarProyecto(() => guardarProyecto(true));
-$('load').onclick = () => operarProyecto(async () => {
-  if (!selectorProyecto.value) throw new Error('Selecciona un proyecto para abrir.');
-  const p = await (await api(`/api/proyectos/${selectorProyecto.value}`)).json();
-  applyProject(p.datos);
-  $('nombreProyecto').value = p.nombre;
-  fijarProyecto(p);
-  await historialProyecto();
-  setStatus('Proyecto abierto.', 'ok');
-});
-
-$('eliminarProyecto').onclick = () => operarProyecto(async () => {
-  const id = selectorProyecto.value;
-  if (!id) throw new Error('Selecciona un proyecto para eliminar.');
-  if (!window.confirm(`¿Eliminar «${selectorProyecto.selectedOptions[0].text}» y su historial?`)) return;
-  await api(`/api/proyectos/${id}`, undefined, 'DELETE');
-  if (id === proyectoActual?.id) fijarProyecto(null);
-  await listarProyectos('');
-  setStatus('Proyecto eliminado del servidor.', 'ok');
-});
-
-$('compararProyecto').onclick = () => operarProyecto(async () => {
-  const desde = $('desdeProyecto').value, hasta = $('hastaProyecto').value;
-  const url = `/api/proyectos/${proyectoActual.id}/historial?desde=${desde}&hasta=${hasta}`;
-  const cambios = await (await api(url)).json();
-  const areas = cambios.superficies.map((v) => {
-    const base = etiquetasBase[v.modalidad === 'medicion' ? 'medicion' : 'estimacion'];
-    return `<li>${esc(v.vialidad)} · ${base} · ${fmt(v.antes_m2, 2)} → ${fmt(v.despues_m2, 2)} m²
-      · Δ ${fmt(v.delta_m2, 2)} m²</li>`;
-  });
-  const segmentos = cambios.segmentos.map((s) => `<li>${esc(s.vialidad)} · ${esc(s.segmento)}
-    · Ancho ${fmt(s.ancho_antes_m, 2)} → ${fmt(s.ancho_despues_m, 2)} m
-    · Área ${fmt(s.area_antes_m2, 2)} → ${fmt(s.area_despues_m2, 2)} m²
-    · Δ ${fmt(s.delta_m2, 2)} m²</li>`);
-  const otros = [
-    ['nombre_cambio', 'Nombre del proyecto'], ['vialidades_cambiaron', 'Lista de vialidades'],
-    ['correcciones_cambiaron', 'Anchos manuales'], ['superficie_editada', 'Correcciones de superficie'], ['presupuesto_cambio', 'Parámetros de bacheo'],
-  ].filter(([clave]) => cambios[clave]).map(([, texto]) => `<li>${texto}</li>`);
-  const items = [...areas, ...segmentos, ...otros];
-  $('comparacionProyecto').innerHTML = `<p>v${desde} → v${hasta} · ${cambios.total_segmentos} segmentos con cambios</p>
-    ${items.length ? `<ul>${items.join('')}</ul>` : '<p>Sin diferencias en superficies, segmentos o parámetros.</p>'}
-    ${cambios.total_segmentos > segmentos.length ? '<p>Se muestran los primeros 100 segmentos.</p>' : ''}`;
-});
-
-$('restaurarProyecto').onclick = () => operarProyecto(async () => {
-  const {id, version} = proyectoActual;
-  const origen = $('desdeProyecto').value;
-  const autor = $('autorProyecto').value.trim() || null;
-  const p = await (await api(`/api/proyectos/${id}/restaurar/${origen}`, {version_actual: version, autor})).json();
-  applyProject(p.datos);
-  $('nombreProyecto').value = p.nombre;
-  fijarProyecto(p);
-  await Promise.all([listarProyectos(id), historialProyecto()]);
-  setStatus(`Versión ${origen} restaurada como v${p.version}.`, 'ok');
-});
-
-function importarProyecto(datos) {
-  applyProject(datos);
-  fijarProyecto(null);
-  selectorProyecto.value = '';
-  $('nombreProyecto').value = '';
-}
-
-$('expJson').onclick = () => {
-  download(new Blob([JSON.stringify(projectObj(), null, 1)], {type: 'application/json'}), 'proyecto-platinus.json');
-};
-$('impJson').onclick = () => $('file').click();
-$('file').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  try { importarProyecto(JSON.parse(await f.text())); setStatus('Proyecto importado.', 'ok'); }
-  catch (err) { setStatus(err.message.startsWith('Archivo') ? err.message : 'El archivo no es un JSON válido.', 'err'); }
-};
-try { $('cargarLegado').hidden = !localStorage.getItem(KEY); }
-catch { $('cargarLegado').hidden = true; }
-$('cargarLegado').onclick = () => operarProyecto(async () => {
-  importarProyecto(JSON.parse(localStorage.getItem(KEY)));
-  setStatus('Copia del navegador abierta. Guarda el proyecto para crear su primera versión.', 'ok');
-});
-listarProyectos().catch((e) => setStatus(e.message, 'err'));
-
-// ---------- Eventos ----------
-instalarLeyenda();
-$('modo').addEventListener('change', cambiarModo);
-$('form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (state.modo === 'medicion') medir();
-  else run(false);
-});
-document.querySelectorAll('button[data-fmt]').forEach((b) => b.addEventListener('click', () => exportFmt(b.dataset.fmt)));
-const panel = $('panel');
-const vistaMovil = window.matchMedia('(max-width: 820px)');
-function sincronizarPanel() {
-  const cerrado = vistaMovil.matches && panel.classList.contains('min');
-  $('contenidoPanel').inert = cerrado;
-  $('togglePanel').setAttribute('aria-expanded', String(!cerrado));
-  $('handle').setAttribute('aria-expanded', String(!cerrado));
-}
-function alternarPanel() {
-  panel.classList.toggle('min');
-  sincronizarPanel();
-}
-$('togglePanel').onclick = alternarPanel;
-$('handle').onclick = alternarPanel;
-document.querySelector('.saltar').onclick = () => {
-  panel.classList.remove('min');
-  sincronizarPanel();
-};
-vistaMovil.addEventListener('change', sincronizarPanel);
-sincronizarPanel();
-window.addEventListener('resize', () => map.invalidateSize());
+// Versión instalada (para saber si tienes lo último)
+fetch("/api/health").then((r) => r.json()).then((h) => { const el = document.getElementById("appVer"); if (el && h.version) el.textContent = "· versión " + h.version; }).catch(() => {});
