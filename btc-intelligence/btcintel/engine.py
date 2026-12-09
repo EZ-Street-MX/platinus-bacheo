@@ -351,7 +351,9 @@ class Engine:
     def _build_setup(self, now: int, sb: dict | None = None) -> dict:
         """Setup de setup.py (el MISMO para /api/prediction y para la decisión)."""
         key_lv = lv.key_levels(self.series[60_000].arrays(), now)["levels"]
-        return stp.build_setup(self.direction, sb or self._bias_series(), self.price, now, key_lv,
+        if not hasattr(self, "_setup_cache"):
+            self._setup_cache = {}
+        return stp.build_setup_fijo(self._setup_cache, self.direction, sb or self._bias_series(), self.price, now, key_lv,
                                getattr(self, "_ctx_mag", None), self.cfg.fee_bps, self.cfg.slippage_bps)
 
     def auto_size(self, entry: float, stop: float, tp1: float, tp2: float | None = None) -> dict:
