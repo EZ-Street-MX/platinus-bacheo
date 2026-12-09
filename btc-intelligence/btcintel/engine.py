@@ -420,7 +420,8 @@ class Engine:
             self._setup_cache = {}
         zf = (self.orderflow or {}).get("zonas") if self.of_usar else None
         return stp.build_setup_fijo(self._setup_cache, self.direction, sb or self._bias_series(), self.price, now, key_lv,
-                               getattr(self, "_ctx_mag", None), self.cfg.fee_bps, self.cfg.slippage_bps, zonas_flujo=zf)
+                               getattr(self, "_ctx_mag", None), self.cfg.fee_bps, self.cfg.slippage_bps, zonas_flujo=zf,
+                               analizar=self.plan_boton)
 
     def auto_size(self, entry: float, stop: float, tp1: float, tp2: float | None = None) -> dict:
         """Tamaño automático: arriesga riesgo_pct % (prefs, 0.25-2) del saldo real; sin cuenta, por cada 100 USDT."""

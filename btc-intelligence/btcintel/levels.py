@@ -238,6 +238,21 @@ def context_evidence(kl: dict, a: dict, tol_pct: float = 0.0005) -> list[Evidenc
 NK_MIN = 0.5          # fuerza mínima para ser nivel clave (heurística, no probabilidad)
 NK_NEAR_PCT = 0.0015  # a ≤ 0.15 % del nivel: "cerca"
 NK_BREAK_PCT = 0.0005  # cruce > 0.05 % al otro lado = roto
+NK_ZONA_PCT = 0.0005   # a <= 0.05 % del nivel: el precio está "dentro de la zona" (no hay distancia útil que mostrar)
+
+
+def nk_texto(k: dict) -> str:
+    """Descripción coherente del nivel clave: dentro de la zona / roto (con su rol anterior) / soporte|resistencia a X %."""
+    if k.get("dentro_zona"):
+        return "dentro de la zona"
+    d = k.get("distancia_pct")
+    dist = f" ({d:+.2f} %)" if d is not None else ""
+    if k.get("roto"):
+        orig = k.get("tipo_orig") or ("soporte" if k["tipo"] == "resistencia" else "resistencia")
+        return f"{orig} perdido, ahora {k['tipo']}{dist}" if orig == "soporte" else f"{orig} superada, ahora {k['tipo']}{dist}"
+    return f"{k['tipo']}{dist}"
+
+
 _NK_RAZON = {"poc": "POC", "vah": "VAH", "val": "VAL", "hvn": "HVN", "lvn": "LVN", "vwap": "VWAP", "vwap_band": "VWAP σ",
              "round": "número redondo", "high": "swing", "low": "swing", "open": "apertura"}
 
@@ -288,7 +303,7 @@ def nivel_clave(levels: list[dict], px: float, now_ms: int, a: dict | None = Non
         f, p, raz, _ = c
         return {"precio": round(p, 1), "tipo": "soporte" if p < px else "resistencia", "fuerza": round(f, 3),
                 "distancia_pct": round((p / px - 1) * 100, 3), "razones": raz, "toques": _toques(a, p),
-                "roto": False, "cerca": abs(p / px - 1) <= NK_NEAR_PCT}
+                "roto": False, "cerca": abs(p / px - 1) <= NK_NEAR_PCT, "dentro_zona": abs(p / px - 1) <= NK_ZONA_PCT}
     out: dict = {"nivel_clave": None, "soporte": None, "resistencia": None, "t_calc": int(now_ms)}
     best = []
     for tipo, sel in (("soporte", lambda c: c[1] < px), ("resistencia", lambda c: c[1] > px)):
@@ -322,5 +337,10 @@ def nivel_clave_tick(st: dict | None, px: float) -> dict | None:
             k["tipo"] = "resistencia" if orig == "soporte" else "soporte"
         k["distancia_pct"] = round((p / px - 1) * 100, 3)
         k["cerca"] = abs(p / px - 1) <= NK_NEAR_PCT
+        k["dentro_zona"] = abs(p / px - 1) <= NK_ZONA_PCT
+        if k["dentro_zona"]:                      # dentro de la zona no hay soporte/resistencia "roto" que valga
+            k["roto"] = False
+            k["tipo"] = orig
+        k["texto"] = nk_texto(k)
         out["nivel_clave"] = k
     return out

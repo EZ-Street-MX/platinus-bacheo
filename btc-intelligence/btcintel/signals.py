@@ -43,6 +43,7 @@ MICRO_W: dict[str, dict[str, float]] = {
 for _w in MICRO_W.values():
     _w.update({"ls": 0.0, "taker": 0.0, "basis": 0.0, "spot": 0.0, "prem": 0.0})
 BIAS_T = 0.15
+MIXTA_RATIO = 0.6      # contra >= 60 % de lo a favor (peso x fuerza): señal mixta -> neutral
 
 
 def combine(evs: list[Evidence]) -> float:
@@ -110,10 +111,20 @@ def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_
         bias_t = 2.0 * float(mdl.get("umbral", 1.0))
         base["modelo"] = "aprendido"
     d = 1 if score > bias_t else -1 if score < -bias_t else 0
+    mixta = False
+    if d and mdl is None:            # evidencias casi parejas a ambos lados: no es "alcista"/"bajista" sino mixta (neutral)
+        m_pro = sum(e.weight * e.strength for e in evs if e.direction == d)
+        m_con = sum(e.weight * e.strength for e in evs if e.direction == -d)
+        if m_con >= MIXTA_RATIO * m_pro:
+            d, mixta = 0, True
     bias = {1: "alcista", -1: "bajista", 0: "neutral"}[d]
     pro = [e for e in evs if d and e.direction == d]
     contra = [e for e in evs if d and e.direction == -d]
     ctx = [e for e in evs if e.direction == 0 or not d]
+    if mixta:                      # se conservan a la vista las dos listas, separadas por lado
+        pro = [e for e in evs if e.direction == 1]
+        contra = [e for e in evs if e.direction == -1]
+        ctx = [e for e in evs if e.direction == 0]
     # ¿Movimiento ya iniciado o anticipación?
     n_h = 6
     moved = (price - float(c[i - n_h])) / A
@@ -144,7 +155,7 @@ def build_signal(horizon: str, f: Features | None, micro: list[Evidence], extra_
         dist = min(max(inval - price + 0.25 * A, 0.75 * A), 3 * A)
         stop = price + dist
     intensity = int(round(abs(score) * 100))
-    sig = {**base, "phase": phase, "bias": bias, "score": round(score, 3), "intensity": intensity,
+    sig = {**base, "mixta": mixta, "phase": phase, "bias": bias, "score": round(score, 3), "intensity": intensity,
            "price": price, "atr": round(A, 2), "atr_pct": round(A / price * 100, 4),
            "moved_atr": round(moved, 2),
            "pro": [e.as_dict() for e in sorted(pro, key=lambda e: -e.weight * e.strength)],
@@ -168,6 +179,11 @@ PHASE_TXT = {
 def explain(s: dict) -> str:
     if s["bias"] == "neutral":
         txt = PHASE_TXT["neutral"]
+        if s.get("mixta"):
+            a = max(s["pro"], key=lambda e: e["weight"] * e["strength"], default=None) if s["pro"] else None
+            b = max(s["contra"], key=lambda e: e["weight"] * e["strength"], default=None) if s["contra"] else None
+            txt = "Señales mixtas: " + " ".join(x for x in (f"A favor (alcista): {a['text']}" if a else "",
+                                                           f"En contra (bajista): {b['text']}" if b else "") if x)
         if any(e["key"] == "compresion_volatilidad" for e in s["context"]):
             txt += " La volatilidad está comprimida: vigila una ruptura fuerte en cualquier sentido."
         return txt

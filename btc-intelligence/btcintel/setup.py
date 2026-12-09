@@ -398,7 +398,52 @@ def build_setup(direction: dict, series: dict, price: float, now_ms: int, key_lv
             "texto": _texto(esc, dn), "aviso": AVISO}
 
 
-def build_setup_fijo(cache: dict, direction: dict, series: dict, price: float, now_ms: int, *a, **kw) -> dict:
+ALEJA_RIESGO = 0.5                 # entrada "ahora": caduca si el precio se aleja de la entrada más de 0.5 x riesgo
+
+
+def anotar_vigencia(out: dict, price: float, creado_ms: int, analizar: dict | None = None) -> dict:
+    """Añade `creado_ms`, `estado` ("vigente"|"caducado") y `estado_motivo` al setup y a cada escenario operable; devuelve copia.
+    Caducado: el precio cruzó el stop o el objetivo, o (entrada "ahora") se alejó de la entrada más de ALEJA_RIESGO x riesgo.
+    `conflicto_con_analizar`: True si la dirección del principal difiere de la del último plan direccional de Analizar."""
+    if not out.get("disponible") or not _fin(price):
+        return out
+    escs = []
+    for e in out.get("escenarios", []):
+        e = dict(e)
+        if e.get("operable") and e.get("stop") is not None and e.get("entry") is not None:
+            d, riesgo = e["dir"], abs(e["entry"] - e["stop"])
+            motivo = None
+            if d * (price - e["stop"]) <= 0:
+                motivo = "el precio cruzó el stop"
+            elif d * (price - (e.get("tp2") or e["tp1"])) >= 0:
+                motivo = "el precio ya llegó al objetivo"
+            elif e.get("tipo") == "ahora" and riesgo > 0 and abs(price - e["entry"]) > ALEJA_RIESGO * riesgo:
+                motivo = f"el precio ({_f(price)}) se alejó de la entrada ({_f(e['entry'])}) más de {ALEJA_RIESGO}× el riesgo"
+            e["estado"], e["estado_motivo"] = ("caducado", motivo) if motivo else ("vigente", None)
+            e["creado_ms"] = int(creado_ms)
+        escs.append(e)
+    res = {**out, "escenarios": escs, "creado_ms": int(creado_ms)}
+    pri = next((e for e in escs if e.get("id") == "principal" and "estado" in e), None)
+    res["estado"] = pri["estado"] if pri else "vigente"
+    res["estado_motivo"] = pri["estado_motivo"] if pri else None
+    if pri and pri["estado"] == "caducado":
+        res["texto"] = f"CADUCADO ({pri['estado_motivo']}). " + str(out.get("texto", ""))
+    ad = (analizar or {}) if (analizar or {}).get("disponible") else {}
+    if pri and ad.get("modo") == "direccional" and ad.get("dir") and ad["dir"] != pri["dir"]:
+        res["conflicto_con_analizar"] = True
+        res["texto"] = f"Ojo: Analizar apunta {ad.get('dir_name')} y este setup {pri['dir_name']}. " + str(res.get("texto", ""))
+    else:
+        res["conflicto_con_analizar"] = False
+    return res
+
+
+def build_setup_fijo(cache: dict, direction: dict, series: dict, price: float, now_ms: int, *a, analizar: dict | None = None, **kw) -> dict:
+    """Envuelve a `_setup_fijo` y anota vigencia (creado_ms/estado) y conflicto con `analizar` (plan del botón, opcional)."""
+    out = _setup_fijo(cache, direction, series, price, now_ms, *a, **kw)
+    return anotar_vigencia(out, price, cache.get("creado_ms", now_ms), analizar)
+
+
+def _setup_fijo(cache: dict, direction: dict, series: dict, price: float, now_ms: int, *a, **kw) -> dict:
     """Como build_setup pero estable: el setup se recalcula solo al cierre de vela de 15 m (o si cambia la dirección o el precio
     invalida un escenario: cruza su stop o ya pasó su objetivo). Entre cierres devuelve el mismo setup (con `price` en vivo).
     `cache` es un dict persistente del llamador."""
@@ -414,7 +459,7 @@ def build_setup_fijo(cache: dict, direction: dict, series: dict, price: float, n
     if ok:
         return {**cur, "price": float(price)}
     out = build_setup(direction, series, price, now_ms, *a, **kw)
-    cache.update(step=step, dir=dn, setup=out)
+    cache.update(step=step, dir=dn, setup=out, creado_ms=int(now_ms))
     return out
 
 

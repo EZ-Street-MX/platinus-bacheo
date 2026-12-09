@@ -6,6 +6,8 @@ Siempre devuelve un plan (nunca solo "esperar"):
 Niveles: zonas micro 1m/5m (micro_levels), ATR 5m, nivel clave y cuantil 50 % del rango 1h (rangecast, solo si está validado).
 La inclinación (puntaje = mezcla de sesgo y flujo) NO es una probabilidad y NO tiene ventaja comprobada
 (docs/research/confirmacion.md): el plan acota el riesgo, no predice. La única probabilidad mostrada es la calibrada de rangecast.
+El R:R / "vale" del plan se CONGELA al crearlo (no cambia con el precio); `seguir` añade a cada escenario vivo
+`desde_aqui` (con el precio actual: cuánto ganarías en obj. 1 / perderías en el stop y el R:R neto restante) para no engañar.
 Puro y determinista: mismas entradas -> mismo plan. Solo numpy-free (listas/dicts).
 """
 from __future__ import annotations
@@ -269,6 +271,18 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
     return out
 
 
+def desde_aqui(e: dict, px: float) -> dict:
+    """Con el precio ACTUAL: % que ganarías en obj. 1 / obj. 2, % que perderías en el stop y R:R neto restante a obj. 1.
+    No sustituye a `rr1`/`vale` (congelados al crear el plan)."""
+    d = e["dir"]
+    cost = px * float(e.get("costo_pct") or 0) / 100
+    gana1, gana2, pierde = d * (e["tp1"] - px), d * (e["tp2"] - px), d * (px - e["stop"])
+    rr = round((gana1 - cost) / (max(pierde, 0.0) + cost), 2) if (max(pierde, 0.0) + cost) > 0 else None
+    return {"precio": round(px, 1), "gana_tp1_pct": round(gana1 / px * 100, 3), "gana_tp2_pct": round(gana2 / px * 100, 3),
+            "pierde_stop_pct": round(max(pierde, 0.0) / px * 100, 3), "rr1_actual": rr,
+            "vale_actual": vale_de(rr) if rr is not None and gana1 > 0 else "no"}
+
+
 def seguir(plan: dict | None, px: float, close5: float | None = None, now_ms: int = 0) -> dict | None:
     """Actualiza `estado` de cada escenario con el precio en vivo: esperando -> abierto -> obj1 -> obj2 | stop.
     Condicional: se dispara cuando un cierre 5m (posterior al análisis; close5, None si no hay) cruza el nivel; el lado contrario queda cancelado.
@@ -305,6 +319,10 @@ def seguir(plan: dict | None, px: float, close5: float | None = None, now_ms: in
                 e["estado"], e["final"], e["t_final"] = "obj2", True, now_ms
             elif st == "abierto" and d * (px - e["tp1"]) >= 0:
                 e["estado"], e["t_obj1"] = "obj1", now_ms
+    for e in escs:
+        if e["estado"] != "cancelado":
+            e["desde_aqui"] = desde_aqui(e, px)
+    plan["vale_congelado"] = True
     act = [e for e in escs if e["estado"] != "cancelado"]
     fin = [e for e in act if e["estado"] in ("stop", "obj1", "obj2")]
     plan["estado"] = (fin[0]["estado"] if fin else next((e["estado"] for e in act if e["estado"] == "abierto"), "esperando"))
