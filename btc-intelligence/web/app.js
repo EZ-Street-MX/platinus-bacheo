@@ -52,12 +52,12 @@ const LY = (() => {
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles"], ["mypos", "Mi operación (entrada, stop, objetivo)"], ["key", "Piso o techo más importante"], ["micro", "Piso y techo cercanos"],
       ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"]]],
     ["Niveles", [["trend", "Línea de tendencia y canal (guía visual)"], ["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable en 1 hora (2 líneas punteadas)"], ["range", "Rango probable (abanico de precio)"],
-      ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
+      ["sar", "Parabolic SAR (bolitas de tendencia)"], ["st", "Supertrend (10, 3)"], ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, trend: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true, trend: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -97,6 +97,48 @@ const lineOpts = (color) => ({ color, lineWidth: 1, lastValueVisible: false, pri
 const vwapS = chart.addSeries(LC.LineSeries, lineOpts("#c792ea"));
 const ema9S = chart.addSeries(LC.LineSeries, lineOpts("#4c8dff"));
 const ema21S = chart.addSeries(LC.LineSeries, lineOpts("#f5b80b"));
+const sarS = chart.addSeries(LC.LineSeries, { color: "#f5c518", lineWidth: 1, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+const stS = chart.addSeries(LC.LineSeries, { lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+/* Parabolic SAR (0.02, 0.2) y Supertrend (10, 3) con velas CERRADAS; el punto de la vela abierta es el ya fijado al abrirla.
+   Indicadores clásicos de seguimiento de tendencia: guía visual, sin ventaja direccional comprobada (docs/research/tendencia.md). */
+function calcSar(b, step = 0.02, max = 0.2) {
+  const out = []; if (b.length < 3) return out;
+  let up = b[1].c >= b[0].c, sar = up ? b[0].l : b[0].h, ep = up ? b[1].h : b[1].l, af = step;
+  for (let i = 1; i < b.length; i++) {
+    out.push({ t: b[i].t, v: sar });   // SAR válido para la vela i (calculado con velas < i)
+    const x = b[i];
+    if (up) {
+      if (x.l < sar) { up = false; sar = ep; ep = x.l; af = step; }
+      else { if (x.h > ep) { ep = x.h; af = Math.min(max, af + step); } sar = Math.min(sar + af * (ep - sar), b[i - 1].l, x.l); }
+    } else {
+      if (x.h > sar) { up = true; sar = ep; ep = x.h; af = step; }
+      else { if (x.l < ep) { ep = x.l; af = Math.min(max, af + step); } sar = Math.max(sar + af * (ep - sar), b[i - 1].h, x.h); }
+    }
+  }
+  out.next = sar; return out;
+}
+function calcSt(b, n = 10, m = 3) {
+  const out = []; let atr = null, fu = null, fl = null, up = true;
+  for (let i = 1; i < b.length; i++) {
+    const x = b[i], pc = b[i - 1].c, tr = Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc));
+    atr = atr == null ? tr : (atr * (n - 1) + tr) / n; if (i < n) continue;
+    const mid = (x.h + x.l) / 2, bu = mid + m * atr, bl = mid - m * atr;
+    fu = fu == null || bu < fu || pc > fu ? bu : fu; fl = fl == null || bl > fl || pc < fl ? bl : fl;
+    if (up && x.c < fl) up = false; else if (!up && x.c > fu) up = true;
+    out.push({ t: x.t, v: up ? fl : fu, up });
+  }
+  return out;
+}
+function drawTrendInd() {
+  const b = state.closed || [], ob = state.lastBar;
+  if (LY.get("sar")) {
+    const s = calcSar(b), d = s.map((o) => ({ time: ct(o.t), value: o.v }));
+    if (ob && s.next != null && (!b.length || ob.t > b[b.length - 1].t)) d.push({ time: ct(ob.t), value: s.next });
+    sarS.setData(d);
+  } else sarS.setData([]);
+  if (LY.get("st")) stS.setData(calcSt(b).map((o) => ({ time: ct(o.t), value: o.v, color: o.up ? "#16c784" : "#f0465a" })));
+  else stS.setData([]);
+}
 let cvdS = null;   // panel CVD: solo en modo experto (se crea/elimina para no dejar un panel vacío)
 function ensureCvd(on) {
   if (on && !cvdS) {
@@ -168,9 +210,10 @@ async function loadChart(tf, opts = {}) {
     }
   }
   state.cvdBase = cum; state.ema9 = a9; state.ema21 = a21; state.vw = { day, pv, vv };
-  state.lastBar = rows[rows.length - 1];
+  state.lastBar = rows[rows.length - 1]; state.closed = rows.slice(0, -1).slice(-1500);
   state.cvdData = cvd; state.times = cd.map((x) => x.time);
   candles.setData(cd); volume.setData(vd); if (cvdS) cvdS.setData(cvd); ema9S.setData(e9); ema21S.setData(e21); vwapS.setData(vw);
+  try { drawTrendInd(); } catch (e) { console.error(e); }
   updateLiveIndicators(state.lastBar);
   refreshMarkers();
   if (pred.data) drawPred();
@@ -200,6 +243,8 @@ function onLiveBar(b) {
     const dd = Math.floor(b.t / 864e5);
     if (dd !== state.vw.day) state.vw = { day: dd, pv: 0, vv: 0 };
     else { state.vw.pv += (lb.h + lb.l + lb.c) / 3 * lb.v; state.vw.vv += lb.v; }
+    if (state.closed) { state.closed.push(lb); if (state.closed.length > 1600) state.closed.splice(0, 100); }
+    state.lastBar = b; try { drawTrendInd(); } catch (e) { console.error(e); }
   }
   state.lastBar = b;
   try {
@@ -307,7 +352,7 @@ document.querySelectorAll(".posToggle input").forEach((i) => { i.onchange = () =
 paintPosToggle();
 function applyLy() {   // aplica las capas que viven en app.js (las de tools.js escuchan LY por su cuenta)
   volume.applyOptions({ visible: LY.get("vol") });
-  [ema9S, ema21S].forEach((x) => x.applyOptions({ visible: LY.get("ema") })); vwapS.applyOptions({ visible: LY.get("vwap") });
+  [ema9S, ema21S].forEach((x) => x.applyOptions({ visible: LY.get("ema") })); vwapS.applyOptions({ visible: LY.get("vwap") }); try { drawTrendInd(); } catch (e) { /* */ }
   paintPosToggle(); refreshMarkers(); renderMicro();
   if (typeof drawPred === "function") drawPred();
   if (window.rangeBand) window.rangeBand.update();
