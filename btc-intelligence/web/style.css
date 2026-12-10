@@ -519,3 +519,7 @@ small{font-size:12px}
 #autoImp{margin:0 0 4px;text-align:center}
 @media (max-width:720px){body .pc-fuertes,body .pc-gp,body .pc-why li,body .pc-sub{font-size:14px}}
 .pronos{margin:6px 2px 8px;font-size:15px;line-height:1.45}
+/* plan de Analizar: números clave legibles + bloque de confiabilidad */
+.plancard .plan .tile b{font-size:17px}.plancard .tile small{font-size:13px}
+.plancard .pc-gp{font-size:15px}.plancard .pc-rr,.plancard .pc-size,.plancard .pc-prob{font-size:15px}.plancard .pc-fuertes{font-size:15px}
+.pc-conf{margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(120,140,170,.1);font-size:14px}.pc-conf ul{margin:4px 0 0;padding-left:18px}.pc-conf li{margin:3px 0;line-height:1.35}

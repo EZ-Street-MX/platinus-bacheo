@@ -89,7 +89,8 @@ const chart = LC.createChart($("chart"), {
   handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
   handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } },
 });
-const candles = chart.addSeries(LC.CandlestickSeries, { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down });
+const candles = chart.addSeries(LC.CandlestickSeries, { autoscaleInfoProvider: (orig) => { const r = orig(), pr = typeof PosTool !== "undefined" && PosTool.planRange && PosTool.planRange();
+    if (r && pr) { const pad = (pr.hi - pr.lo) * 0.08; r.priceRange = { minValue: Math.min(r.priceRange.minValue, pr.lo - pad), maxValue: Math.max(r.priceRange.maxValue, pr.hi + pad) }; } return r; }, upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down });
 const volume = chart.addSeries(LC.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
 chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 const lineOpts = (color) => ({ color, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
@@ -227,6 +228,8 @@ function nkInfo(k, px) {
   if (!px) return { tipo: k.tipo, cruzado: !!k.roto };
   return { tipo: k.precio > px ? "resistencia" : "soporte", cruzado: (k.tipo === "soporte" && px < k.precio) || (k.tipo === "resistencia" && px > k.precio) };
 }
+/* nombre del nivel: por posición respecto al precio; si se cruzó, conserva su rol original: "Piso roto" / "Techo roto" */
+const nkName = (k, nk) => (nk.cruzado ? (k.tipo === "soporte" ? "Piso roto" : "Techo roto") : nk.tipo === "soporte" ? "Piso" : "Techo");
 function rebuildLines() {
   const lp = window.levelPrim; if (!lp) return;
   const it = [], snap = state.snap, c = snap?.contexto, px = snap?.price, zs = microShown(), tol = px ? px * 0.0004 : 0;
@@ -236,7 +239,7 @@ function rebuildLines() {
   const nk = k && nkInfo(k, px);
   if (LY.get("key") && k && !inZone(k.precio) && !zs.some((z) => ((z.desde + z.hasta) / 2 <= px) === (nk.tipo === "soporte"))) {   // si ya hay zona dibujada de ese lado (o la clave está dentro de una), no se repite: 1 piso + 1 techo
     const rz = (k.razones || []).join(" + ");
-    it.push({ price: k.precio, color: `rgba(${NK_COL[nk.tipo]},.8)`, w: 3, dash: nk.cruzado ? [5, 4] : [], label: nk.tipo === "soporte" ? "Piso" : "Techo", pr: 80, tip: `${nk.tipo === "soporte" ? "Piso" : "Techo"} importante${nk.cruzado ? " (el precio ya lo cruzó)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+    it.push({ price: k.precio, color: `rgba(${NK_COL[nk.tipo]},.8)`, w: 3, dash: nk.cruzado ? [5, 4] : [], label: nkName(k, nk), pr: 80, tip: `${nkName(k, nk)} importante${nk.cruzado ? " (el precio ya lo cruzó)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
   }
   const p = state.advice && state.advice.plan;
   if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
@@ -246,11 +249,12 @@ function rebuildLines() {
   }
   if (LY.get("sr")) {
     const sg = snap?.signals?.["15m"]?.levels, cand = [];
-    if (c) for (const x of [c.soporte, c.resistencia]) if (x) cand.push([x.precio, x.tipo === "soporte", 2]);
-    if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, true, 3])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, false, 3])); }
-    for (const [v, sup, n] of cand) {   // nivel 2 medio: línea media sólida; nivel 3 menor: fina punteada
+    if (c) for (const x of [c.soporte, c.resistencia]) if (x) cand.push([x.precio, px ? x.precio <= px : x.tipo === "soporte", 2, x.tipo === "soporte"]);
+    if (sg) { (sg.supports || []).slice(0, 2).forEach((v) => cand.push([v, px ? v <= px : true, 3, true])); (sg.resistances || []).slice(0, 2).forEach((v) => cand.push([v, px ? v <= px : false, 3, false])); }
+    for (const [v, sup, n, sup0] of cand) {
+      const rt = sup !== sup0 ? (sup0 ? " roto" : " roto") : "", nm = (sup0 ? "Piso" : "Techo") + rt;   // por posición; si se cruzó: "Piso roto"/"Techo roto"   // nivel 2 medio: línea media sólida; nivel 3 menor: fina punteada
       if (!v || (k && LY.get("key") && near(v, k.precio)) || inZone(v) || it.some((o) => (o.pr === 30 || o.pr === 40) && near(o.price, v))) continue;
-      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: n === 2 ? [] : [3, 4], label: sup ? "Piso" : "Techo", pr: n === 2 ? 40 : 30, tip: `${sup ? "Piso" : "Techo"} ${NIVEL_TXT[n]} ${f0(v)}` });
+      it.push({ price: v, color: `rgba(${sup ? NK_COL.soporte : NK_COL.resistencia},${n === 2 ? 0.65 : 0.4})`, w: n === 2 ? 1.8 : 1, dash: rt || n !== 2 ? [3, 4] : [], label: rt ? nm : sup ? "Piso" : "Techo", pr: n === 2 ? 40 : 30, tip: `${rt ? nm : sup ? "Piso" : "Techo"} ${NIVEL_TXT[n]} ${f0(v)}` });
     }
   }
   if (LY.get("lvl") && c) for (const x of c.niveles || []) it.push({ price: x.price, color: LVL_COL[x.kind] || "rgba(138,147,163,.3)", w: 1, dash: [2, 3], label: "", pr: 10, tip: String(x.label) });
@@ -265,7 +269,7 @@ function renderNivelClave(c) {
   el.hidden = false;
   el.className = `hero-key ${nk.tipo}${k.cerca ? " near" : ""}${nk.cruzado ? " broke" : ""}`;
   const tx = k.texto ? String(k.texto).replace(/-(?=\d)/g, "−") : `(${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${nk.cruzado ? " · el precio ya lo cruzó" : ""}`;   // texto coherente del servidor
-  el.textContent = `${nk.tipo === "soporte" ? "Piso" : "Techo"} importante: $${fmt(k.precio, 0)} · ${tx}${rz ? " · " + rz : ""}${k.cerca && !nk.cruzado ? " · ¡cerca!" : ""}`;
+  el.textContent = `${nkName(k, nk)} importante: $${fmt(k.precio, 0)} · ${tx}${rz ? " · " + rz : ""}${k.cerca && !nk.cruzado ? " · ¡cerca!" : ""}`;
 }
 
 /* ---- aprendizaje (snapshot.aprendizaje): conteos reales de aciertos, sin porcentajes inventados ---- */
@@ -778,6 +782,18 @@ function semDet(r) {
   if (!r || !SEM[r.color]) return "";
   return `<p class="pc-sub small">Recorrido a 15 min: prob. calibrada de que el rango supere ${(+r.umbral_pct).toFixed(2)} %: <b>${calOk("sem") ? Math.round(r.prob * 100) + " %" : "en revisión"}</b> · rango esperado ~${(+r.rango_esp_pct).toFixed(2)} % · validación fuera de muestra: ${r.n_oos} casos (hasta ${esc(r.oos_hasta || "—")}), AUC ${r.auc_oos ? (+r.auc_oos).toFixed(2) : "—"}. No indica dirección.</p>`;
 }
+/* "Qué tan confiable es": solo cifras medidas (docs/research/rango.md, resultados_reales.md, tendencia.md) y conteos en vivo; sin dato, no se muestra */
+function planConf(best) {
+  const a = state.snap?.aprendizaje || {}, L = [], pt = best?.desde_aqui?.prob_tp1, au = +state.snap?.semaforo?.auc_oos;
+  const rg = a.rango?.["1h"], rgv = rg && rg.n ? ` · en vivo: ${Math.round((rg.cobertura_reciente || 0) * rg.n)} de ${rg.n}` : "";
+  L.push(`<li><b>Rango de 1 h:</b> acierta ~80 % en pruebas de 6 años${rgv}</li>`);
+  if (pt && pt.calibracion_error_pp != null) { const c = a.calibracion?.tp1, cv = c && c.n ? ` · en vivo: acertó ${c.aciertos} de ${c.n}` : "";
+    L.push(`<li><b>Objetivo antes que stop:</b> error de ±${fmt(pt.calibracion_error_pp, 0)} pp${cv}</li>`); }
+  const pl = a.plan, pv = pl && pl.n ? ` · en vivo: ${pl.aciertos ?? "—"} de ${pl.n} planes ganados` : "";
+  L.push(`<li><b>Dirección (sube/baja):</b> sin ventaja comprobada; en pruebas con 6 años no supera al azar${pv}</li>`);
+  if (au > 0) L.push(`<li><b>Semáforo:</b> distingue bien cuándo habrá movimiento (${au.toFixed(2)} de 1)</li>`);
+  return `<div class="pc-conf"><b>Qué tan confiable es</b><ul>${L.join("")}</ul></div>`;
+}
 function planRender() {
   const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
   btn.textContent = plan.busy ? "Analizando…" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
@@ -808,6 +824,7 @@ function planRender() {
     <div class="pc-state">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
     <p class="pc-fuertes">${fuTxt}</p>
     <p class="pc-proy" id="planProy" hidden></p>
+    ${planConf(best)}
     <details class="pc-det"><summary>Ver detalles</summary>
       ${semDet(p.recorrido)}
       ${p.escenarios.map((e) => planEsc(e)).join("")}
@@ -823,8 +840,16 @@ function planAge() {
 function planSet(p, fresh) {
   plan.data = p; plan.sig = planSig(p); planRender();
   if (typeof PosTool !== "undefined") PosTool.setSetup(planBoxes(p), "plan");
-  if (fresh) LY.set("analisis", true);
+  if (fresh) { LY.set("analisis", true); planFocus(); }
   if (pred.data && pred.on) predPanel(pred.data);
+}
+function planFocus() {   // escala: entrada, stop y obj. 1 dentro de la vista, última vela a ~55 % del ancho, y scroll suave a la gráfica
+  try {
+    const i0 = idxOfSec(state.times[state.times.length - 1]), ahead = Math.max(20, Math.round(36 * 3600 / (TF_MS[state.tf] / 1000)));
+    chart.priceScale("right").applyOptions({ autoScale: true });
+    chart.timeScale().setVisibleLogicalRange({ from: i0 - Math.round(ahead * 1.2), to: i0 + Math.round(ahead * 0.9) });
+    $("chart").scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (e) { /* */ }
 }
 function planSync(p) { if (planSig(p) !== plan.sig && !plan.busy) planSet(p, false); }   // el servidor lleva el seguimiento de stop/objetivo
 async function analyze() {

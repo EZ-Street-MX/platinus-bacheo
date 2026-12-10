@@ -65,14 +65,17 @@ const PosTool = (() => {
     if (yE == null || yT == null || yS == null) return;
     let { x0, x1 } = xRange(b, width);
     const xl = state.times.length ? chart.timeScale().logicalToCoordinate(idxOfSec(state.times[state.times.length - 1])) : null;   // solo a la derecha de la última vela (no tapa velas)
-    x0 = Math.max(x0, xl == null ? 0 : xl + 6, width - 150); x1 = width; if (x1 <= x0) return;
+    const big = b.src === "plan";   // plan de Analizar: caja ancha y marcada (el de Predecir queda discreto)
+    if (big) { x0 = Math.min(xl == null ? width * 0.5 : xl + 8, width * 0.6); x1 = width; }
+    else x0 = Math.max(x0, xl == null ? 0 : xl + 6, width - 150);
+    x1 = width; if (x1 <= x0) return;
     const w = x1 - x0, box = (ya, yb, col) => { ctx.fillStyle = col; ctx.fillRect(x0, Math.min(ya, yb), w, Math.abs(yb - ya)); };
-    box(yE, yT, "rgba(22,199,132,.045)"); box(yE, yS, "rgba(240,70,90,.045)");
+    box(yE, yT, big ? "rgba(22,199,132,.26)" : "rgba(22,199,132,.045)"); box(yE, yS, big ? "rgba(240,70,90,.26)" : "rgba(240,70,90,.045)");
     const dash = b.dash ? [5, 4] : [];
-    const edge = (ya, yb, col) => { ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, Math.min(ya, yb), w - 1, Math.abs(yb - ya)); ctx.restore(); };
-    edge(yE, yT, "rgba(22,199,132,.3)"); edge(yE, yS, "rgba(240,70,90,.3)");
-    const line = (yy, col, d) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha = .4; ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.restore(); };
-    line(yT, "#16c784", []); if (yT2 != null) line(yT2, "#16c784", [3, 3]); line(yS, "#f0465a", []); line(yE, "#e8ebf0", [6, 3]);
+    const edge = (ya, yb, col) => { ctx.save(); ctx.setLineDash(dash); ctx.strokeStyle = col; ctx.lineWidth = big ? 1.5 : 1; ctx.strokeRect(x0 + .5, Math.min(ya, yb), w - 1, Math.abs(yb - ya)); ctx.restore(); };
+    edge(yE, yT, big ? "rgba(22,199,132,.7)" : "rgba(22,199,132,.3)"); edge(yE, yS, big ? "rgba(240,70,90,.7)" : "rgba(240,70,90,.3)");
+    const line = (yy, col, d, lw) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = big ? (lw || 3) : 1; ctx.globalAlpha = big ? 1 : .4; ctx.beginPath(); ctx.moveTo(big ? x0 - 12 : x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.restore(); };
+    line(yT, "#16c784", []); if (yT2 != null) line(yT2, "#16c784", [3, 3], 1.5); line(yS, "#f0465a", []); line(yE, "#e8ebf0", [6, 3]);
   }
 
   class PosPrim extends Prim {
@@ -118,12 +121,13 @@ const PosTool = (() => {
     }
   }
   function syncAxis() {
-    const v = typeof LY === "undefined" ? [] : shown(), b = v[0], key = b ? [b.entry, b.sl, b.tp, b.tp2 || 0].join("|") : "";
+    const v = typeof LY === "undefined" ? [] : shown(), b = v[0], key = b ? [b.entry, b.sl, b.tp, b.tp2 || 0, b.src].join("|") : "";
     if (key === axKey) return; axKey = key;
     axL.forEach((o) => { try { candles.removePriceLine(o.line); } catch (e) { /* */ } }); axL = [];
     if (!b) return;
-    for (const [pr, col] of [[b.entry, "rgba(200,206,218,.55)"], [b.sl, "rgba(240,70,90,.6)"], [b.tp, "rgba(22,199,132,.6)"], [b.tp2, "rgba(22,199,132,.4)"]])
-      if (pr > 0) axL.push({ price: pr, vis: true, line: candles.createPriceLine({ price: pr, color: col, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: "" }) });
+    const big = b.src === "plan";   // plan de Analizar: nombre junto al precio en el eje
+    for (const [pr, col, tt] of [[b.entry, "rgba(200,206,218,.9)", "Entrada"], [b.sl, "rgba(240,70,90,.9)", "Stop"], [b.tp, "rgba(22,199,132,.9)", "Obj 1"], [b.tp2, "rgba(22,199,132,.4)", ""]])
+      if (pr > 0) axL.push({ price: pr, vis: true, line: candles.createPriceLine({ price: pr, color: col, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: big ? tt : "" }) });
   }
   const upd = prim.update.bind(prim); prim.update = () => { try { syncAxis(); axisDedupe(); } catch (e) { /* */ } upd(); };
   chart.timeScale().subscribeVisibleLogicalRangeChange(() => { try { axisDedupe(); } catch (e) { /* */ } });
@@ -233,5 +237,7 @@ const PosTool = (() => {
   /** Cajas del setup: lista de {side, entry, sl, tp, tp2, t, dash, head, tag, rs:{stop,tp1,tp2}, zona}. Reemplaza las anteriores. */
   function setSetup(list, src) { SBS[src || "pred"] = (list || []).map((b) => ({ ...b, t2: true, src: src || "pred" })); SB = SBS.pred.concat(SBS.plan); attach(active); prim.update(); }
   function clearSetup(src) { if (src) SBS[src] = []; else SBS.pred = []; SB = SBS.pred.concat(SBS.plan); attach(active); prim.update(); }
-  return { setSetup, clearSetup, get SB() { return SB; }, setActive, remove, flip, get attached() { return attached; }, get P() { return P; }, metrics, prim, hud, create };
+  /* rango de precios del plan mostrado (entrada, stop, obj 1) para que la escala los incluya */
+  const planRange = () => { const b = shown()[0]; return b && b.src === "plan" ? { lo: Math.min(b.entry, b.sl, b.tp), hi: Math.max(b.entry, b.sl, b.tp) } : null; };
+  return { planRange, setSetup, clearSetup, get SB() { return SB; }, setActive, remove, flip, get attached() { return attached; }, get P() { return P; }, metrics, prim, hud, create };
 })();
