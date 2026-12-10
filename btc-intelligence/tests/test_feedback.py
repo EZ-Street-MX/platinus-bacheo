@@ -147,3 +147,13 @@ def test_persistencia_y_calibracion_descalibrado():
     assert fb.calibracion(ok[:50])["estado"] == "aprendiendo 50/100"
     assert fb.reentreno_pedido({"tp1": rota, "sem": fb.calibracion(ok)}) == {"pedir": True, "modelos": ["primer_paso"]}
     assert "calibracion" in fb.aprendizaje(db)
+
+
+def test_condicional_entra_al_cierre_que_cruza():
+    """El condicional se llena al cierre que dispara, no al trigger (no regala la diferencia)."""
+    a = _bars(400)
+    e = {"dir": 1, "entry": 100.0, "stop": 99.0, "tp1": 102.0, "tp2": 104.0, "rr1": 2.0, "rr2": 4.0, "trigger": 100.0, "tipo": "condicional", "costo_pct": 0.0}
+    a["c"][2] = 100.5; a["h"][2] = 100.6
+    a["h"][5] = 102.1
+    r = fb.resolver_lado(e, a, 0, 10 * 3_600_000)
+    assert r["resultado"] == "g1" and abs(r["r_net"] - (102.0 - 100.5) / (100.5 - 99.0)) < 1e-6

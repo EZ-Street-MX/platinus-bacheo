@@ -1,0 +1,21 @@
+{
+ "fuente": "docs/research/niveles_v2.md",
+ "symbol": "BTCUSDT",
+ "fecha": "2026-12-10",
+ "holdout_desde": "2026-06-01",
+ "alpha": 0.00125,
+ "validados": {
+  "max_min_semana": {
+   "propiedad": "continuación",
+   "texto": "si cierra 5m al otro lado, sigue 1.20× más que tras romper un nivel al azar",
+   "n": 416,
+   "ic": [
+    1.084,
+    1.343
+   ],
+   "ratio": 1.202,
+   "peso": 0.15,
+   "p": 0.00072
+  }
+ }
+}

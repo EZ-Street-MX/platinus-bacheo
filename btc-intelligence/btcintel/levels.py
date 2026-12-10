@@ -10,8 +10,10 @@ La "fuerza" es confluencia heurística (niveles a < 0.1 %), no una probabilidad.
 """
 from __future__ import annotations
 
+import json
 import math
 from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 
@@ -265,13 +267,10 @@ def _toques(a: dict | None, price: float, n: int = 4320, tol: float = 0.0005) ->
     return int(((h >= price * (1 - tol)) & (l <= price * (1 + tol))).sum())
 
 
-def nivel_clave(levels: list[dict], px: float, now_ms: int, a: dict | None = None, liqs: list | None = None,
-                mag: dict | None = None, absorcion: list | None = None, oi_delta: float | None = None,
-                min_strength: float = NK_MIN) -> dict:
-    """Devuelve {"nivel_clave": dict|None, "soporte": dict|None, "resistencia": dict|None, "t_calc": ms}.
-    Candidatos: 2 niveles más cercanos con fuerza ≥ min arriba y 2 abajo; gana el más fuerte (empate: el más cercano).
-    Fuerza = fuerza heurística del nivel + bonos por liquidaciones REALES (+0.2) / estimadas (+0.1) / absorción (+0.15)
-    cerca del nivel (≤ 0.15 %). Razones solo de fuentes presentes. Sin nivel con fuerza mínima → None (no se inventa)."""
+def _nk_cands(levels: list[dict], px: float, liqs: list | None = None, mag: dict | None = None,
+              absorcion: list | None = None, oi_delta: float | None = None) -> list[tuple]:
+    """Candidatos a nivel clave (a <= 3 % de px): tuplas (fuerza, precio, razones, nivel, estadistica|None, puntuación sin tope).
+    Fuerza = fuerza heurística + bonos por liquidaciones reales/estimadas/absorción cerca + peso validado (NK_STATS)."""
     liqs, absorcion = liqs or [], absorcion or []
     est = [x for k in ("up", "down") for x in ((mag or {}).get(k) or [])]
     cands = []
@@ -298,22 +297,52 @@ def nivel_clave(levels: list[dict], px: float, now_ms: int, a: dict | None = Non
             razones.append("absorción")
         if oi_delta is not None and (est and any(abs(m["price"] / p - 1) <= NK_NEAR_PCT for m in est)):
             razones.append("OI")
-        cands.append((min(1.0, f), p, razones, x))
-    def pack(c) -> dict:
-        f, p, raz, _ = c
-        return {"precio": round(p, 1), "tipo": "soporte" if p < px else "resistencia", "fuerza": round(f, 3),
-                "distancia_pct": round((p / px - 1) * 100, 3), "razones": raz, "toques": _toques(a, p),
-                "roto": False, "cerca": abs(p / px - 1) <= NK_NEAR_PCT, "dentro_zona": abs(p / px - 1) <= NK_ZONA_PCT}
-    out: dict = {"nivel_clave": None, "soporte": None, "resistencia": None, "t_calc": int(now_ms)}
-    best = []
+        st = _nk_stat(near)
+        if st:
+            f += float(st.get("peso", 0.0))
+        s0 = x["strength"]                         # sin tope (la fuerza satura en 1.0 con confluencia): solo para ordenar
+        raw = f - s0 + (s0 if s0 < 1.0 else _BASE.get(x["kind"], 0.3) + 0.2 * x.get("confluence", 0))
+        cands.append((min(1.0, f), p, razones, x, st, raw))
+    return cands
+
+
+def _nk_pack(c: tuple, px: float, a: dict | None) -> dict:
+    f, p, raz, _, st = c[:5]
+    out = {"precio": round(p, 1), "tipo": "soporte" if p < px else "resistencia", "fuerza": round(f, 3),
+           "distancia_pct": round((p / px - 1) * 100, 3), "razones": raz, "toques": _toques(a, p),
+           "roto": False, "cerca": abs(p / px - 1) <= NK_NEAR_PCT, "dentro_zona": abs(p / px - 1) <= NK_ZONA_PCT}
+    if st:
+        out["estadistica"] = {k: st[k] for k in ("propiedad", "texto", "n", "ic") if k in st}
+    return out
+
+
+def _nk_pick(cands: list[tuple], px: float, min_strength: float = NK_MIN) -> dict[str, tuple | None]:
+    """Por lado: de los 2 candidatos más cercanos con fuerza >= min, el más fuerte (empate: el más cercano)."""
+    out: dict[str, tuple | None] = {"soporte": None, "resistencia": None}
     for tipo, sel in (("soporte", lambda c: c[1] < px), ("resistencia", lambda c: c[1] > px)):
         side = sorted((c for c in cands if sel(c) and c[0] >= min_strength), key=lambda c: abs(c[1] - px))[:2]
         if side:
-            top = max(side, key=lambda c: (c[0], -abs(c[1] - px)))
-            out[tipo] = pack(top)
-            best.append(top)
+            out[tipo] = max(side, key=lambda c: (c[0], -abs(c[1] - px)))
+    return out
+
+
+def nivel_clave(levels: list[dict], px: float, now_ms: int, a: dict | None = None, liqs: list | None = None,
+                mag: dict | None = None, absorcion: list | None = None, oi_delta: float | None = None,
+                min_strength: float = NK_MIN) -> dict:
+    """Devuelve {"nivel_clave": dict|None, "soporte": dict|None, "resistencia": dict|None, "t_calc": ms} (sin estado).
+    Candidatos: 2 niveles más cercanos con fuerza ≥ min arriba y 2 abajo; gana el más fuerte (empate: el más cercano).
+    Fuerza = fuerza heurística del nivel + bonos por liquidaciones REALES (+0.2) / estimadas (+0.1) / absorción (+0.15)
+    cerca del nivel (≤ 0.15 %). Razones solo de fuentes presentes. Sin nivel con fuerza mínima → None (no se inventa).
+    Para mostrar en vivo usar NivelClaveTracker (recalcula al cierre 5m con histéresis)."""
+    cands = _nk_cands(levels, px, liqs, mag, absorcion, oi_delta)
+    pick = _nk_pick(cands, px, min_strength)
+    out: dict = {"nivel_clave": None, "soporte": None, "resistencia": None, "t_calc": int(now_ms)}
+    best = [c for c in pick.values() if c]
+    for tipo, c in pick.items():
+        if c:
+            out[tipo] = _nk_pack(c, px, a)
     if best:
-        out["nivel_clave"] = pack(max(best, key=lambda c: (c[0], -abs(c[1] - px))))
+        out["nivel_clave"] = _nk_pack(max(best, key=lambda c: (c[0], -abs(c[1] - px))), px, a)
     for k, v in out.items():                       # jerarquía: el nivel clave es nivel 1 (fuerte); soporte/resistencia, nivel 2
         if isinstance(v, dict) and "precio" in v:
             v["nivel"] = 1 if k == "nivel_clave" else 2
@@ -344,3 +373,166 @@ def nivel_clave_tick(st: dict | None, px: float) -> dict | None:
         k["texto"] = nk_texto(k)
         out["nivel_clave"] = k
     return out
+
+
+# ----------------------------------------------------------------------------- estadística validada por tipo (niveles_v2)
+NK_STATS_PATH = Path(__file__).resolve().parent / "validated" / "niveles_v2.json"
+
+
+def nk_tipo(label: str, kind: str) -> str | None:
+    """Tipo de nivel del estudio docs/research/niveles_v2.md a partir de la etiqueta de key_levels (None si no aplica)."""
+    lab = label or ""
+    if kind in ("high", "low"):
+        return "max_min_dia_ant" if lab.endswith("día ant") else "max_min_semana" if lab.endswith("semana") else None
+    if kind == "open":
+        return "apertura_dia" if lab == "Apertura día" else "apertura_semana" if lab == "Apertura semana" else None
+    if kind == "round":
+        return "redondo"
+    if kind == "poc" and lab.endswith("día ant"):
+        return "poc_dia_ant"
+    if kind in ("vah", "val") and lab.endswith("día ant"):
+        return "vah_val_dia_ant"
+    if kind == "hvn" and lab.endswith("día ant"):
+        return "hvn_dia_ant"
+    if kind == "swing":
+        return "swing_" + lab.split()[-1] if lab else None
+    return None
+
+
+def _load_stats() -> dict:
+    """Solo tipos que pasaron el holdout (lo escribe btcintel.research.levels_v2 --write). Vacío si ninguno."""
+    try:
+        d = json.loads(NK_STATS_PATH.read_text())
+        return {k: v for k, v in (d.get("validados") or {}).items() if v.get("texto")}
+    except (OSError, ValueError):
+        return {}
+
+
+NK_STATS: dict = _load_stats()
+
+
+def _nk_stat(near: list[dict]) -> dict | None:
+    """Estadística validada del tipo más favorable entre los niveles confluentes (o None)."""
+    best = None
+    for y in near:
+        st = NK_STATS.get(nk_tipo(y.get("label", ""), y.get("kind", "")) or "")
+        if st and (best is None or st.get("peso", 0) > best.get("peso", 0)):
+            best = st
+    return best
+
+
+# ----------------------------------------------------------------------------- nivel clave estable (histéresis)
+NK_BAR_MS = 300_000      # se recalcula solo al cierre de cada vela de 5m
+NK_RATIO = 1.3           # un rival debe puntuar >= 30 % más para desplazar al nivel mostrado
+NK_IDLE_MS = 3_600_000   # >= 60 min sin tocarlo: puede ser reemplazado (si hay otro candidato)
+NK_TOUCH_PCT = NK_ZONA_PCT
+NK_KEY_MAX_PCT = 0.01    # el nivel clave se elige entre 0.15 % y 1 % del cierre 5m: el de mayor puntuación (no el más cercano)
+
+
+def _closed_5m(a: dict | None, bar_start: int, since: int | None) -> tuple[float | None, np.ndarray, np.ndarray]:
+    """(cierre de la última vela 5m cerrada antes de bar_start, highs y lows 1m desde `since`) con velas 1m cerradas."""
+    if not a or not len(a.get("t", [])):
+        return None, np.empty(0), np.empty(0)
+    t = np.asarray(a["t"], float)
+    ok = t + MIN_MS <= bar_start
+    if not ok.any():
+        return None, np.empty(0), np.empty(0)
+    c5 = float(np.asarray(a["c"], float)[ok][-1])
+    m = ok & (t >= (since if since is not None else bar_start - NK_BAR_MS))
+    return c5, np.asarray(a["h"], float)[m], np.asarray(a["l"], float)[m]
+
+
+class NivelClaveTracker:
+    """Nivel clave / soporte / resistencia ESTABLES. Recalcula solo al cerrar cada vela de 5m y mantiene el nivel mostrado
+    hasta que (a) un cierre 5m lo rompa (> NK_BREAK_PCT al otro lado), (b) otro del mismo lado puntúe >= NK_RATIO veces más, o
+    (c) pasen >= NK_IDLE_MS sin tocarlo y el recálculo proponga otro. Entre cierres solo se actualizan distancia/cerca/zona;
+    'roto' y el rol solo cambian al cierre 5m (no por tick). Medición antes/después: docs/research/niveles_v2.md."""
+
+    def __init__(self, ratio: float = NK_RATIO, idle_ms: int = NK_IDLE_MS, bar_ms: int = NK_BAR_MS) -> None:
+        self.ratio, self.idle_ms, self.bar_ms = ratio, idle_ms, bar_ms
+        self.bar: int | None = None
+        self.t_last: int | None = None
+        self.held: dict[str, dict | None] = {"soporte": None, "resistencia": None, "clave": None}
+        self.meta: dict[str, dict] = {}            # por lado: score vigente y último toque (fuera del snapshot)
+        self.broken: dict[float, str] = {}         # precio roto -> rol original (para "soporte perdido, ahora resistencia")
+        self.out: dict | None = None
+        self.motivos: dict[str, int] = {}          # diagnóstico: cuántas veces cambió cada lado y por qué
+
+    def _motivo(self, k: str) -> None:
+        self.motivos[k] = self.motivos.get(k, 0) + 1
+
+    def update(self, levels: list[dict], px: float, now_ms: int, a=None, liqs=None, mag=None, absorcion=None,
+               oi_delta=None, min_strength: float = NK_MIN) -> dict | None:
+        """a: arrays 1m (o función que los devuelve, para no copiarlos cada segundo). Devuelve la vista con px actual."""
+        bar = int(now_ms // self.bar_ms)
+        if levels and px == px and (bar != self.bar or self.out is None):
+            self.bar = bar
+            self._recalc(levels, px, int(now_ms), a() if callable(a) else a, liqs, mag, absorcion, oi_delta, min_strength)
+        return self.view(px)
+
+    def _hold(self, slot: str, f: tuple | None, ref: float, now: int, hh, ll, score, a) -> None:
+        """Aplica las reglas (a) ruptura con cierre 5m, (b) rival >= ratio, (c) inactivo >= idle_ms a un hueco."""
+        h, m = self.held.get(slot), self.meta.get(slot, {})
+        if h is not None:
+            p = h["precio"]
+            if hh.size and ((ll <= p * (1 + NK_TOUCH_PCT)) & (hh >= p * (1 - NK_TOUCH_PCT))).any():
+                m["t_touch"] = now
+            sc = score(p)
+            if sc is not None:
+                m["score"] = sc
+            differs = f is not None and abs(f[1] / p - 1) >= CONF_PCT
+            role = h["tipo"]
+            if (role == "soporte" and ref < p * (1 - NK_BREAK_PCT)) or (role == "resistencia" and ref > p * (1 + NK_BREAK_PCT)):
+                self.broken[p] = h.get("tipo_orig") if h.get("roto") else role
+                self._motivo(f"{slot}:ruptura")
+                h = None
+            elif differs and f[-1 if slot == "clave" else 0] >= self.ratio * m.get("score", 0.0):
+                self._motivo(f"{slot}:rival")
+                h = None
+            elif differs and now - m.get("t_touch", now) >= self.idle_ms:
+                self._motivo(f"{slot}:inactivo")
+                h = None
+        if h is None and f is not None:
+            h = _nk_pack(f, ref, a)
+            orig = next((s for q, s in self.broken.items() if abs(q / f[1] - 1) < CONF_PCT and s != h["tipo"]), None)
+            if orig:                                        # nivel roto que ahora cumple el rol contrario
+                h["roto"], h["tipo_orig"] = True, orig
+            h["nivel"] = 1 if slot == "clave" else 2
+            m = {"score": f[-1 if slot == "clave" else 0], "t_touch": now, "desde": now}
+        self.held[slot], self.meta[slot] = h, m
+
+    def _recalc(self, levels, px, now, a, liqs, mag, absorcion, oi_delta, min_strength) -> None:
+        bar_start = int(now // self.bar_ms) * self.bar_ms
+        c5, hh, ll = _closed_5m(a, bar_start, self.t_last)
+        self.t_last = bar_start
+        ref = c5 if c5 is not None else px
+        cands = _nk_cands(levels, ref, liqs, mag, absorcion, oi_delta)
+        fresh = _nk_pick(cands, ref, min_strength)
+        kc = [c for c in cands if c[0] >= min_strength and NK_NEAR_PCT <= abs(c[1] / ref - 1) <= NK_KEY_MAX_PCT]
+        fresh["clave"] = max(kc, key=lambda c: (round(c[-1], 6), -abs(c[1] - ref))) if kc else None
+        for slot in ("soporte", "resistencia", "clave"):
+            idx = -1 if slot == "clave" else 0
+            self._hold(slot, fresh[slot], ref, now, hh, ll,
+                       lambda p, i=idx: max([c[i] for c in cands if abs(c[1] / p - 1) < CONF_PCT], default=None), a)
+        self.broken = {q: s for q, s in self.broken.items() if abs(q / ref - 1) <= 0.03}
+        k = self.held.get("clave")
+        self.out = {"nivel_clave": k, "soporte": self.held["soporte"], "resistencia": self.held["resistencia"],
+                    "t_calc": now, "t_desde": self.meta["clave"].get("desde") if k else None}
+
+    def view(self, px: float) -> dict | None:
+        if self.out is None:
+            return None
+        out = dict(self.out)
+        for k in ("nivel_clave", "soporte", "resistencia"):
+            v = out.get(k)
+            if not v:
+                continue
+            v = dict(v)
+            p = v["precio"]
+            v["distancia_pct"] = round((p / px - 1) * 100, 3) if px == px and px else v.get("distancia_pct")
+            if px == px and px:
+                v["cerca"] = abs(p / px - 1) <= NK_NEAR_PCT
+                v["dentro_zona"] = abs(p / px - 1) <= NK_ZONA_PCT
+            v["texto"] = nk_texto(v)
+            out[k] = v
+        return out

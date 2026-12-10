@@ -283,6 +283,7 @@ class Engine:
             self._bias_tick(now)
             self._orderflow_tick(now)
             self._micro_tick(now)
+            self._trend_tick(now)
         except Exception:  # noqa: BLE001 — contexto informativo: nunca debe romper el ciclo
             import logging
             logging.getLogger("btcintel.engine").exception("error en contexto")
@@ -388,6 +389,20 @@ class Engine:
         ab = (self.orderflow or {}).get("absorcion") or []
         a = self.series[60_000].arrays(last=1500)
         self.micro = self.micro_tr.update(a, now, [{"precio": z["precio"]} for z in ab], list(self.liq_real)[-2000:])
+
+    def _trend_tick(self, now: int) -> None:
+        """snapshot.tendencia_linea: trendlines.TrendTracker, solo al cerrar cada vela 5m (histéresis dentro del tracker).
+        Guía visual: sin ventaja comprobada salvo lo que diga btcintel/validated/trendlines.json (docs/research/trendlines.md)."""
+        from . import trendlines as tl
+        a = self.series[300_000].arrays(last=400)
+        ok = a["t"] + 300_000 <= now
+        if not ok.any() or int(a["t"][ok][-1]) == self.__dict__.get("_tl_bar"):
+            return
+        self._tl_bar = int(a["t"][ok][-1])
+        tr = self.__dict__.get("_tl_tr") or tl.TrendTracker()
+        self._tl_tr = tr
+        out = tr.update(a["t"][ok], a["h"][ok], a["l"][ok], a["c"][ok], self._sigma_pp(now, 15))
+        self._tl = {**out, "estadistica": tl.estadistica()} if out else None
 
     def _orderflow_tick(self, now: int) -> None:
         """Features de flujo al cerrar cada vela de 1m (barato); snapshot["orderflow"]."""
@@ -504,6 +519,12 @@ class Engine:
             return None
         return {"p_obj1": round(t["obj1"]["prob"] * 100), "p_stop": round(t["stop"]["prob"] * 100), "horizonte": "1h", "calibrado": True}
 
+    def _velas_cerradas(self, now: int, n: int = 1500) -> dict:
+        """Velas 1m CERRADAS (t,o,h,l,c) para la guarda de impulso de analizar (docs/research/guarda_impulso.md)."""
+        a = self.series[60_000].arrays(last=n + 1)
+        ok = a["t"] + 60_000 <= now
+        return {k: a[k][ok] for k in ("t", "o", "h", "l", "c")}
+
     def _sigma_pp(self, now: int, horizonte_min: int) -> float | None:
         """sigma del horizonte de primer_paso (HAR de su tabla, sin factor conformal; NO rangecast) con velas 1m cerradas."""
         from . import primer_paso as pp
@@ -529,7 +550,7 @@ class Engine:
         plan = az.analizar(float(self.price), self.direction, self.orderflow, self.micro, self._atr5(now),
                            2 * (self.cfg.fee_bps + self.cfg.slippage_bps), up, dn, self.auto_size,
                            (lambda tp1, st: self._prob_rango(now, tp1, st)), now, self._fb_pesos(),
-                           sigma_fn=lambda h: self._sigma_pp(now, h))
+                           sigma_fn=lambda h: self._sigma_pp(now, h), velas=self._velas_cerradas(now))
         if plan.get("disponible"):
             plan["recorrido"] = sem
             if sem and sem.get("color") == "rojo":
@@ -665,15 +686,18 @@ class Engine:
             self._record_ctx(now)
 
     def _nivel_clave_tick(self, now: int, px: float) -> None:
-        """snapshot.contexto.nivel_clave: se recalcula al cerrar cada vela de 15m; entre cierres solo se actualiza distancia/roto."""
-        bar = now // 900_000
-        if self._ctx_levels and px == px and (bar != self._nk_bar or self._nk is None):
-            self._nk_bar = bar
+        """snapshot.contexto.nivel_clave: lv.NivelClaveTracker recalcula solo al cerrar cada vela de 5m, con histéresis
+        (se mantiene hasta ruptura con cierre 5m, rival +30 % o 60 min sin tocarlo); entre cierres solo distancia/cerca."""
+        tr = self.__dict__.get("_nk_tr")
+        if tr is None:
+            tr = self._nk_tr = lv.NivelClaveTracker()
+        t = None
+        if self._ctx_levels and px == px:
             of = self.orderflow or {}
-            self._nk = lv.nivel_clave(self._ctx_levels["levels"], px, now, self.series[60_000].arrays(), list(self.liqs)[-100:],
-                                      self._ctx_mag, of.get("absorcion"), of.get("oi_delta"))
-        if self._nk is not None:
-            t = lv.nivel_clave_tick(self._nk, px)
+            t = tr.update(self._ctx_levels["levels"], px, now, lambda: self.series[60_000].arrays(), list(self.liqs)[-100:],
+                          self._ctx_mag, of.get("absorcion"), of.get("oi_delta"))
+            self._nk = tr.out
+        if t is not None:
             self.ctx["nivel_clave"] = t["nivel_clave"]
             self.ctx["soporte"], self.ctx["resistencia"] = t["soporte"], t["resistencia"]
 
@@ -883,7 +907,7 @@ class Engine:
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
-            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now), "automejora": self.automejora_vista(),
+            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now), "automejora": self.automejora_vista(), "tendencia_linea": self.__dict__.get("_tl"),
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 

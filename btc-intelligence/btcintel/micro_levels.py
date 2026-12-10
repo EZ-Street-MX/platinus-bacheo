@@ -185,17 +185,83 @@ def compute_tf(tf: str, a1: dict, now_ms: int, absorb=None, liqs=None) -> list[d
     return sorted(out, key=lambda x: x["desde"])
 
 
+HOLD_RATIO = 1.3          # una zona nueva que se solapa debe tener fuerza >= 30 % mayor para reemplazar a la mostrada
+HOLD_MIN_DELTA = 0.1      # ... y al menos +0.1 absoluto (fuerzas bajas: 0.30 -> 0.39 no es "claramente mayor")
+HOLD_IDLE_MS = 3_600_000  # >= 60 min sin tocarla y ausente del recalculo: se retira
+BREAK_BUF = 0.25          # ruptura = cierre 5m mas alla del borde en >= 25 % del ancho de la zona (no un roce)
+BAR_MS = 300_000          # ambas temporalidades se recalculan solo al cierre de cada vela de 5m
+
+
+def _overlap(x: dict, y: dict) -> bool:
+    return not (x["desde"] >= y["hasta"] or x["hasta"] <= y["desde"])
+
+
+def hold_zones(held: list[dict], fresh: list[dict], c5: float | None, hh, ll, now: int, t_touch: dict,
+               ratio: float = HOLD_RATIO, idle_ms: int = HOLD_IDLE_MS, per_side: int = 3,
+               min_delta: float = HOLD_MIN_DELTA) -> list[dict]:
+    """Histeresis: una zona mostrada se mantiene hasta que (a) un cierre 5m la rompa (soporte: cierre < desde; resistencia:
+    cierre > hasta), (b) una zona nueva DISTINTA (se solapa pero su centro cae fuera; si cae dentro es la misma zona
+    re-detectada y se conserva la mostrada) tenga fuerza >= ratio x la suya (y >= +min_delta), o (c) lleve
+    >= idle_ms sin tocarse y ya no aparezca en el recalculo. Los huecos (max per_side por lado) se llenan con zonas nuevas sin
+    solape, la mas cercana primero, pero NUNCA entre el precio y la zona mantenida mas cercana de ese lado (el piso/techo
+    visible solo cambia por a/b/c). t_touch: {(desde, hasta): ms del ultimo toque}, se actualiza in situ."""
+    kept: list[dict] = []
+    for z in held:
+        k = (z["desde"], z["hasta"])
+        if len(hh) and ((np.asarray(ll) <= z["hasta"]) & (np.asarray(hh) >= z["desde"])).any():
+            t_touch[k] = now
+        buf = BREAK_BUF * (z["hasta"] - z["desde"])
+        if c5 is not None and ((z["tipo"] == "soporte" and c5 < z["desde"] - buf) or (z["tipo"] == "resistencia" and c5 > z["hasta"] + buf)):
+            continue
+        riv = [y for y in fresh if _overlap(y, z)]
+        otra = [y for y in riv if not z["desde"] <= (y["desde"] + y["hasta"]) / 2 <= z["hasta"]]   # centro dentro = misma zona
+        if any(y["fuerza"] >= max(ratio * z["fuerza"], z["fuerza"] + min_delta) for y in otra):
+            continue
+        if not riv and now - t_touch.get(k, now) >= idle_ms:
+            continue
+        kept.append(z)
+    ref = c5 if c5 is not None else 0.0
+    mid = lambda x: (x["desde"] + x["hasta"]) / 2                                          # noqa: E731
+    first = {}                                                 # zona mantenida mas cercana por lado
+    for z in kept:
+        if z["tipo"] not in first or abs(mid(z) - ref) < abs(mid(first[z["tipo"]]) - ref):
+            first[z["tipo"]] = z
+    for y in sorted(fresh, key=lambda x: abs(mid(x) - ref)):
+        if sum(z["tipo"] == y["tipo"] for z in kept) >= per_side or any(_overlap(y, z) for z in kept):
+            continue
+        f0 = first.get(y["tipo"])
+        if c5 is not None and f0 is not None and abs(mid(y) - ref) < abs(mid(f0) - ref):
+            continue
+        kept.append(y)
+        t_touch[(y["desde"], y["hasta"])] = now
+    keys = {(z["desde"], z["hasta"]) for z in kept}
+    for k in [k for k in t_touch if k not in keys]:
+        del t_touch[k]
+    return sorted(kept, key=lambda x: x["desde"])
+
+
 class MicroTracker:
-    """Recalcula una temporalidad solo al cerrar su vela (1m cada minuto, 5m cada 5 min), no por tick."""
+    """Zonas 1m y 5m ESTABLES: ambas se recalculan solo al cerrar cada vela de 5m (no por tick ni por minuto) y se filtran
+    con histeresis (hold_zones). Medicion antes/despues de cambios por hora: docs/research/niveles_v2.md."""
 
     def __init__(self) -> None:
-        self.keys: dict[str, int] = {}
+        self.key: int | None = None
+        self.t_last: int | None = None
         self.zones: dict[str, list] = {"1m": [], "5m": []}
+        self.touch: dict[str, dict] = {"1m": {}, "5m": {}}
 
     def update(self, a1: dict, now_ms: int, absorb=None, liqs=None) -> dict:
-        for tf, m in TF_MIN.items():
-            key = int(now_ms // (m * MIN_MS))
-            if self.keys.get(tf) != key:
-                self.keys[tf] = key
-                self.zones[tf] = compute_tf(tf, a1, now_ms, absorb, liqs)
+        key = int(now_ms // BAR_MS)
+        if self.key != key:
+            self.key = key
+            start = key * BAR_MS
+            t = np.asarray(a1["t"], float)
+            ok = t + MIN_MS <= start
+            c5 = float(np.asarray(a1["c"], float)[ok][-1]) if ok.any() else None
+            m = ok & (t >= (self.t_last if self.t_last is not None else start - BAR_MS))
+            hh, ll = np.asarray(a1["h"], float)[m], np.asarray(a1["l"], float)[m]
+            self.t_last = start
+            for tf in TF_MIN:
+                fresh = compute_tf(tf, a1, now_ms, absorb, liqs)
+                self.zones[tf] = hold_zones(self.zones[tf], fresh, c5, hh, ll, int(now_ms), self.touch[tf])
         return dict(self.zones)

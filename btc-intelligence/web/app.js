@@ -51,13 +51,13 @@ const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles"], ["mypos", "Mi operación (entrada, stop, objetivo)"], ["key", "Piso o techo más importante"], ["micro", "Piso y techo cercanos"],
       ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"]]],
-    ["Niveles", [["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable en 1 hora (2 líneas punteadas)"], ["range", "Rango probable (abanico de precio)"],
+    ["Niveles", [["trend", "Línea de tendencia y canal (guía visual)"], ["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable en 1 hora (2 líneas punteadas)"], ["range", "Rango probable (abanico de precio)"],
       ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, trend: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -219,17 +219,15 @@ function microShown() {   // zonas 1-5m a dibujar: las más cercanas arriba y ab
   if (!z || !z.length || !["1m", "5m"].includes(state.tf)) return [];
   if (LY.get("microAll")) return z;
   if (!LY.get("micro") || !px) return [];
-  const dist = (x) => (px >= x.desde && px <= x.hasta ? 0 : px > x.hasta ? px - x.hasta : x.desde - px), mid = (x) => (x.desde + x.hasta) / 2;
-  const below = z.filter((x) => mid(x) <= px).sort((a, b) => dist(a) - dist(b))[0], above = z.filter((x) => mid(x) > px).sort((a, b) => dist(a) - dist(b))[0];
+  // rol del servidor (MicroTracker, cambia solo al cierre 5m): piso = soporte más alto, techo = resistencia más baja (no parpadea con cada tick)
+  const below = z.filter((x) => x.tipo === "soporte").sort((a, b) => b.hasta - a.hasta)[0], above = z.filter((x) => x.tipo === "resistencia").sort((a, b) => a.desde - b.desde)[0];
   return [below, above].filter(Boolean);
 }
-/* piso/techo según dónde está el precio AHORA (el servidor puede traer el tipo de hace unos segundos); "cruzado" solo si el precio quedó del lado contrario */
-function nkInfo(k, px) {
-  if (!px) return { tipo: k.tipo, cruzado: !!k.roto };
-  return { tipo: k.precio > px ? "resistencia" : "soporte", cruzado: (k.tipo === "soporte" && px < k.precio) || (k.tipo === "resistencia" && px > k.precio) };
-}
-/* nombre del nivel: por posición respecto al precio; si se cruzó, conserva su rol original: "Piso roto" / "Techo roto" */
-const nkName = (k, nk) => (nk.cruzado ? (k.tipo === "soporte" ? "Piso roto" : "Techo roto") : nk.tipo === "soporte" ? "Piso" : "Techo");
+/* rol y "roto" vienen del servidor (NivelClaveTracker): solo cambian al cierre de vela 5m, no con cada tick (antes parpadeaba) */
+function nkInfo(k, px) { return { tipo: k.tipo, cruzado: !!k.roto }; }   // eslint-disable-line no-unused-vars
+/* nombre del nivel: si se rompió con cierre 5m conserva su rol original: "Piso roto" / "Techo roto" */
+const nkName = (k, nk) => (nk.cruzado ? ((k.tipo_orig || (k.tipo === "soporte" ? "resistencia" : "soporte")) === "soporte" ? "Piso roto" : "Techo roto") : nk.tipo === "soporte" ? "Piso" : "Techo");
+const nkStat = (k) => (k.estadistica && k.estadistica.texto ? ` · ${k.estadistica.texto} (n=${k.estadistica.n})` : "");   // solo si está validado (niveles_v2)
 function rebuildLines() {
   const lp = window.levelPrim; if (!lp) return;
   const it = [], snap = state.snap, c = snap?.contexto, px = snap?.price, zs = microShown(), tol = px ? px * 0.0004 : 0;
@@ -239,7 +237,7 @@ function rebuildLines() {
   const nk = k && nkInfo(k, px);
   if (LY.get("key") && k && !inZone(k.precio) && !zs.some((z) => ((z.desde + z.hasta) / 2 <= px) === (nk.tipo === "soporte"))) {   // si ya hay zona dibujada de ese lado (o la clave está dentro de una), no se repite: 1 piso + 1 techo
     const rz = (k.razones || []).join(" + ");
-    it.push({ price: k.precio, color: `rgba(${NK_COL[nk.tipo]},.8)`, w: 3, dash: nk.cruzado ? [5, 4] : [], label: nkName(k, nk), pr: 80, tip: `${nkName(k, nk)} importante${nk.cruzado ? " (el precio ya lo cruzó)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}` });
+    it.push({ price: k.precio, color: `rgba(${NK_COL[nk.tipo]},.8)`, w: 3, dash: nk.cruzado ? [5, 4] : [], label: nkName(k, nk), pr: 80, tip: `${nkName(k, nk)} importante${nk.cruzado ? " (el precio ya lo cruzó)" : ""} ${f0(k.precio)}${rz ? " · " + rz : ""}${nkStat(k)}` });
   }
   const p = state.advice && state.advice.plan;
   if (LY.get("plan") && p && ["LONG", "SHORT", "VIGILAR"].includes(state.advice.action)) {
@@ -269,7 +267,7 @@ function renderNivelClave(c) {
   el.hidden = false;
   el.className = `hero-key ${nk.tipo}${k.cerca ? " near" : ""}${nk.cruzado ? " broke" : ""}`;
   const tx = k.texto ? String(k.texto).replace(/-(?=\d)/g, "−") : `(${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} %)${nk.cruzado ? " · el precio ya lo cruzó" : ""}`;   // texto coherente del servidor
-  el.textContent = `${nkName(k, nk)} importante: $${fmt(k.precio, 0)} · ${tx}${rz ? " · " + rz : ""}${k.cerca && !nk.cruzado ? " · ¡cerca!" : ""}`;
+  el.textContent = `${nkName(k, nk)} importante: $${fmt(k.precio, 0)} · ${tx}${rz ? " · " + rz : ""}${k.cerca && !nk.cruzado ? " · ¡cerca!" : ""}${nkStat(k)}`;
 }
 
 /* ---- aprendizaje (snapshot.aprendizaje): conteos reales de aciertos, sin porcentajes inventados ---- */
@@ -723,7 +721,7 @@ predPaint(); predStats();
 
 /* ---------------- "Analizar ahora": plan concreto 1m/5m calculado al pulsar (POST /api/analizar); queda fijo hasta nueva pulsación ---------------- */
 const plan = { data: null, sig: "", busy: false };
-const PL_ESTADO = { esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Ganancia 1 alcanzada", obj2: "Ganancia 2 alcanzada",
+const PL_ESTADO = { invalidado: "Plan invalidado: se rompió su nivel", caducado: "Plan caducado", esperando: "Esperando que el precio llegue a la entrada", abierto: "Entrada tocada: plan en curso", obj1: "Ganancia 1 alcanzada", obj2: "Ganancia 2 alcanzada",
   stop: "Plan anterior: el precio tocó el stop", cancelado: "Plan anterior cancelado (se activó el otro lado)" };
 const planSig = (p) => `${p.id}|${(p.escenarios || []).map((e) => e.estado).join(",")}`;
 function planBoxes(p) {
@@ -799,7 +797,7 @@ function planRender() {
   btn.textContent = plan.busy ? "Analizando…" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
   $("planHint").hidden = !!p;
   if (!p) { el.hidden = true; return; }
-  const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2"].includes(e.estado));
+  const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2", "invalidado", "caducado"].includes(e.estado));
   const hora = new Date(p.t).toTimeString().slice(0, 8), fc = "";
   const v = p.vale_motivo ? ["bad", "No vale la pena (mercado lento)"] : ({ ok: ["ok", "Vale la pena"], mid: ["mid", "Justo"], bad: ["bad", "No vale la pena"] })[(VALE[p.vale] || VALE.no)[0]];
   const best = p.escenarios.reduce((a, b) => (b.rr1 > a.rr1 ? b : a)), rrb = best.rr1, fz = p.modo === "condicional" ? "sin dirección clara" : p.fuerza, bu = best.tamano && best.tamano.ok ? best.tamano : null;
@@ -821,7 +819,7 @@ function planRender() {
       <span class="chip">Confianza: <b>${esc(fz)}</b></span></div>
     <p class="pc-gp">${gp}</p>
     ${ptTxt}
-    <div class="pc-state">${esc(fin ? PL_ESTADO[fin.estado] + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>
+    <div class="pc-state">${esc(fin ? (PL_ESTADO[fin.estado] || fin.estado) + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>${p.aviso_estado ? `<div class="msg riesgo">${esc(p.aviso_estado)}</div>` : ""}
     <p class="pc-fuertes">${fuTxt}</p>
     <p class="pc-proy" id="planProy" hidden></p>
     ${planConf(best)}

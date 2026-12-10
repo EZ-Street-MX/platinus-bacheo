@@ -146,6 +146,15 @@ def resolver_lado(e: dict, a1: dict, t0: int, now: int, expira: int = EXPIRA_MS,
             if now >= t0 + expira and len(t) and t[-1] + 60_000 >= t0 + expira:
                 return {"resultado": "no_activado", "r_net": None, "mfe": None, "mae": None, "t_open": None, "t_res": now}
             return None
+    rr1, rr2 = e["rr1"], e["rr2"]
+    if trig is not None:                       # condicional: se entra al CIERRE que cruza el trigger, no al trigger (auditoría #39)
+        entry = float(c[i - 1])
+        risk = d * (entry - stop)
+        if risk <= 0:
+            return {"resultado": "no_activado", "r_net": None, "mfe": None, "mae": None, "t_open": None, "t_res": now}
+        cost = entry * (cost_bps if cost_bps is not None else float(e.get("costo_pct", 0.1)) * 100) / 1e4
+        rr1 = round((d * (tp1 - entry) - cost) / (risk + cost), 3)
+        rr2 = round((d * (tp2 - entry) - cost) / (risk + cost), 3)
     fin = t_open + expira
     mfe = mae = 0.0
     hit1 = False
@@ -156,17 +165,17 @@ def resolver_lado(e: dict, a1: dict, t0: int, now: int, expira: int = EXPIRA_MS,
         adv = d * ((l[j] if d > 0 else h[j]) - entry) / risk
         if d * (((l[j] if d > 0 else h[j])) - stop) <= 0:                  # stop primero
             mae = min(mae, adv)
-            return {"resultado": "g1" if hit1 else "stop", "r_net": (e["rr1"] if hit1 else -1.0), "mfe": round(mfe, 2),
+            return {"resultado": "g1" if hit1 else "stop", "r_net": (rr1 if hit1 else -1.0), "mfe": round(mfe, 2),
                     "mae": round(mae, 2), "t_open": t_open, "t_res": int(t[j])}
         mfe, mae = max(mfe, fav), min(mae, adv)
         if d * ((h[j] if d > 0 else l[j]) - tp2) >= 0:
-            return {"resultado": "g2", "r_net": e["rr2"], "mfe": round(mfe, 2), "mae": round(mae, 2), "t_open": t_open, "t_res": int(t[j])}
+            return {"resultado": "g2", "r_net": rr2, "mfe": round(mfe, 2), "mae": round(mae, 2), "t_open": t_open, "t_res": int(t[j])}
         if d * ((h[j] if d > 0 else l[j]) - tp1) >= 0:
             hit1 = True
     if now < fin or (len(t) and t[-1] + 60_000 < fin):
         return None
     if hit1:
-        return {"resultado": "g1", "r_net": e["rr1"], "mfe": round(mfe, 2), "mae": round(mae, 2), "t_open": t_open, "t_res": int(fin)}
+        return {"resultado": "g1", "r_net": rr1, "mfe": round(mfe, 2), "mae": round(mae, 2), "t_open": t_open, "t_res": int(fin)}
     k = int(np.searchsorted(t, fin)) - 1
     r = (d * (float(c[k]) - entry) - cost) / (risk + cost)
     return {"resultado": "expiro", "r_net": round(float(r), 3), "mfe": round(mfe, 2), "mae": round(mae, 2), "t_open": t_open, "t_res": int(fin)}

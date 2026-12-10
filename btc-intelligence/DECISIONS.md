@@ -162,3 +162,19 @@
     mejor H6 h15 56.1 %, AUC 0.535) pero bruto ≤ +0.0087 %/op vs 0.12 % taker (R neta −0.53..−1.17; maker −0.16..−0.38). BSS ≤ 0.34 %.
     Holdout 2026-06..11 NO abierto (sigue intacto). No se crea `btcintel/direccion_micro.py`. Código `btcintel/research/micro_bt.py`
     (`--fase dev|final`; `final` se niega si nada pasó dev). Reutilizable: añadir rasgos en `rasgos()` con nuevo pre-registro.
+41. **Niveles estables + estadística por tipo** (docs/research/niveles_v2.md, 2026-12-10). (1) `levels.NivelClaveTracker` (motor
+    `_nivel_clave_tick`) y `micro_levels.MicroTracker/hold_zones`: recálculo solo al cierre 5m; se mantiene el mostrado hasta ruptura
+    con cierre 5m, rival ≥ 1.3× o ≥ 60 min sin tocar; nivel clave elegido entre 0.15-1 % por puntuación sin tope. Medido (BTC 14 d):
+    nivel clave 27 → 1.1 cambios/h (≤ 2 en 94 % de horas); zonas micro por rol del servidor ~1.6/h por línea. Web: `nkInfo` usa rol/roto
+    del servidor. **Pendiente desarrollador**: `microShown` debe elegir por `tipo` (piso = soporte de mayor `hasta`), hoy ~21/h.
+    (2) 10 tipos × 4 propiedades (imán, pausa, continuación, reacción) vs nivel aleatorio emparejado, Bonferroni 0.00125, holdout
+    2026-06..11: solo **máx/mín semana · continuación** pasa (1.20×, IC95 1.08-1.34, n 416) → +0.15 y campo `estadistica` desde
+    `btcintel/validated/niveles_v2.json` (regenerar: `python3 -m btcintel.research.levels_v2 --write`). Imán/pausa: negativos.
+42. **Línea de tendencia en tiempo real = guía visual, sin ventaja** (docs/research/trendlines.md, 2026-12-10). `btcintel/trendlines.py`
+    (`linea_dominante` pura + `TrendTracker` con histéresis: recálculo solo al cierre 5m; reemplazo por ruptura con cierre > 0.5σ15
+    [`primer_paso.sigma_horizonte`], rival con ≥ toques+2 y puntaje ≥ 1.25×, o 12 h sin toque / > 6σ15). Real BTC 2021-2026:
+    0.46 cambios/h, duración mediana 1.5 h. (a) toque, (b) rebote, (c) continuación tras ruptura vs control de misma geometría desplazada
+    1-7 d (Bonferroni 0.0167): **0 pasan dev** (difs −0.2/−1.1/−1.3 pp); holdout NO abierto. Motor `_trend_tick` → `snapshot.tendencia_linea`
+    (+`estadistica` desde `btcintel/validated/trendlines.json`); web `web/js/trend.js`, capa `trend` (grupo Niveles, encendida).
+    **Para el desarrollador**: solo poner cifras en `validadas` si una nueva definición pasa dev Y holdout con su propio pre-registro.
+

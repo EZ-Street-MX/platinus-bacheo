@@ -103,13 +103,70 @@ def test_nivel_clave_roto_cambia_rol():
 def test_nivel_clave_estable_en_engine():
     from btcintel.engine import Engine
     e = Engine.__new__(Engine)
-    e._ctx_levels = {"levels": [_lv(59_800, 0.7)]}; e._nk = None; e._nk_bar = -1
+    e._ctx_levels = {"levels": [_lv(59_800, 0.7)]}; e._nk = None
     e.orderflow = None; e._ctx_mag = None; e.liqs = []; e.ctx = {}
     e.series = {60_000: type("S", (), {"arrays": lambda s: {"h": [], "l": []}})()}
     e._nivel_clave_tick(1_000_000, 60_000.0)
     first = e._nk
-    e._ctx_levels = {"levels": [_lv(59_900, 0.9)]}
-    e._nivel_clave_tick(1_000_000 + 60_000, 60_000.0)      # misma vela de 15m: no recalcula
+    e._ctx_levels = {"levels": [_lv(59_900, 0.95)]}
+    e._nivel_clave_tick(1_000_000 + 60_000, 60_000.0)      # misma vela de 5m: no recalcula
     assert e._nk is first and e.ctx["nivel_clave"]["precio"] == 59_800
-    e._nivel_clave_tick(1_000_000 + 900_000, 60_000.0)     # nueva vela: recalcula
+    e._nivel_clave_tick(1_200_000, 60_000.0)               # nueva vela 5m y rival >= +30 %: cambia
     assert e.ctx["nivel_clave"]["precio"] == 59_900
+
+
+def _a1(t0, closes):
+    c = np.asarray(closes, float)
+    return {"t": t0 + np.arange(len(c)) * 60_000.0, "o": c, "h": c + 1, "l": c - 1, "c": c, "v": np.ones(len(c))}
+
+
+def test_tracker_histeresis_rival_debil_no_cambia():
+    tr = L.NivelClaveTracker()
+    t0 = 300_000 * 1000
+    a = _a1(t0 - 600_000, [60_000.0] * 10)
+    r = tr.update([_lv(59_800, 0.7)], 60_000, t0, a)
+    assert r["nivel_clave"]["precio"] == 59_800
+    r = tr.update([_lv(59_800, 0.7), _lv(59_900, 0.85)], 60_000, t0 + 300_000, a)   # 0.85 < 1.3 x 0.7
+    assert r["nivel_clave"]["precio"] == 59_800
+    r = tr.update([_lv(59_800, 0.7), _lv(59_900, 0.85)], 60_050, t0 + 310_000, a)   # por tick: solo distancia
+    assert r["nivel_clave"]["precio"] == 59_800 and r["nivel_clave"]["distancia_pct"] < -0.4
+
+
+def test_tracker_ruptura_solo_con_cierre_5m_y_cambio_de_rol():
+    tr = L.NivelClaveTracker()
+    t0 = 300_000 * 1000
+    lv = [_lv(59_800, 0.7), _lv(60_300, 0.6)]
+    tr.update(lv, 60_000, t0, _a1(t0 - 600_000, [60_000.0] * 10))
+    r = tr.update(lv, 59_700, t0 + 30_000, _a1(t0 - 600_000, [60_000.0] * 10))     # tick bajo el nivel: NO roto
+    assert r["soporte"]["precio"] == 59_800 and not r["soporte"]["roto"]
+    a = _a1(t0 - 600_000, [60_000.0] * 10 + [59_700.0] * 5)                           # cierre 5m bajo el soporte
+    r = tr.update(lv, 59_700, t0 + 300_000, a)
+    k = r["nivel_clave"]
+    assert k["precio"] == 59_800 and k["roto"] and k["tipo"] == "resistencia" and k["tipo_orig"] == "soporte"
+    assert "soporte perdido, ahora resistencia" in k["texto"]
+    assert r["resistencia"]["precio"] == 60_300            # la resistencia mostrada no se desplaza (histéresis)
+    assert r["soporte"] is None or r["soporte"]["precio"] != 59_800
+
+
+def test_tracker_expira_tras_60_min_sin_tocar():
+    tr = L.NivelClaveTracker()
+    t0 = 300_000 * 1000
+    a = _a1(t0 - 600_000, [60_000.0] * 10)
+    tr.update([_lv(59_500, 0.7)], 60_000, t0, a)
+    lv = [_lv(59_500, 0.7), _lv(59_800, 0.75)]
+    for k in range(1, 12):                                                           # 55 min: se mantiene
+        assert tr.update(lv, 60_000, t0 + k * 300_000, a)["soporte"]["precio"] == 59_500
+    assert tr.update(lv, 60_000, t0 + 12 * 300_000, a)["soporte"]["precio"] == 59_800  # 60 min sin tocar
+
+
+def test_estadistica_solo_si_validado(monkeypatch):
+    lv = [{"price": 59_800.0, "kind": "high", "strength": 0.6, "label": "Máx semana"}]
+    monkeypatch.setattr(L, "NK_STATS", {})
+    k = L.nivel_clave(lv, 60_000, 0)["nivel_clave"]
+    assert "estadistica" not in k and k["fuerza"] == 0.6
+    st = {"propiedad": "continuación", "texto": "sigue 1.20× más", "n": 416, "ic": [1.08, 1.34], "peso": 0.15}
+    monkeypatch.setattr(L, "NK_STATS", {"max_min_semana": st})
+    k = L.nivel_clave(lv, 60_000, 0)["nivel_clave"]
+    assert k["estadistica"]["texto"] == "sigue 1.20× más" and k["estadistica"]["n"] == 416 and k["fuerza"] == 0.75
+    assert L.nk_tipo("Máx día ant", "high") == "max_min_dia_ant" and L.nk_tipo("Apertura semana", "open") == "apertura_semana"
+    assert L.nk_tipo("VWAP día", "vwap") is None

@@ -157,3 +157,82 @@ def test_prob_tp1_caduca_con_sigma_vieja():
     e = {"dir": 1, "tp1": 100_300.0, "tp2": 100_600.0, "stop": 99_800.0, "costo_pct": 0.01, "sigma_h": 0.003,
          "sigma_t": 1_000_000, "prob_tp1": {"horizonte_min": 60}}
     assert az.desde_aqui(e, PX, now_ms=1_000_000 + 61 * 60_000)["prob_tp1"] is None
+
+
+# ---- guarda "cuchillo / impulso en contra" (docs/research/guarda_impulso.md) ----
+import math  # noqa: E402
+
+PISO = 49_464.0
+
+
+def velas_caso(desde=50_400.0, hasta=49_200.0, n=1500, n_caida=90, ruido=15.0):
+    """Captura del usuario: lateral ~50.400 y caída a cuchillo de 90 min (velas 5m rojas seguidas) hasta 49.200, perdiendo el piso 49.464."""
+    t0 = 1_760_000_000_000 - 1_760_000_000_000 % 300_000
+    c = [desde + ruido * math.sin(i / 7.0) for i in range(n - n_caida)]
+    c += [desde + (hasta - desde) * (k + 1) / n_caida for k in range(n_caida)]
+    o = [c[0]] + c[:-1]
+    return {"t": [t0 + i * 60_000 for i in range(n)], "o": o, "h": [max(a, b) + 3 for a, b in zip(o, c)],
+            "l": [min(a, b) - 3 for a, b in zip(o, c)], "c": c}, t0 + n * 60_000
+
+
+def caso(sc, velas, now, px, **kw):
+    return az.analizar(px, {"score": sc, "reasons": ["tendencia 1h alcista"]}, {"score": sc, "razones": []}, None, 60.0, COST,
+                       extras_up=[(PISO, "nivel clave")], extras_dn=[(PISO, "nivel clave")], now_ms=now, velas=velas, **kw)
+
+
+@pytest.mark.parametrize("sigma_fn", [None, lambda h: 0.004])
+def test_caso_captura_cuchillo_no_long_a_mercado(sigma_fn):
+    v, now = velas_caso()
+    p = caso(0.6, v, now, 49_200.0, sigma_fn=sigma_fn)
+    assert p["modo"] == "condicional" and p["dir"] == 0, "con caída fuerte y piso roto no hay entrada direccional"
+    assert not any(e["dir"] > 0 and e["tipo"] in ("mercado", "límite") for e in p["escenarios"])
+    g = p["guarda"]
+    assert g["activa"] and g["lado_bloqueado"] == "LONG"
+    assert any("cae con fuerza" in m for m in g["motivos"]) and any("rompió el piso $49,464" in m for m in g["motivos"])
+    lg = next(e for e in p["escenarios"] if e["dir"] > 0)
+    assert lg["trigger"] == PISO and "49,464" in lg["condicion"], "long solo si recupera el piso perdido con cierre 5m"
+    assert "no compres todavía" in p["frase"] and p["frase"].startswith("Cae con fuerza")
+    for e in p["escenarios"]:
+        assert e["dir"] * (e["entry"] - e["stop"]) > 0 and e["rr1"] > 0
+    assert p["impulso"]["z"][90] <= -az.IMP_K and p["impulso"]["roto_abajo"] == PISO
+
+
+def test_espejo_subida_fuerte_no_short():
+    v, now = velas_caso(desde=49_200.0, hasta=50_400.0)
+    p = az.analizar(50_400.0, {"score": -0.6}, {"score": -0.6, "razones": []}, None, 60.0, COST,
+                    extras_up=[(49_900.0, "nivel clave")], extras_dn=[(49_900.0, "nivel clave")], now_ms=now, velas=v,
+                    sigma_fn=lambda h: 0.004)
+    assert p["modo"] == "condicional" and p["guarda"]["lado_bloqueado"] == "SHORT" and "no vendas todavía" in p["frase"]
+    sh = next(e for e in p["escenarios"] if e["dir"] < 0)
+    assert sh["trigger"] == 49_900.0
+
+
+def test_guarda_no_estorba_a_favor_ni_en_calma():
+    v, now = velas_caso()
+    p = caso(-0.6, v, now, 49_200.0, sigma_fn=lambda h: 0.004)        # SHORT a favor de la caída: sin guarda
+    assert p["modo"] == "direccional" and p["dir"] == -1 and "guarda" not in p
+    v2, now2 = velas_caso(hasta=50_390.0)                              # sin caída: LONG normal
+    q = az.analizar(50_390.0, {"score": 0.6}, {"score": 0.6, "razones": []}, None, 60.0, COST, now_ms=now2, velas=v2,
+                    sigma_fn=lambda h: 0.004)
+    assert q["modo"] == "direccional" and q["dir"] == 1 and "guarda" not in q
+    assert run(0.6)["modo"] == "direccional"                           # sin velas: comportamiento previo
+
+
+def test_seguir_invalida_si_rompe_soporte_y_avisa():
+    z = {"5m": [{**Z["5m"][0], "desde": 99_850.0, "hasta": 99_980.0}], "1m": []}
+    p = run(0.5, z)                                                    # LONG a mercado apoyado en la zona 99.850-99.980
+    e = p["escenarios"][0]
+    assert e["tipo"] == "mercado" and e["soporte"] == 99_850.0 and e["stop"] < 99_850.0
+    az.seguir(p, PX, close5=None, now_ms=2)
+    assert p["vigente"] and p["aviso_estado"] is None
+    az.seguir(p, 99_840.0, close5=99_845.0, now_ms=3)                 # cierre 5m bajo el soporte, aún sobre el stop
+    assert p["estado"] == "invalidado" and not p["vigente"] and "Analizar" in p["aviso_estado"]
+    q = run(0.5)
+    az.seguir(q, q["escenarios"][0]["stop"] - 1, now_ms=2)
+    assert q["estado"] == "stop" and not q["vigente"] and "stop" in q["aviso_estado"]
+
+
+def test_seguir_caduca():
+    p = run(0.0)
+    az.seguir(p, PX, close5=PX, now_ms=1 + (az.CADUCA_MIN + 1) * 60_000)
+    assert p["estado"] == "caducado" and not p["vigente"]

@@ -47,14 +47,29 @@ def test_roto_cambio_de_rol():
 
 def test_estable_hasta_cierre():
     a = _series(); tr = M.MicroTracker()
-    now = int(a["t"][-1]) + 60_000
+    now = (int(a["t"][-1]) + 60_000) // 300_000 * 300_000 + 300_000
     z1 = tr.update(a, now + 5_000)
     a2 = {k: v.copy() for k, v in a.items()}
-    a2["c"][-1] += 40; a2["h"][-1] += 40     # vela 1m aun abierta/ruido: mismo minuto -> sin recalculo
-    z2 = tr.update(a2, now + 40_000)
+    a2["c"][-1] += 40; a2["h"][-1] += 40     # ruido dentro de la misma vela 5m -> sin recalculo
+    z2 = tr.update(a2, now + 60_000)
     assert z1["1m"] is z2["1m"] and z1["5m"] is z2["5m"]
-    z3 = tr.update(a, now + 60_000)           # cierra otra vela 1m: 1m se recalcula
-    assert z3["1m"] is not z1["1m"]
+    z3 = tr.update(a, now + 300_000)          # cierra otra vela 5m: se recalcula (con histeresis)
+    assert z3["5m"] is not z1["5m"]
+
+
+def test_hold_zones_histeresis():
+    z = {"desde": 99_900.0, "hasta": 99_950.0, "tipo": "soporte", "fuerza": 0.5}
+    tt: dict = {}
+    held = M.hold_zones([], [z], 100_000.0, [], [], 0, tt)
+    rival = {"desde": 99_930.0, "hasta": 99_990.0, "tipo": "soporte", "fuerza": 0.6}
+    assert M.hold_zones(held, [rival], 100_000.0, [], [], 300_000, tt) == held          # 0.6 < 1.3 x 0.5
+    fuerte = dict(rival, fuerza=0.7)
+    assert M.hold_zones(held, [fuerte], 100_000.0, [], [], 600_000, tt) == [fuerte]    # >= +30 %
+    assert M.hold_zones(held, [], 99_800.0, [], [], 900_000, dict(tt)) == []           # cierre 5m bajo la zona: rota
+    tt2 = {(99_900.0, 99_950.0): 0}
+    assert M.hold_zones(held, [], 100_000.0, [], [], 3_600_000, tt2) == []             # 60 min sin tocar y ausente
+    tt3 = {(99_900.0, 99_950.0): 0}
+    assert M.hold_zones(held, [], 100_000.0, [99_960.0], [99_940.0], 3_600_000, tt3) == held   # tocada: se mantiene
 
 
 def test_causal():
