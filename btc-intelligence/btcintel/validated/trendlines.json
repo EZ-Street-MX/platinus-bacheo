@@ -1,0 +1,7 @@
+{
+ "fuente": "docs/research/trendlines.md (btcintel/research/trendlines_bt.py dev, BTCUSDT 2021-01..2026-05, 2026-12-10)",
+ "validadas": {},
+ "nota": "guía visual, sin ventaja comprobada",
+ "descriptivo": {"duracion_mediana_h": 1.5, "duracion_p25_h": 0.58, "duracion_p75_h": 2.92, "n_lineas": 21939, "cambios_por_hora": 0.46},
+ "holdout_abierto": false
+}
