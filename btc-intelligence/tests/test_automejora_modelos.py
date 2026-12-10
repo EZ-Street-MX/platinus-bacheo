@@ -52,7 +52,7 @@ def test_semaforo_y_primer_paso_sin_marca_valen_como_v1(tmp_path):
     for n in ("semaforo", "primer_paso"):
         _w(val / f"{n}.json", {"fecha": "2026-12-09", "simbolos": {"BTCUSDT": {}}})
         _w(tmp_path / "data" / f"{n}.json", {"fecha": "2026-12-10", "simbolos": {"BTCUSDT": {}, "X": {}}})
-        assert md.elegir(n, tmp_path, val)[1] == "data"
+        assert md.elegir(n, tmp_path, val)[1] == ("data" if md.FIT_VERSION[n] == 1 else "validado")   # primer_paso v2: sin marca = obsoleto
         _w(tmp_path / "data" / f"{n}.json", {"fecha": "2026-12-01", "simbolos": {"BTCUSDT": {}, "X": {}}})
         assert md.elegir(n, tmp_path, val)[1] == "validado"
 
@@ -95,7 +95,7 @@ def test_primer_paso_instala_lo_evaluado_y_vigila(tmp_path, serie):
     r = at._entrenar_primer_paso(d, {"BTCUSDT": a}, hold, 1_800_000_000.0, inicio_dias=30)
     assert r["reemplazado"], r["motivo"]
     inst = json.loads(d.archivo["primer_paso"].read_text())
-    assert inst["fit_version"] == 1 and inst["autotrain"]["vigilar"] and inst["autotrain"]["entrenado_hasta_ms"] < hold
+    assert inst["fit_version"] == md.FIT_VERSION["primer_paso"] and inst["autotrain"]["vigilar"] and inst["autotrain"]["entrenado_hasta_ms"] < hold
     h = inst["simbolos"]["BTCUSDT"]["H"]["60"]
     assert h["fiab_holdout"]["max_err_pp"] < 3.0 and "tercil_sigma_0" in h["err_estratos_holdout_pp"] and inst["simbolos"]["BTCUSDT"]["har"]["60"]["h"] == 12
     # lo instalado es lo evaluado: el mismo brier del holdout guardado se reproduce evaluando la tabla instalada

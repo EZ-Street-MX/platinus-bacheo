@@ -14,7 +14,7 @@ from pathlib import Path
 from .config import ROOT
 
 # Subir el número de un modelo invalida los locales hechos con un ajuste anterior (y el validado se regenera con la marca nueva).
-FIT_VERSION = {"rango": 2, "semaforo": 1, "primer_paso": 1}
+FIT_VERSION = {"rango": 2, "semaforo": 1, "primer_paso": 2}   # primer_paso 2: tabla v2 (rejilla 0.2-4, celdas)
 ARCHIVO = {"rango": "rangecast.json", "semaforo": "semaforo.json", "primer_paso": "primer_paso.json"}
 VALIDADOS = Path(__file__).parent / "validated"
 

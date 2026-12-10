@@ -88,3 +88,48 @@ Condicionantes, mejora relativa de Brier vs a1 (pool de H), p bootstrap bloques 
   el holdout). sigma debe venir de `primer_paso.sigma_horizonte` (HAR de la tabla, sin factor conformal), no de `rangecast`.
 - Descartes: a0 como probabilidad; (b); `rango_pronosticado` como entrada (otro pronosticador, no calibrado); horizontes fuera de
   15/60/240 y distancias fuera de 0.5-3 sigma_H (prob=None). No conectado a analizar.py ni a la web.
+
+## v2 (2026-12-09/10): auditoría 2 — fuga de selección de g, cobertura, fiabilidad completa
+Auditoría (fallos confirmados): (1) **fuga de selección**: `table_json` activaba g (`g.usar`) con p y estratos del HOLDOUT
+(`g_ok`); en BTC 60m la activó con 2.7 pp por estrato. → **Las cifras de g en el holdout 2025-12..2026-11 NO son independientes**
+(ese holdout quedó contaminado para g; para a1 sigue siéndolo). (2) **cobertura**: el stop por defecto de analizar (1 ATR 5m) da
+ATR5/sigma60 ≈ 0.34 (mediana) → k_stop < 0.5 → prob=None en 47.6 % de los planes simulados a 60 min (97 % con stop 1 ATR; 98 % a
+240 min). (3) `reliability` ocultaba bins con n < 1000. (4) en vivo el sigma sale de `har` (= `har_final`, ajuste < holdout), no del
+walk-forward con el que se calibró la tabla: ratio vivo/tabla 1.001 (p5-p95 0.995-1.008), calibración con sigma vivo 0.6-1.5 pp.
+
+Cambios pre-registrados ANTES de la corrida v2 (código `primer_paso_bt.py`, FIT_VERSION primer_paso = 2):
+- Rejilla K_GRID = 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 4 sigma_H (81 pares); interpolación verificada con K_INT = 0.25, 0.4, 1.25, 2.5.
+- Criterio por celda < 2 pp (antes 3 pp) en dev walk-forward Y en holdout; celda = tercil sigma (cortes del train) × bloque 4 h UTC.
+- `elegir_celdas`: la fuente de cada celda se elige SOLO con dev (g si err dev < 2 pp y Brier dev <= a1; si no a1 si err dev < 2;
+  si no None); el holdout solo confirma (< 2 pp, si no None), nunca elige. Sin hora_utc: tabla marginal si dev y holdout < 2 pp.
+- `reliability`: todos los bins con n, IC95 (bootstrap por semanas en evaluate; binomial iid si no hay grupos) y error máximo
+  sobre bins con n >= 200 (99 si ninguno). El autotrain sigue con nmin=500 en sus estratos de ~4 semanas.
+- Holdout nuevo: datos >= 2026-12-01 **sellados** (hoy solo 8 días diarios en data/hist; no se miraron). Evaluar g/celdas una sola
+  vez cuando haya >= 3 meses (desde 2027-03-01), con la tabla congelada de esta corrida.
+
+Resultados v2 (`dev` + `final`, ~10 min). Ambigüedad misma vela 1m: 0.14-0.15 % a 15m (k=0.2), <= 0.01 % a 60/240m.
+| Símbolo · H | a1 marginal err dev / holdout | Brier a0 / a1 holdout | celdas (de 18): g / a1 / None | interp. holdout (par máx / bins) |
+|---|---|---|---|---|
+| BTC 15m | 0.63 / 1.14 pp | 0.1342 / 0.1304 | 12 / 2 / 4 | 1.44 / 1.19 pp |
+| BTC 60m | 0.52 / 0.57 pp | 0.1325 / 0.1286 | 8 / 1 / 9 | 0.76 / 0.53 pp |
+| BTC 240m | 0.55 / 0.48 pp | 0.1335 / 0.1290 | 2 / 1 / 15 | 0.70 / 0.33 pp |
+| ETH 15m | **3.79** / 1.62 pp (marginal → None) | 0.1346 / 0.1313 | 8 / 0 / 10 | 2.05 / 1.45 pp |
+| ETH 60m | 0.37 / 0.59 pp | 0.1344 / 0.1309 | 8 / 3 / 7 | 0.98 / 0.50 pp |
+| ETH 240m | 0.42 / 1.24 pp | 0.1357 / 0.1317 | 4 / 1 / 13 | 1.66 / 1.06 pp |
+- Celdas rechazadas: la mayoría por el holdout con 2.0-3.8 pp; no es ruido: IC95 por semanas de ±1-1.4 pp y desvíos del mismo signo
+  en todos los bins de la celda (cambio de nivel entre años = no estacionariedad por hora/régimen). Probado sin pre-registro (solo
+  diagnóstico, no decide): tabla solo por hora (e, 6 bloques) falla igual en el holdout (BTC 60m 2 de 6 bloques: 2.45/2.2 pp).
+- Condicionantes (dev, p < 0.0083 en ambos): e hora +0.31/+0.21 %, g +0.33/+0.21 %, f +0.10 %, b/c/d < 0.04 % (BTC/ETH).
+- Cobertura (planes simulados de la auditoría: 400 minutos de 2026, stop 1/1.5/2/3 ATR 5m × R 0.8/1.5/3, long/short, BTC):
+  | H | None sin hora_utc | None con hora_utc (como analizar) | stop 1 ATR con hora | ATR5/sigma_H p10 / p50 |
+  |---|---|---|---|---|
+  | 15m | 16.5 % (k_tp > 4) | 33.3 % | 20.2 % | 0.57 / 0.73 |
+  | 60m | **1.6 %** (v1: 47.6 %) | **48.4 %** (celdas) | 49.8 % | 0.27 / 0.35 |
+  | 240m | 32.1 % (k < 0.2) | 87.7 % | 97.1 % | 0.12 / 0.16 |
+  La rejilla resuelve la cobertura (60m sin hora 1.6 %); con hora_utc el cuello es el criterio por celda: **objetivo < 20 % NO
+  cumplido** a 60m mientras se exija < 2 pp por celda en un holdout de 12 meses. No se relaja el criterio.
+- El horizonte 15m como opción automática no se implementó: es otra pregunta (P en 15 min ≠ en 60 min) y analizar no pasa sigma_15.
+- Tabla regenerada (`validated/primer_paso.json` v2, fit_version 2; copia v1 descartada): todo lo que emite cumple < 2 pp en dev
+  y holdout por celda (`criterio_calibracion_ok`); `criterio_marginal_ok` = false solo por ETH 15m (dev 3.79 pp → None sin hora).
+- Siguiente paso (pre-registrar antes): tablas por celda con ventana reciente / ponderación exponencial (la deriva por hora es
+  de nivel) evaluadas en el holdout sellado >= 2026-12-01; y para 240m, k mínimo 0.1.

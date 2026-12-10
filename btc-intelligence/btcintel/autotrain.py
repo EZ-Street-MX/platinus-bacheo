@@ -736,7 +736,8 @@ def _entrenar_primer_paso(d: Dirs, datos: dict, hold_ms: int, ahora: float, inic
     ancla_m = _leer(d.repo["primer_paso"])
     vio = _ult_ms(vig, "primer_paso") > hold_ms
     fin_ms = min(int(datos[s]["t"][-1]) for s in syms)
-    nuevo = json.loads(json.dumps(vig)) if vig else None
+    # rejilla distinta (p.ej. vigente v1 0.5-3 vs K_GRID v2 0.2-4): no se mezclan celdas de rejillas distintas
+    nuevo = json.loads(json.dumps(vig)) if vig and list(vig.get("k_grid") or []) == list(ppb.K_GRID) else None
     det, acept, rech = {}, [], []
     for s in syms:
         a = datos[s]

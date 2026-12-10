@@ -128,3 +128,12 @@
     primer_paso entra al ciclo semanal: tabla + HAR (sin RV=0) con barras < holdout-1h; por celda (símbolo,horizonte) gate = IC95 por
     días de dBrier, calibración holdout < 3 pp, ancla contra validado (+0.005) y rollback vía `vigilar_en_vivo`. `fiab_holdout` de lo
     instalado es la del holdout de ~4 semanas (no la de 12 meses). `snapshot["automejora"].modelos.*` añade fuente/fit_version/ultima_decision.
+37. **Primer paso v2: sin fuga de selección, rejilla 0.2-4 sigma, < 2 pp por celda** (docs/research/primer_paso.md §v2). La v1 activaba
+    g con el holdout (`g_ok`): las cifras de g en 2025-12..2026-11 NO son independientes. Ahora la fuente por celda tercil-sigma×4h
+    (g / a1 / None) se elige SOLO con dev y el holdout solo confirma (< 2 pp). Datos >= 2026-12-01 sellados como holdout nuevo
+    (evaluar una vez desde 2027-03). Rejilla 0.2-4: None a 60m sin hora 47.6 % → 1.6 %; con hora (analizar) 48.4 % por celdas
+    rechazadas (deriva de nivel por hora, no ruido) → objetivo < 20 % no cumplido; no se relaja el criterio. FIT_VERSION
+    primer_paso = 2. En vivo sigma = `har` (har_final), no el walk-forward (ratio 1.001). Para el desarrollador: (a) autotrain
+    instala celdas sin `celdas` (ruta legada: estratos marginales del holdout de ~4 semanas a 2 pp); copiar `celdas` del validado
+    solo si su fuente es a1 y no hay g reentrenada; (b) analizar puede mostrar el motivo de None de la celda.
+

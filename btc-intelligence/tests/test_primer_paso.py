@@ -75,3 +75,57 @@ def test_estrato_hora_sin_g_y_mala_calibracion_devuelve_none():
 
 def test_sigma_horizonte_sin_modelo_o_datos():
     assert pp.sigma_horizonte({"t": [0], "h": [1], "l": [1], "c": [1]}, 60, tabla=_tabla()) is None
+
+
+# ---- v2 (2026-12-09): rejilla 0.2-4, celdas elegidas SOLO con dev, fiabilidad con todos los bins ----
+def _tabla_v2(fuentes):
+    k = [0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0]
+    p = [[pp.p_barrera(a, b) * 0.9 for b in k] for a in k]
+    pg = [[[0.77] * len(k)] * len(k)] * 18                           # g SINTÉTICA constante (solo mecánica)
+    fiab = {"bins": [{"bin": "0.1-0.2", "p_media": 0.15, "freq": 0.16, "n": 5000}], "max_err_pp": 1.0}
+    cel = [{"fuente": f, "err_dev_pp": 1.0, "err_holdout_pp": 1.5, "holdout_independiente": f != "g", "motivo": "x"} for f in fuentes]
+    h = {"p": p, "n_origenes": 1234, "fiab_holdout": fiab, "fiab_dev": fiab, "celdas": cel,
+         "g": {"usar": True, "log_sigma_cortes": [-6.0, -5.0], "p": pg, "n_min_celda": 300}}
+    return {"k_grid": k, "horizontes_min": [15, 60, 240], "simbolos": {"BTCUSDT": {"H": {"60": h}}}}
+
+
+def test_v2_celdas_y_rejilla_ampliada():
+    f = ["a1"] * 18
+    f[1 * 6 + 3], f[1 * 6 + 2] = None, "g"                            # sigma=e^-5.5 -> tercil 1
+    tab, s = _tabla_v2(f), math.exp(-5.5)
+    args = (100.0, 100 * math.exp(0.25 * s), 100 * math.exp(-0.2 * s), "long")    # k_stop 0.2: antes None (rejilla 0.5-3)
+    assert pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, tabla=tab)["prob"] is not None
+    assert pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, hora_utc=13, tabla=tab)["prob"] is None   # celda sin calibrar
+    rg = pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, hora_utc=9, tabla=tab)
+    assert abs(rg["prob"] - 0.77) < 0.01 and rg["holdout_independiente"] is False and rg["calibracion_error_pp"] == 1.5
+    ra = pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, hora_utc=1, tabla=tab)
+    assert ra["prob"] is not None and abs(ra["prob"] - 0.77) > 0.05 and ra["holdout_independiente"] is True
+    a_fuera = (100.0, 100 * math.exp(0.15 * s), 100 * math.exp(-1 * s), "long")
+    assert pp.prob_tp_antes_stop(*a_fuera, sigma=s, horizonte_min=60, tabla=tab)["prob"] is None
+
+
+def test_v2_eleccion_de_celdas_solo_con_dev():
+    from btcintel.research import primer_paso_bt as bt
+
+    def c(a1, g, ba=0.11, bg=0.10):
+        return {"n_origenes": 1000, "a1": a1, "g": g, "brier_a1": ba, "brier_g": bg}
+    dev = {"celdas": {"0": c(1.0, 3.0), "1": c(3.0, 1.0), "2": c(3.0, 3.0), "3": c(1.0, 1.0, bg=0.12)} | {str(i): c(1, 1) for i in range(4, 18)}}
+    hold = {"celdas": {"0": c(1.0, 0.5), "1": c(0.5, 2.5), "2": c(0.1, 0.1), "3": c(1.0, 1.0)} | {str(i): c(1, 1) for i in range(4, 18)}}
+    cel = bt.elegir_celdas(dev, hold)
+    assert cel[0]["fuente"] == "a1"                                   # g mejor en holdout pero falla en dev: no se elige
+    assert cel[1]["fuente"] is None and cel[1]["fuente_dev"] == "g"   # elegida en dev, el holdout la rechaza
+    assert cel[2]["fuente"] is None                                   # holdout perfecto no rescata una celda que falla en dev
+    assert cel[3]["fuente"] == "a1"                                   # g calibra pero su Brier dev es peor
+    assert cel[4]["fuente"] == "g" and cel[4]["holdout_independiente"] is False
+
+
+def test_v2_fiabilidad_reporta_todos_los_bins():
+    from btcintel.research import primer_paso_bt as bt
+    rng = np.random.default_rng(0)
+    p = np.r_[np.full(5000, 0.15), np.full(300, 0.55), np.full(50, 0.95)]
+    y = rng.random(len(p)) < np.r_[np.full(5000, 0.15), np.full(300, 0.55), np.full(50, 0.5)]
+    r = bt.reliability(p, y, grupos=np.arange(len(p)) // 100)
+    assert [b["bin"] for b in r["bins"]] == ["0.1-0.2", "0.5-0.6", "0.9-1.0"]     # n=300 y n=50 también se reportan
+    assert all(len(b["ic95_pp"]) == 2 for b in r["bins"])
+    assert r["max_err_pp"] < 15 < r["max_err_todos_pp"]                 # el bin n=50 (0.95 vs ~0.5) no entra al máximo (n < 200)
+    assert bt.reliability(p[-50:], y[-50:])["max_err_pp"] == 99.0       # ningún bin con n >= 200

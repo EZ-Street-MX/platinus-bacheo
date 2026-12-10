@@ -4,18 +4,22 @@ Método y validación: docs/research/primer_paso.md (`btcintel/research/primer_p
 sigma_H = sigma del HAR de `rangecast` para el MISMO horizonte (log-precio). La probabilidad sale de la tabla empírica
 (frecuencias reales por par k_tp × k_stop, BTC/ETH, entrenada hasta el inicio del holdout) en btcintel/validated/primer_paso.json;
 entre nodos se interpola el residuo respecto a la fórmula teórica de barrera doble (Brown sin deriva). Fuera de la rejilla
-validada, sin tabla o con calibración del holdout >= 3 pp: prob=None (no se inventa). Función pura; solo numpy.
+validada (v2: 0.2-4 sigma_H), sin tabla o con calibración >= 2 pp (dev walk-forward Y holdout, por celda): prob=None (no se inventa).
+Tabla v2: la fuente de cada celda tercil-sigma × 4 h (a1 marginal o g estratificada) se eligió SOLO con dev; para g el holdout
+2025-12..2026-11 no es independiente (`holdout_independiente`). En vivo el sigma es el de `har` (har_final), no el walk-forward
+con el que se calibró (ratio medido 1.001). Función pura; solo numpy.
 """
 from __future__ import annotations
 
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 TABLA = Path(__file__).parent / "validated" / "primer_paso.json"
-MAX_ERR_PP = 3.0
+MAX_ERR_PP = 2.0          # v2 (2026-12-09): criterio por celda < 2 pp (v1: 3 pp)
 _CACHE: dict = {}
 
 
@@ -29,6 +33,12 @@ def p_barrera(a: float, b: float, var_t: float = 1.0, n_terms: int = 400) -> flo
     return float(min(1.0, max(0.0, b / L - s.sum())))
 
 
+@lru_cache(maxsize=8)
+def _teorica(kgrid: tuple) -> np.ndarray:
+    """Fórmula teórica en los nodos de la rejilla (cacheada: 81 nodos × 400 términos por llamada pesaban en el tick)."""
+    return np.array([[p_barrera(a, b) for b in kgrid] for a in kgrid])
+
+
 def _interp_tabla(tab, kgrid, ka: float, kb: float) -> float:
     """Bilineal en (log k_tp, log k_stop) del residuo tabla - teórico; se suma el teórico en el punto. None fuera de rejilla."""
     g = np.log(np.asarray(kgrid, float))
@@ -36,7 +46,7 @@ def _interp_tabla(tab, kgrid, ka: float, kb: float) -> float:
     if not (g[0] - 1e-9 <= x <= g[-1] + 1e-9 and g[0] - 1e-9 <= y <= g[-1] + 1e-9):
         return None
     tab = np.asarray(tab, float)
-    res = tab - np.array([[p_barrera(a, b) for b in kgrid] for a in kgrid])
+    res = tab - _teorica(tuple(float(k) for k in kgrid))
     i = int(np.clip(np.searchsorted(g, x) - 1, 0, len(g) - 2))
     j = int(np.clip(np.searchsorted(g, y) - 1, 0, len(g) - 2))
     u = (x - g[i]) / (g[i + 1] - g[i])
@@ -99,8 +109,8 @@ def prob_tp_antes_stop(precio: float, tp: float, stop: float, lado: str, sigma: 
 
     sigma: sigma log del horizonte de `sigma_horizonte` (HAR de la tabla, sin factor conformal). Otra sigma = no calibrada.
     rango_pronosticado: no validado como entrada (otro pronosticador) -> prob=None si no viene sigma.
-    hora_utc: si se da, se usa la tabla tercil-sigma × bloque 4 h cuando pasó el holdout; si no pasó y el estrato
-    (hora o tercil) de la tabla marginal tiene error >= 3 pp, prob=None (p.ej. 12-16 UTC: hasta 8 pp en el holdout).
+    hora_utc: si se da, se usa la celda tercil-sigma × bloque 4 h (fuente a1 o g elegida en dev, confirmada < 2 pp en holdout);
+    celda sin calibración -> prob=None. Sin hora_utc: tabla marginal (dev y holdout < 2 pp).
     Devuelve {prob, n_hist, calibracion_error_pp, fuente, ...}; prob=None con `motivo` si no hay calibración válida.
     """
     out = {"prob": None, "n_hist": 0, "calibracion_error_pp": None, "fuente": "primer_paso", "horizonte_min": horizonte_min}
@@ -124,26 +134,43 @@ def prob_tp_antes_stop(precio: float, tp: float, stop: float, lado: str, sigma: 
     ka = abs(math.log(tp / precio)) / sigma
     kb = abs(math.log(stop / precio)) / sigma
     out.update({"k_tp": round(ka, 3), "k_stop": round(kb, 3), "p_teorica": round(p_barrera(ka, kb), 4)})
-    if hm["fiab_holdout"]["max_err_pp"] >= MAX_ERR_PP:
-        return {**out, "motivo": f"calibración holdout {hm['fiab_holdout']['max_err_pp']} pp >= {MAX_ERR_PP}"}
     p = _interp_tabla(hm["p"], tab["k_grid"], ka, kb)
     if p is None:
         return {**out, "motivo": f"distancias fuera de la rejilla validada {tab['k_grid'][0]}-{tab['k_grid'][-1]} sigma"}
-    err = _err_bin(hm["fiab_holdout"], p)
-    err = err if err is not None else hm["fiab_holdout"]["max_err_pp"]
     fuente = f"tabla empírica {simbolo} H={horizonte_min}m entrenada hasta {tab.get('entrenado_hasta')}, holdout {tab.get('holdout')}"
     n_hist = int(hm["n_origenes"])
     g = hm.get("g") or {}
-    if hora_utc is not None:
-        ter = int(np.searchsorted(g.get("log_sigma_cortes", [math.inf, math.inf]), math.log(sigma)))
+    if hora_utc is not None and g.get("log_sigma_cortes") is not None:
+        ter = int(np.searchsorted(g["log_sigma_cortes"], math.log(sigma)))
         hb = int(hora_utc) % 24 // 4
-        if g.get("usar"):
+        est = f"tercil_sigma={ter} hora={hb * 4}-{hb * 4 + 4} UTC"
+        cel = hm.get("celdas")
+        if cel:                                            # v2: fuente por celda elegida en dev, confirmada en holdout
+            c = cel[ter * 6 + hb]
+            if c.get("fuente") not in ("a1", "g"):
+                return {**out, "motivo": f"celda {est} sin calibración < {MAX_ERR_PP} pp: {c.get('motivo')}"}
+            eg = max(c["err_dev_pp"], c["err_holdout_pp"])
+            if eg >= MAX_ERR_PP:
+                return {**out, "motivo": f"celda {est}: {eg} pp >= {MAX_ERR_PP}"}
+            pc = _interp_tabla(g["p"][ter * 6 + hb], tab["k_grid"], ka, kb) if c["fuente"] == "g" else p
+            return {**out, "prob": round(pc, 3), "n_hist": int(g.get("n_min_celda", 0)) if c["fuente"] == "g" else n_hist,
+                    "calibracion_error_pp": eg, "holdout_independiente": bool(c.get("holdout_independiente", True)),
+                    "fuente": fuente + f"; celda {est} ({c['fuente']})"}
+    if hm["fiab_holdout"]["max_err_pp"] >= MAX_ERR_PP or (hm.get("fiab_dev") or {}).get("max_err_pp", 0) >= MAX_ERR_PP:
+        return {**out, "motivo": f"calibración holdout {hm['fiab_holdout']['max_err_pp']} pp / dev "
+                                 f"{(hm.get('fiab_dev') or {}).get('max_err_pp')} pp >= {MAX_ERR_PP}"}
+    err = _err_bin(hm["fiab_holdout"], p)
+    err = err if err is not None else hm["fiab_holdout"]["max_err_pp"]
+    if hora_utc is not None and g.get("log_sigma_cortes") is not None:   # tabla sin celdas (autotrain / v1): estratos marginales
+        if g.get("usar") and g.get("p") and g.get("err_estratos_holdout_pp"):
             pg = _interp_tabla(g["p"][ter * 6 + hb], tab["k_grid"], ka, kb)
             eg = max(g["err_estratos_holdout_pp"][f"tercil_sigma_{ter}"], g["err_estratos_holdout_pp"][f"hora4h_{hb}"])
-            return {**out, "prob": round(pg, 3), "n_hist": int(g.get("n_min_celda", 0)), "calibracion_error_pp": eg,
-                    "fuente": fuente + f"; estrato tercil_sigma={ter} hora={hb * 4}-{hb * 4 + 4} UTC"}
-        ea = max(hm["err_estratos_holdout_pp"][f"tercil_sigma_{ter}"], hm["err_estratos_holdout_pp"][f"hora4h_{hb}"])
+            if eg < MAX_ERR_PP:
+                return {**out, "prob": round(pg, 3), "n_hist": int(g.get("n_min_celda", 0)), "calibracion_error_pp": eg,
+                        "holdout_independiente": False, "fuente": fuente + f"; estrato {est}"}
+        ee = hm.get("err_estratos_holdout_pp") or {}
+        ea = max(ee.get(f"tercil_sigma_{ter}", 99.0), ee.get(f"hora4h_{hb}", 99.0))
         if ea >= MAX_ERR_PP:
-            return {**out, "motivo": f"en este estrato (tercil sigma {ter}, {hb * 4}-{hb * 4 + 4} UTC) la calibración holdout es {ea} pp"}
+            return {**out, "motivo": f"en este estrato ({est}) la calibración holdout es {ea} pp"}
         err = max(err, ea)
     return {**out, "prob": round(p, 3), "n_hist": n_hist, "calibracion_error_pp": err, "fuente": fuente}

@@ -2,8 +2,9 @@
 
 Uso:
   python3 -m btcintel.research.primer_paso_bt dev            # walk-forward 2023-06..2025-11 (NO toca el holdout)
-  python3 -m btcintel.research.primer_paso_bt final          # una sola vez: holdout 2025-12..2026-11 + tabla versionada
-Salidas: .cache/primer_paso_{dev,final}.json; con `final` y criterio cumplido, btcintel/validated/primer_paso.json.
+  python3 -m btcintel.research.primer_paso_bt final          # holdout 2025-12..2026-11 (requiere dev) + tabla candidata
+Salidas: .cache/primer_paso_{dev,final}.json y .cache/primer_paso_tabla_candidata.json (copiar a btcintel/validated/primer_paso.json
+solo si cumple). v2 (2026-12-09): la fuente por celda (a1/g) se elige SOLO con dev; los datos >= 2026-12-01 están sellados (holdout nuevo).
 Solo numpy. Todo causal: sigma HAR walk-forward (etapa 1), tablas entrenadas con orígenes anteriores al test menos embargo (etapa 2).
 """
 from __future__ import annotations
@@ -22,8 +23,8 @@ from ..config import ROOT
 from ..primer_paso import p_barrera
 
 HS = {15: 3, 60: 12, 240: 48}                      # horizonte (min) -> bloques de 5m
-K_GRID = (0.5, 1.0, 1.5, 2.0, 3.0)
-K_INT = (0.75, 1.25, 2.5)                          # solo verificación de interpolación (holdout)
+K_GRID = (0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0)   # v2 (2026-12-09): 0.2-4 sigma_H (v1: 0.5-3 -> 47.6 % None a 60 min)
+K_INT = (0.25, 0.4, 1.25, 2.5)                     # solo verificación de interpolación (holdout)
 K_ALL = tuple(sorted(K_GRID + K_INT))
 DAY = 86_400_000
 START_MONTHS = 18
@@ -32,6 +33,8 @@ DEV_START = "2023-06-01"
 HOLD_START = "2025-12-01"
 HOLD_END = "2026-12-01"
 PSEUDO = 200.0
+MAX_ERR_CELDA_PP = 2.0                              # criterio por celda (dev Y holdout); = primer_paso.MAX_ERR_PP
+NMIN_ERR = 200                                     # bins con n >= NMIN_ERR entran al error máximo
 CACHE = ROOT / ".cache"
 
 
@@ -63,7 +66,7 @@ def har_final(sym: str) -> dict:
 
 # ------------------------------------------------------------------ etapa 1: orígenes, sigma OOS, caminos
 def build(sym: str) -> dict:
-    cp = CACHE / f"primer_paso_{sym}.npz"
+    cp = CACHE / f"primer_paso_v2_{sym}.npz"           # v2: K_ALL cambió (la caché v1 no sirve)
     if cp.exists():
         z = np.load(cp)
         return {k: z[k] for k in z.files}
@@ -245,17 +248,36 @@ def fit_table(y: np.ndarray, tr: np.ndarray, b: np.ndarray | None = None, nb: in
     return (S + PSEUDO * null[:, None]) / (N + PSEUDO), N
 
 
-def reliability(p: np.ndarray, y: np.ndarray, nmin: int = 1000) -> dict:
+def reliability(p: np.ndarray, y: np.ndarray, nmin: int = NMIN_ERR, grupos: np.ndarray | None = None, B: int = 400,
+                seed: int = 0) -> dict:
+    """Fiabilidad por bins fijos de 0.1: TODOS los bins con n > 0, con IC95 de (freq - p_media) en pp. `max_err_pp` = máx |p_media - freq|
+    sobre los bins con n >= nmin (99.0 si ninguno llega); `max_err_todos_pp` incluye todos. IC: bootstrap de bloques por `grupos` (p.ej.
+    semana; los orígenes se solapan y los pares de un mismo origen están correlacionados) o, sin grupos, binomial iid (optimista)."""
+    p, y = np.asarray(p, float).ravel(), np.asarray(y, float).ravel()
+    g = None if grupos is None else np.asarray(grupos).ravel()
     b = np.clip((p * 10).astype(int), 0, 9)
-    rows, mx = [], 0.0
+    rng = np.random.default_rng(seed)
+    rows, mx, mxa, nq = [], 0.0, 0.0, 0
     for i in range(10):
         m = b == i
-        if m.sum() < nmin:
+        n = int(m.sum())
+        if n == 0:
             continue
         pm, fr = float(p[m].mean()), float(y[m].mean())
-        rows.append({"bin": f"{i/10:.1f}-{(i+1)/10:.1f}", "p_media": round(pm, 4), "freq": round(fr, 4), "n": int(m.sum())})
-        mx = max(mx, abs(pm - fr))
-    return {"bins": rows, "max_err_pp": round(100 * mx, 2)}
+        if g is not None:
+            _, inv = np.unique(g[m], return_inverse=True)
+            sy, sp, nn = (np.bincount(inv, weights=y[m]), np.bincount(inv, weights=p[m]), np.bincount(inv).astype(float))
+            idx = rng.integers(0, len(nn), (B, len(nn)))
+            d = (sy[idx].sum(1) - sp[idx].sum(1)) / nn[idx].sum(1)
+            ic = [round(100 * float(np.quantile(d, 0.025)), 2), round(100 * float(np.quantile(d, 0.975)), 2)]
+        else:
+            se = np.sqrt(max(fr * (1 - fr), 1e-12) / n)
+            ic = [round(100 * (fr - pm - 1.96 * se), 2), round(100 * (fr - pm + 1.96 * se), 2)]
+        rows.append({"bin": f"{i/10:.1f}-{(i+1)/10:.1f}", "p_media": round(pm, 4), "freq": round(fr, 4), "n": n, "ic95_pp": ic})
+        mxa = max(mxa, abs(pm - fr))
+        if n >= nmin:
+            mx, nq = max(mx, abs(pm - fr)), nq + 1
+    return {"bins": rows, "max_err_pp": round(100 * mx, 2) if nq else 99.0, "max_err_todos_pp": round(100 * mxa, 2), "nmin_err": nmin}
 
 
 def boot_p(diff_week: np.ndarray, n_week: np.ndarray, B: int = 2000, seed: int = 0) -> tuple[float, float, float]:
@@ -281,8 +303,9 @@ def evaluate(d: dict, zn: np.ndarray, folds: list[tuple[int, int]], prs, conds=C
     for H in HS:
         y, amb = outcomes(d, H, prs)
         valid = np.isfinite(d[f"sig{H}"])
-        preds = {k: np.full(y.shape, np.nan) for k in ("a1",) + tuple(conds)}
+        preds = {k: np.full(y.shape, np.nan, np.float32) for k in ("a1",) + tuple(conds)}
         te_all = np.zeros(len(t), bool)
+        cell = np.full(len(t), -1)                     # celda g (tercil sigma con cortes del TRAIN × bloque 4 h), como en el módulo
         for ini, fin in folds:
             tr = valid & (t + DAY + H * 60_000 < ini)
             te = valid & (t >= ini) & (t < fin)
@@ -296,13 +319,31 @@ def evaluate(d: dict, zn: np.ndarray, folds: list[tuple[int, int]], prs, conds=C
                 b, nb = bins_for(d, c, H, prs, trc, zn)
                 tab, _ = fit_table(y, trc, b, nb, null)
                 preds[c][te] = tab[np.arange(len(prs))[None, :, None], b[te]]
+                if c == "g_vol_hora":
+                    cell[te] = b[te, 0, 0]
         yy = y[te_all].astype(float)
         P0 = np.broadcast_to(a0[None, :, None], yy.shape)
         r = {"n_origenes": int(te_all.sum()), "tasa_ambigua": round(float(amb[te_all].mean()), 4),
              "brier_a0": float(((P0 - yy) ** 2).mean()), "brier_a1": float(((preds["a1"][te_all] - yy) ** 2).mean()),
-             "fiab_a0": reliability(P0.ravel(), yy.ravel()), "fiab_a1": reliability(preds["a1"][te_all].ravel(), yy.ravel())}
-        sx = np.log(d[f"sig{H}"][te_all]); e3 = np.quantile(sx, [1 / 3, 2 / 3]); ter = np.searchsorted(e3, sx)
+             "fiab_a0": reliability(P0.ravel(), yy.ravel())}
+        wk = np.broadcast_to(week[te_all][:, None, None], yy.shape)
+        r["fiab_a1"] = reliability(preds["a1"][te_all], yy, grupos=wk)
+        ce = cell[te_all]
+        ter = np.where(ce >= 0, ce // 6, np.searchsorted(np.quantile(np.log(d[f"sig{H}"][te_all]), [1 / 3, 2 / 3]),
+                                                          np.log(d[f"sig{H}"][te_all])))
         hb = (d["hora"][te_all] // 4).astype(int)
+        r["celdas"] = {}                               # 18 celdas tercil×4h: error a1 y g (bins n >= NMIN_ERR) e IC por semanas
+        if "g_vol_hora" in conds:
+            for ci in range(18):
+                mm = ce == ci
+                if not mm.any():
+                    continue
+                ra = reliability(preds["a1"][te_all][mm], yy[mm], grupos=wk[mm])
+                rg = reliability(preds["g_vol_hora"][te_all][mm], yy[mm], grupos=wk[mm])
+                r["celdas"][str(ci)] = {"n_origenes": int(mm.sum()), "a1": ra["max_err_pp"], "g": rg["max_err_pp"],
+                                        "brier_a1": float(((preds["a1"][te_all][mm] - yy[mm]) ** 2).mean()),
+                                        "brier_g": float(((preds["g_vol_hora"][te_all][mm] - yy[mm]) ** 2).mean()),
+                                        "fiab_a1": ra["bins"], "fiab_g": rg["bins"]}
         r["estratos"] = {}
         for nm, g, ng in (("tercil_sigma", ter, 3), ("hora4h", hb, 6)):
             for gi in range(ng):
@@ -347,13 +388,48 @@ def folds_dev() -> list[tuple[int, int]]:
     return out
 
 
-def table_json(datos: dict, final: dict) -> dict:
-    """Tabla a1 entrenada con todo lo anterior al holdout (la que se valida en el holdout)."""
+def _H(dct: dict, H: int):
+    return dct[str(H)] if str(H) in dct else dct[H]
+
+
+def elegir_celdas(dev_H: dict, hold_H: dict, max_pp: float = MAX_ERR_CELDA_PP) -> list[dict]:
+    """Regla v2 (pre-registrada 2026-12-09, tras la auditoría de fuga): la FUENTE de cada celda tercil×4h se elige SOLO con dev
+    (walk-forward): g si su error dev < max_pp y su Brier dev <= el de a1; si no, a1 si su error dev < max_pp; si no, None. El holdout
+    solo CONFIRMA (error < max_pp, si no None); nunca elige. Para g el holdout 2025-12..2026-11 NO es independiente (la v1 lo usó para
+    activar g: `g_ok`), por eso se marca `holdout_independiente=False`."""
+    out = []
+    for ci in range(18):
+        dv, ho = (dev_H.get("celdas") or {}).get(str(ci)), (hold_H.get("celdas") or {}).get(str(ci))
+        if not dv or not ho:
+            out.append({"fuente": None, "motivo": "sin datos"})
+            continue
+        f = None
+        if dv["g"] < max_pp and dv["brier_g"] <= dv["brier_a1"]:
+            f = "g"
+        elif dv["a1"] < max_pp:
+            f = "a1"
+        ent = {"fuente_dev": f, "err_dev_pp": dv[f] if f else min(dv["a1"], dv["g"]), "n_dev": dv["n_origenes"],
+               "err_holdout_pp": ho[f] if f else None, "n_holdout": ho["n_origenes"], "holdout_independiente": f != "g"}
+        if f is None:
+            ent.update(fuente=None, motivo=f"dev: a1 {dv['a1']} pp, g {dv['g']} pp >= {max_pp}")
+        elif ho[f] >= max_pp:
+            ent.update(fuente=None, motivo=f"holdout {f} {ho[f]} pp >= {max_pp}")
+        else:
+            ent["fuente"] = f
+        out.append(ent)
+    return out
+
+
+def table_json(datos: dict, final: dict, dev: dict) -> dict:
+    """Tabla v2: a1 y g entrenadas con todo lo anterior al holdout; fuente por celda elegida con dev (`elegir_celdas`)."""
     prs = pairs(K_GRID)
-    out = {"version": 1, "fecha": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "k_grid": list(K_GRID),
+    nk = len(K_GRID)
+    out = {"version": 2, "fit_version": FIT_VERSION, "fecha": datetime.now(timezone.utc).strftime("%Y-%m-%d"), "k_grid": list(K_GRID),
            "horizontes_min": list(HS), "entrenado_hasta": HOLD_START, "holdout": [HOLD_START, HOLD_END],
+           "holdout_nuevo_sellado_desde": HOLD_END, "max_err_celda_pp": MAX_ERR_CELDA_PP, "nmin_err": NMIN_ERR,
            "regla_empate": "ambos tocados en la misma vela 1m = gana el stop (conservador)",
-           "sigma": "rangecast HAR sigma_h = sqrt(F*h) del mismo horizonte (log-precio)", "simbolos": {}}
+           "sigma": "HAR de `har` (= har_final, ajuste < holdout, sin RV=0) sqrt(F*h) del mismo horizonte (log-precio); "
+                    "la tabla se calibró con el sigma walk-forward (ratio en vivo/tabla 1.001, p5-p95 0.995-1.008)", "simbolos": {}}
     for sym, d in datos.items():
         t = d["t"]
         sd = {}
@@ -361,27 +437,26 @@ def table_json(datos: dict, final: dict) -> dict:
             y, _ = outcomes(d, H, prs)
             tr = np.isfinite(d[f"sig{H}"]) & (t + DAY + H * 60_000 < ms(HOLD_START))
             null, N = fit_table(y, tr)
-            hr = final[sym]["holdout"]["por_H"][str(H)] if str(H) in final[sym]["holdout"]["por_H"] else final[sym]["holdout"]["por_H"][H]
+            hr, dr = _H(final[sym]["holdout"]["por_H"], H), _H(dev[sym]["por_H"], H)
             b, nb = bins_for(d, "g_vol_hora", H, prs, tr, None)
             gt, gN = fit_table(y, tr, b, nb, null)
             cuts = np.quantile(np.log(d[f"sig{H}"][tr]), [1 / 3, 2 / 3])
-            hd = final[sym]["holdout"]
-            g_ok = (hd["condicionantes"]["g_vol_hora"]["p"] < 0.05
-                    and max(v["g_vol_hora"] for v in hr["estratos"].values()) < 3.0)
-            sd[str(H)] = {"p": np.round(null.reshape(len(K_GRID), len(K_GRID)), 5).tolist(),
-                          "g": {"usar": bool(g_ok), "log_sigma_cortes": cuts.tolist(), "bins": "tercil_sigma*6 + hora_utc//4",
-                                "p": np.round(gt.T.reshape(nb, len(K_GRID), len(K_GRID)), 5).tolist(),
+            cel = elegir_celdas(dr, hr)
+            sd[str(H)] = {"p": np.round(null.reshape(nk, nk), 5).tolist(),
+                          "g": {"usar": any(c.get("fuente") == "g" for c in cel), "log_sigma_cortes": cuts.tolist(),
+                                "bins": "tercil_sigma*6 + hora_utc//4", "p": np.round(gt.T.reshape(nb, nk, nk), 5).tolist(),
                                 "n_min_celda": int(gN.min()),
                                 "err_estratos_holdout_pp": {k: v["g_vol_hora"] for k, v in hr["estratos"].items()}},
+                          "celdas": cel,
                           "err_estratos_holdout_pp": {k: v["a1"] for k, v in hr["estratos"].items()},
-                          "n_origenes": int(tr.sum()), "fiab_holdout": hr["fiab_a1"],
+                          "n_origenes": int(tr.sum()), "fiab_holdout": hr["fiab_a1"], "fiab_dev": dr["fiab_a1"],
                           "brier_holdout": round(hr["brier_a1"], 5), "brier_teorico_holdout": round(hr["brier_a0"], 5)}
         out["simbolos"][sym] = {"H": sd, "har": har_final(sym), "interpolacion_holdout": final[sym].get("interp")}
     return out
 
 
 # ------------------------------------------------------------------ recalibración semanal (autotrain.py)
-FIT_VERSION = 1                                    # marca de ajuste de la tabla (modelos.FIT_VERSION["primer_paso"])
+FIT_VERSION = 2                                    # v2: rejilla 0.2-4, celdas elegidas en dev; marca de ajuste de la tabla (modelos.FIT_VERSION["primer_paso"])
 MIN_ORIGENES = 2000                                # mínimo de orígenes de entrenamiento por horizonte
 
 
@@ -505,12 +580,17 @@ def main(argv=None) -> int:
     out.write_text(json.dumps(res, indent=1, default=str))
     print(json.dumps(res, default=str)[:200], "\n->", out)
     if a.modo == "final":
-        tab = table_json(datos, res)
-        ok = all(v["fiab_holdout"]["max_err_pp"] < 3.0 for s in tab["simbolos"].values() for v in s["H"].values())
-        tab["criterio_calibracion_ok"] = ok
-        p = Path(__file__).resolve().parents[1] / "validated" / "primer_paso.json"
+        dev = json.loads((CACHE / "primer_paso_dev.json").read_text())       # la elección de celdas usa SOLO dev
+        tab = table_json(datos, res, dev)
+        ok = all(v["fiab_holdout"]["max_err_pp"] < MAX_ERR_CELDA_PP and v["fiab_dev"]["max_err_pp"] < MAX_ERR_CELDA_PP
+                 for s in tab["simbolos"].values() for v in s["H"].values())
+        tab["criterio_marginal_ok"] = ok                                # sin hora: tabla marginal < 2 pp en dev y holdout en todo (sym, H)
+        # criterio por celda: lo que el módulo emite cumple < 2 pp en dev Y holdout por construcción (celdas/marginales que no -> None)
+        tab["criterio_calibracion_ok"] = all(c.get("fuente") is None or max(c["err_dev_pp"], c["err_holdout_pp"]) < MAX_ERR_CELDA_PP
+                                             for s in tab["simbolos"].values() for v in s["H"].values() for c in v["celdas"])
+        p = CACHE / "primer_paso_tabla_candidata.json"                 # se copia a validated/ a mano solo si cumple (ver docs)
         p.write_text(json.dumps(tab, indent=1))
-        print("tabla ->", p, "criterio <3pp:", ok)
+        print("tabla ->", p, f"criterio marginal <{MAX_ERR_CELDA_PP}pp dev y holdout:", ok)
     return 0
 
 
