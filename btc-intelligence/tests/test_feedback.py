@@ -157,3 +157,15 @@ def test_condicional_entra_al_cierre_que_cruza():
     a["h"][5] = 102.1
     r = fb.resolver_lado(e, a, 0, 10 * 3_600_000)
     assert r["resultado"] == "g1" and abs(r["r_net"] - (102.0 - 100.5) / (100.5 - 99.0)) < 1e-6
+
+
+def test_rango_5m_se_revisa(tmp_path):
+    """El pronóstico de 5 min (el que se ve en la gráfica de 1m) también se guarda y se comprueba con el precio real."""
+    db = sqlite3.connect(tmp_path / "x.sqlite")
+    fb.ensure(db)
+    t0 = 60_000 * 10
+    rg = {"horizontes": {"5m": {"cierre": [99.5, 99.8, 100, 100.2, 100.5], "px": 100}}}
+    assert fb.rango_registrar(db, t0, rg) == 1
+    assert fb.rango_resolver(db, _bars(t0=0), t0 + 300_000 + 60_000) == 1
+    e = fb.rango_estado(db, "5m")
+    assert e["n"] == 1 and e["n_reciente"] == 1 and e["aciertos_recientes"] == 1 and e["cobertura_reciente"] is None

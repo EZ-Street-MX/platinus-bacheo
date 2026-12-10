@@ -335,8 +335,11 @@ function renderNivelClave(c) {
 function renderLearn() {
   const el = $("heroLearn"), a = state.snap?.aprendizaje; if (!el) return;
   if (!a) { el.hidden = true; return; }
-  const parts = [], r = a.rango?.["1h"], p = a.plan;
-  if (r && r.n) parts.push(`Rango 1h: el precio quedó dentro ${Math.round((r.cobertura_reciente || 0) * r.n)}/${r.n} veces${r.factor && Math.abs(r.factor - 1) > 0.02 ? ` · ajuste ×${r.factor.toFixed(2)}` : ""}`);
+  const hr = state.tf === "1m" || state.tf === "5s" || state.tf === "15s" ? "5m" : state.tf === "5m" ? "15m" : "1h", NOMR = { "5m": "5 min", "15m": "15 min", "1h": "1 hora" };
+  const parts = [], r = a.rango?.[hr], p = a.plan;
+  if (r && r.n_reciente) parts.push(`Pronóstico ${NOMR[hr]}: el precio quedó dentro ${r.aciertos_recientes} de ${r.n_reciente} veces${r.factor && Math.abs(r.factor - 1) > 0.02 ? ` · se ${r.factor > 1 ? "ensanchó" : "estrechó"} ×${r.factor.toFixed(2)} para cumplir` : ""}`);
+  const IC = { g1: "✓", g2: "✓✓", stop: "✗", expiro: "⏱" }, ul = (a.ultimos || []).filter((u) => IC[u.resultado]).slice(0, 8);
+  if (ul.length) parts.push(`Últimos planes (reciente primero): ${ul.map((u) => IC[u.resultado]).join(" ")} (✓ llegó al objetivo · ✗ tocó el stop · ⏱ se acabó el tiempo)`);
   if (p) parts.push(p.n >= 30 ? `Planes: ${p.aciertos ?? "—"}/${p.n} ganadores${p.exp_R != null ? ` · ${p.exp_R >= 0 ? "+" : ""}${p.exp_R.toFixed(2)} R prom.` : ""}` : `Planes: aprendiendo ${p.n || 0}/30`);
   const cl = (k, nom) => { const c = a.calibracion?.[k]; if (!c) return;
     if (c.estado === "descalibrado") parts.push(`${nom}: en revisión (no se cumplía lo prometido, reentrenando)`);
@@ -638,6 +641,11 @@ function setPrice(p) {
 
 function onSnapshot(s) { state.snap = s; if (window.RT) RT.tick(s); if (typeof projUpdate === "function") projUpdate(); onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
 let r1hLines = [];
+function rangoVivoTxt(h) {   // ¿se cumple el pronóstico? conteo real en vivo (feedback.rango_estado); antes de 30 resueltos, el dato de las pruebas históricas
+  const r = state.snap?.aprendizaje?.rango?.[h];
+  if (r && r.n_reciente >= 30) return `en vivo: acertó ${r.aciertos_recientes} de las últimas ${r.n_reciente}`;
+  return `en pruebas acierta ~8 de 10 · revisando en vivo ${r ? r.n_reciente || 0 : 0}/30`;
+}
 function renderPronos(s) {   // pronóstico siempre visible, según la temporalidad de la gráfica (1m -> 5 y 15 min · 5m -> 15 y 30 min · resto -> 1 h)
   const el = $("pronos"), H = (s && s.rango && s.rango.horizontes) || {}, sem = s && s.semaforo;
   const hs = state.tf === "1m" || state.tf === "5s" || state.tf === "15s" ? ["5m", "15m"] : state.tf === "5m" ? ["15m", "30m"] : ["1h"];
@@ -650,7 +658,7 @@ function renderPronos(s) {   // pronóstico siempre visible, según la temporali
     r1hLines.push(candles.createPriceLine({ price: v, color: "rgba(150,180,240,.55)", lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: t }));
   if (!el) return;
   const parts = hs.filter(okH).slice(0, 1).map((h) => `<b>Próx. ${NOM[h]}:</b> entre <b>$${fmt(H[h].cierre[0], 0)}</b> y <b>$${fmt(H[h].cierre[4], 0)}</b>`);
-  if (parts.length) parts[parts.length - 1] += ` <span class="muted">(acierta ~8 de 10 veces)</span>`;
+  if (parts.length) parts[parts.length - 1] += ` <span class="muted">(${rangoVivoTxt(hs.filter(okH)[0])})</span>`;
   if (sem && sem.prob != null) {
     const ver = ((state.snap && state.snap.aprendizaje && state.snap.aprendizaje.calibracion && state.snap.aprendizaje.calibracion.sem) || {}).mostrar !== false;
     const t = sem.color === "verde" ? "se moverá bastante" : sem.color === "rojo" ? "poco movimiento" : "movimiento normal";

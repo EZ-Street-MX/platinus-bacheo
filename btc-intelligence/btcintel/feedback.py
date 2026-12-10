@@ -24,8 +24,8 @@ PRIOR_N = 30                  # fuerza del prior (en trades)
 W0 = (0.6, 0.4)               # pesos actuales (sesgo, flujo)
 W_LIM = (0.2, 0.8)            # cota del peso del sesgo (flujo = 1 - sesgo)
 EXPIRA_MS = 4 * 3600_000      # un plan que no se resuelve en 4 h expira (marcado a mercado)
-HORIZ_MS = {"15m": 900_000, "1h": 3_600_000}
-ESPACIO_MS = {"15m": 900_000, "1h": 1_800_000}      # separación mínima entre proyecciones guardadas (menos autocorrelación)
+HORIZ_MS = {"5m": 300_000, "15m": 900_000, "1h": 3_600_000}   # 5m: el pronóstico que ve el usuario en la gráfica de 1m
+ESPACIO_MS = {"5m": 300_000, "15m": 900_000, "1h": 1_800_000}      # separación mínima entre proyecciones guardadas (menos autocorrelación)
 # Flag: ajustar pesos del plan en vivo. Apagado salvo que el backtest OOS lo respalde (docs/research/aprendizaje.md).
 PLAN_ACTIVO = os.environ.get("BTCI_FB_PLAN", "0") == "1"
 
@@ -66,7 +66,7 @@ def aci_factor(errs, alpha: float = ALPHA, gamma: float = GAMMA, n_min: int = N_
 
 
 def rango_registrar(db, now: int, rango: dict | None, factores: dict | None = None) -> int:
-    """Guarda la proyección de cierre 10/50/90 mostrada de cada horizonte (15m, 1h) si pasó el espacio mínimo."""
+    """Guarda la proyección de cierre 10/50/90 mostrada de cada horizonte (5m, 15m, 1h) si pasó el espacio mínimo."""
     n = 0
     for h in HORIZ_MS:
         c = (((rango or {}).get("horizontes") or {}).get(h) or {}).get("cierre")
@@ -109,7 +109,7 @@ def rango_estado(db, h: str, ultimas: int = VENTANA) -> dict:
     d = [r[0] for r in rows][::-1]
     n = len(d)
     rec = d[-100:]
-    return {"n": n, "cobertura_reciente": (round(sum(rec) / len(rec), 3) if len(rec) >= N_MIN_RANGO else None),
+    return {"n": n, "n_reciente": len(rec), "aciertos_recientes": int(sum(rec)), "cobertura_reciente": (round(sum(rec) / len(rec), 3) if len(rec) >= N_MIN_RANGO else None),
             "factor": round(aci_factor([1 - x for x in d]), 3), "nominal": 1 - ALPHA,
             "estado": "aprendiendo" if n < N_MIN_RANGO else "ajustando"}
 
