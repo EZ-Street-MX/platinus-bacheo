@@ -19,18 +19,39 @@ from ..engine import Engine
 
 log = logging.getLogger("btcintel.feeds")
 STALE_S = 30  # sin mensajes en este tiempo => reconectar
+BYBIT_SUBSCRIBE_TIMEOUT_S = 10
+
+
+async def _wait_bybit_subscribe_ack(ws) -> None:
+    # Se realiza una sola suscripción por conexión. Los pongs y los datos no
+    # sustituyen la respuesta pública de Bybit con op=subscribe y success=true.
+    while True:
+        message = json.loads(await ws.recv())
+        if isinstance(message, dict) and message.get("op") == "subscribe":
+            if message.get("success") is not True:
+                raise RuntimeError("Bybit rechazó la suscripción a liquidaciones")
+            return
 
 
 async def _ws_loop(engine: Engine, name: str, url: str, on_msg, on_open=None, subscribe: dict | None = None,
-                   app_ping: dict | None = None) -> None:
+                   app_ping: dict | None = None, *, require_bybit_ack: bool = False) -> None:
     st = engine.feed(name)
     delay = 1.0
     while True:
         try:
             async with websockets.connect(url, ping_interval=20, ping_timeout=20, max_size=2**23, open_timeout=15) as ws:
-                st.connected, st.error, delay = True, "", 1.0
+                if not require_bybit_ack:
+                    st.connected, st.error, delay = True, "", 1.0
                 if subscribe:
                     await ws.send(json.dumps(subscribe))
+                if require_bybit_ack:
+                    try:
+                        await asyncio.wait_for(_wait_bybit_subscribe_ack(ws), timeout=BYBIT_SUBSCRIBE_TIMEOUT_S)
+                    except asyncio.TimeoutError:
+                        raise RuntimeError("Bybit no confirmó la suscripción a liquidaciones") from None
+                    st.connected, st.error, delay = True, "", 1.0
+                    st.last_ms = int(time.time() * 1000)
+                    st.msgs += 1
                 if on_open:
                     await on_open()
                 pinger = None
@@ -250,7 +271,8 @@ class BinanceFeeds:
                     self.e.on_liquidation(int(d["T"]), side, float(d["p"]), float(d["v"]), "bybit")
 
         sub = {"op": "subscribe", "args": [f"allLiquidation.{sym}"]}
-        await _ws_loop(self.e, "bybit_liq", self.cfg.bybit_ws, on_msg, subscribe=sub, app_ping={"op": "ping"})
+        await _ws_loop(self.e, "bybit_liq", self.cfg.bybit_ws, on_msg, subscribe=sub, app_ping={"op": "ping"},
+                       require_bybit_ack=True)
 
 
 async def spot_1s_warmup(engine: Engine, http: httpx.AsyncClient) -> None:
