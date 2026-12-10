@@ -136,4 +136,10 @@
     primer_paso = 2. En vivo sigma = `har` (har_final), no el walk-forward (ratio 1.001). Para el desarrollador: (a) autotrain
     instala celdas sin `celdas` (ruta legada: estratos marginales del holdout de ~4 semanas a 2 pp); copiar `celdas` del validado
     solo si su fuente es a1 y no hay g reentrenada; (b) analizar puede mostrar el motivo de None de la celda.
+38. **Dirección en eventos raros: NEGATIVO** (docs/research/direccion_eventos.md, 2026-12-10) — 14 eventos pre-registrados (extremos
+    1m/5m con volumen/mecha, cascada OI, barridos día/Asia, aperturas EE. UU./Londres, cierres 4h/diario, proxy macro 08:30/14:00 NY,
+    hueco CME) × H 15/60 = 28 pruebas, WF anual 2022-2026/05, control emparejado hora+sigma, Bonferroni 0.00179: 0 pasan (27/28 neto < 0;
+    bruto -0.07..+0.08 % vs costo 0.12 %). Holdout 2026-06..11 sin abrir (sigue disponible). No se crea `btcintel/eventos.py`.
+    Código `btcintel/research/eventos_bt.py` (reutilizable para nuevas hipótesis: añadir variante a `eventos()`/`VARIANTES`).
+    Única pista: hueco CME a 60 min (BTC +0.03 % neto, p 0.24; ETH no replica; n 52/año) → solo con pre-registro nuevo a 24-72 h.
 
