@@ -143,3 +143,22 @@
     Código `btcintel/research/eventos_bt.py` (reutilizable para nuevas hipótesis: añadir variante a `eventos()`/`VARIANTES`).
     Única pista: hueco CME a 60 min (BTC +0.03 % neto, p 0.24; ETH no replica; n 52/año) → solo con pre-registro nuevo a 24-72 h.
 
+39. **Guarda "cuchillo / impulso en contra" en Analizar** (docs/research/guarda_impulso.md, 2026-12-10) — caso real: LONG a mercado
+    tras caer 2.4 % en 90 min y perder el nivel clave. Regla en `analizar.guarda`: no hay entrada (mercado ni límite) en el lado d si
+    el movimiento 30/60/90 min en contra es >= 2 sigma (primer_paso, escala sqrt(w/60)) o >= 1.5 sigma con soporte/resistencia recién
+    roto por cierre 5m; el plan pasa a condicional ("long solo si recupera el piso con cierre 5m; short si pierde W"). Klines reales
+    2025-01..2026-11, 67k orígenes: elegido con < 2026-06, test: dif R/origen +0.003 [IC95 bloques −0.002, +0.008], casos "lado contra
+    > 2 sigma" 171 → 0, % stop en disparos 61.6 → 52.2. No es ventaja (expectativa −0.12 R/trade igual). Descartado: lado a favor del
+    impulso a mercado (n.s., sería adivinar), racha 5m y EMA (n.s., redundantes), "roto" sin movimiento (72 % de planes).
+    `seguir`: `invalidado` si un cierre 5m pierde el `soporte` del plan abierto; `caducado` a 240 min; `vigente` + `aviso_estado`.
+    **Para el desarrollador**: (a) `feedback.resolver_lado` abre el condicional AL TRIGGER aunque el disparo es un cierre más allá:
+    regala (cierre − trigger) — con fill realista "siempre condicional" pasa de +0.115 a ~0 R; corregir (entrada = cierre que dispara,
+    rr1/rr2 recalculados; ver `research/guarda_impulso._r_fill`) y re-medir aprendizaje de planes. (b) web: mostrar `aviso_estado`,
+    `guarda.frase` y tratar `invalidado`/`caducado` como fin (app.js:802 solo stop/obj1/obj2).
+40. **Dirección 1-15 min con microestructura nueva: NEGATIVO** (docs/research/direccion_micro.md, 2026-12-10) — fuentes no probadas de
+    data.binance.vision (`scripts/descargar_micro.py`, caché `data/hist/micro/`): bookDepth (H1), basis premiumIndex (H2), lead-lag spot→perp
+    con flujo taker spot (H3), ETH→BTC (H4), tamaño de orden de aggTrades S/M/L (H5, solo 2025-12..), mezcla (H6) × h 1/5/15 = 18 pruebas,
+    logística WF mensual + embargo 1 día, top 5 %, costo `harness.COST`, Bonferroni 0.0028: **0 pasan dev**. Precisión 51-56 % (IC95 > 0.5;
+    mejor H6 h15 56.1 %, AUC 0.535) pero bruto ≤ +0.0087 %/op vs 0.12 % taker (R neta −0.53..−1.17; maker −0.16..−0.38). BSS ≤ 0.34 %.
+    Holdout 2026-06..11 NO abierto (sigue intacto). No se crea `btcintel/direccion_micro.py`. Código `btcintel/research/micro_bt.py`
+    (`--fase dev|final`; `final` se niega si nada pasó dev). Reutilizable: añadir rasgos en `rasgos()` con nuevo pre-registro.
