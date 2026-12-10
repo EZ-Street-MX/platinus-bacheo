@@ -57,7 +57,7 @@ const LY = (() => {
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true, cambio: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true, cambio: true, micro: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -73,6 +73,7 @@ const LY = (() => {
     Object.assign(st, { key: 1, mypos: 1, hilo: 1, sar: 1, r1h: 1, analisis: 1 });
     try { localStorage.setItem("lyfix3", "1"); localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ }
   }
+  if (!ls("lyfix4")) { st.micro = 1; try { localStorage.setItem("lyfix4", "1"); localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } }   // migra: vuelven las zonas de piso (verde) y techo (rojo) cercanas, a petición del usuario
   const save = () => { try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } };
   const emit = (k) => subs.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
   return {
