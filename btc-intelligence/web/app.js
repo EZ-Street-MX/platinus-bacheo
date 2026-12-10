@@ -56,8 +56,8 @@ const LY = (() => {
     ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
-  const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true, trend: true };       // capas encendidas por defecto aunque no estén guardadas
+  const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, hilo: 1 }, subs = [];
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -68,6 +68,11 @@ const LY = (() => {
     try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ }
   }
   if (!ls("lyfix2")) { st.mypos = 1; st.range = 0; try { localStorage.setItem("lyfix2", "1"); localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } }   // migra: mi operación visible, abanico azul apagado
+  if (!ls("lyfix3")) {   // migra: gráfica limpia para scalping (solo velas, SAR, piso/techo principal, mi operación y el plan); lo demás en Capas
+    for (const k of ["micro", "microAll", "trend", "sr", "lvl", "range", "vp", "abs", "bub", "fp", "liqE", "liqR", "ema", "vwap", "cvd", "oi", "macd", "st", "sig", "mark", "plan", "objLbl"]) st[k] = 0;
+    Object.assign(st, { key: 1, mypos: 1, hilo: 1, sar: 1, r1h: 1, analisis: 1 });
+    try { localStorage.setItem("lyfix3", "1"); localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ }
+  }
   const save = () => { try { localStorage.setItem("layers4", JSON.stringify(st)); } catch (e) { /* */ } };
   const emit = (k) => subs.forEach((f) => { try { f(k); } catch (e) { console.error(e); } });
   return {
@@ -633,12 +638,12 @@ function renderPronos(s) {   // pronóstico siempre visible, según la temporali
   if (h0 && LY.get("r1h")) for (const [v, t] of [[H[h0].cierre[4], NOM[h0] + " máx"], [H[h0].cierre[0], NOM[h0] + " mín"]])
     r1hLines.push(candles.createPriceLine({ price: v, color: "rgba(150,180,240,.55)", lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: t }));
   if (!el) return;
-  const parts = hs.filter(okH).map((h) => `<b>Próx. ${NOM[h]}:</b> entre <b>$${fmt(H[h].cierre[0], 0)}</b> y <b>$${fmt(H[h].cierre[4], 0)}</b>`);
+  const parts = hs.filter(okH).slice(0, 1).map((h) => `<b>Próx. ${NOM[h]}:</b> entre <b>$${fmt(H[h].cierre[0], 0)}</b> y <b>$${fmt(H[h].cierre[4], 0)}</b>`);
   if (parts.length) parts[parts.length - 1] += ` <span class="muted">(acierta ~8 de 10 veces)</span>`;
   if (sem && sem.prob != null) {
     const ver = ((state.snap && state.snap.aprendizaje && state.snap.aprendizaje.calibracion && state.snap.aprendizaje.calibracion.sem) || {}).mostrar !== false;
     const t = sem.color === "verde" ? "se moverá bastante" : sem.color === "rojo" ? "poco movimiento" : "movimiento normal";
-    parts.push(`<b>Movimiento 15 min:</b> ${t}${ver ? ` <span class="muted">(prob. de moverse más de ${(+(sem.umbral_pct || 0.25)).toFixed(2)} %: ${Math.round(sem.prob * 100)} %)</span>` : ""}`);
+    parts.push(`<b>15 min:</b> ${t}${ver ? ` <span class="muted" title="prob. calibrada de moverse más de ${(+(sem.umbral_pct || 0.25)).toFixed(2)} %">(${Math.round(sem.prob * 100)} %)</span>` : ""}`);
   }
   el.innerHTML = parts.length ? parts.join(" · ") + ` <span class="muted small">· no dice si sube o baja</span>` : `<span class="muted">Pronóstico: reuniendo datos…</span>`;
 }
