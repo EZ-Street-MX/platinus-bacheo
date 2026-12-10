@@ -97,6 +97,15 @@ const chart = LC.createChart($("chart"), {
 });
 const candles = chart.addSeries(LC.CandlestickSeries, { autoscaleInfoProvider: (orig) => { const r = orig(), pr = typeof PosTool !== "undefined" && PosTool.planRange && PosTool.planRange();
     if (r && pr) { const pad = (pr.hi - pr.lo) * 0.08; r.priceRange = { minValue: Math.min(r.priceRange.minValue, pr.lo - pad), maxValue: Math.max(r.priceRange.maxValue, pr.hi + pad) }; } return r; }, upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down });
+candles.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.2 } });   // aire arriba y abajo: las velas no tocan los bordes ni el volumen
+const VISTA_VELAS = 90;   // vista por defecto: ~90 velas (en 1m = hora y media), como Binance en el celular
+function vistaNormal() {   // zoom estándar: últimas VISTA_VELAS velas, la última con espacio a la derecha, escala de precio automática
+  try {
+    const n = state.times.length; if (!n) return;
+    chart.priceScale("right").applyOptions({ autoScale: true });
+    chart.timeScale().setVisibleLogicalRange({ from: n - 1 - VISTA_VELAS, to: n - 1 + 8 });
+  } catch (e) { /* */ }
+}
 const volume = chart.addSeries(LC.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
 chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 const lineOpts = (color) => ({ color, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
@@ -164,7 +173,7 @@ function chartVertPaint() {
 const mvApply = () => chart.applyOptions({ handleScroll: { vertTouchDrag: mv.on } });
 $("mvBtn").onclick = () => { mv.on = !mv.on; try { localStorage.setItem("mvon", mv.on ? "1" : "0"); } catch (e) { /* */ } mvApply(); chartVertPaint(); };
 mvApply();
-$("autoBtn").onclick = () => { chart.priceScale("right").applyOptions({ autoScale: true }); chartVertPaint(); };
+$("autoBtn").onclick = () => { vistaNormal(); chartVertPaint(); };   // "Ajustar escala" = vuelve al zoom normal (tiempo y precio)
 { // al empezar un arrastre vertical (ratón; dedo solo con "Mover") se apaga el autoajuste para que la gráfica siga al dedo
   let d0 = null;
   $("chart").addEventListener("pointerdown", (e) => { d0 = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" }; }, { passive: true });
@@ -224,6 +233,7 @@ async function loadChart(tf, opts = {}) {
   refreshMarkers();
   if (pred.data) drawPred();
   if (opts.keep && !atRT && vis) { try { ts.setVisibleRange(vis); } catch (e) { /* */ } }
+  else if (tfChanged || !vis) vistaNormal();
   else ts.scrollToRealTime();
   bus.emit("loaded", { tfChanged });
 }
@@ -908,7 +918,7 @@ function planFocus() {   // escala: entrada, stop y obj. 1 dentro de la vista, �
   try {
     const i0 = idxOfSec(state.times[state.times.length - 1]);   // vista fija: últimas ~60 velas + espacio para el plan (antes 36 h de velas: zoom enorme en 1m)
     chart.priceScale("right").applyOptions({ autoScale: true });
-    chart.timeScale().setVisibleLogicalRange({ from: i0 - 60, to: i0 + 30 });
+    chart.timeScale().setVisibleLogicalRange({ from: i0 - VISTA_VELAS, to: i0 + 12 });
     $("chart").scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (e) { /* */ }
 }
