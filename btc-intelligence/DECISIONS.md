@@ -187,3 +187,11 @@
     (`posicion=`), `guia_posicion` (salir / mover stop / tomar ganancia / mantener) sin backtest propio. Bug corregido: un plan a mercado
     nunca caducaba en `seguir` (no tenía `t_abierto`). **Para el desarrollador**: si el otro agente crea `snapshot["cambio"]`, que el
     motor lo guarde en `self.cambio` (lista de {t, dir, texto}); `engine.analizar` ya lo pasa. Re-medir: `scalping_bt` + `informe()`.
+
+44. **Re-plan automático: P0 (mantener hasta el final y generar plan nuevo solo) — pendiente de crítico y holdout** (docs/research/replan.md,
+    2026-12-10). Pre-registradas P1 (σ15 ×1.5 / límite obsoleto), P2 (umbral VE `primer_paso` 0.05 % + 10 min), P3 (guarda de impulso
+    a mitad de vida) contra P0, simulación secuencial 1 cuenta en cierres 5m, dev 2025-01..2026-05 (`research/replan_bt.py`), gate
+    IC Bonferroni (α 0.05/3) de R/h > 0 y cambios/h ≤ min(2, 1.25×P0): **ninguna pasa**. P2 (de hecho salida anticipada cuando el
+    análisis nuevo dice NO ENTRES y el VE restante ≤ −0.05 %) +0.0026 R/h [−0.0013, +0.0064], −24 % stops, n.s. Holdout 2026-06..11
+    sellado (`--abrir-holdout`). **Para el desarrollador** (cuando se apruebe): en el motor, si `seguir` deja el plan no vigente o no
+    hay plan, regenerar en el siguiente cierre 5m (P0 automático, sin pulsar); no reemplazar a mitad de vida.

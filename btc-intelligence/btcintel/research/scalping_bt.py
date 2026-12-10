@@ -57,7 +57,7 @@ def _lado(e: dict, n: int, t0: int, vida: int) -> dict | None:
         j0, t_open, chk = j + 1, int(T[j]), j
     cost = ent * COSTO_BPS / 1e4
     risk = d * (ent - stop)
-    out = {"t_act": t_open, "dir": d, "vale": e.get("vale")}
+    out = {"t_act": t_open, "dir": d, "vale": e.get("vale"), "ent": ent, "risk": risk, "cost": cost}
     if risk <= 0:
         return {**out, "res": "stop", "r": -1.0, "pct": -cost / ent * 100, "min": (t_open - t0) / 60_000}
     R = lambda g: (g - cost) / (risk + cost)                                   # noqa: E731
@@ -94,7 +94,8 @@ def _plan(p: dict, n: int, t0: int, vida: int, obedece: bool) -> tuple:
     return (r["res"], round(r["r"], 4), round(r["pct"], 5), r["min"])
 
 
-def _origen(t0: int) -> dict | None:
+def entradas(t0: int) -> tuple | None:
+    """Entradas causales de analizar() en t0 (velas cerradas [:n]): (n, px, sesgo, flujo, kw, sg). None si faltan datos."""
     n = int(np.searchsorted(A["t"], t0))
     if n < 3600 or n + 600 > len(A["t"]) or A["t"][n - 1] != t0 - 60_000 or A["t"][n - 3600] != t0 - 3600 * 60_000:
         return None
@@ -118,6 +119,15 @@ def _origen(t0: int) -> dict | None:
     sg = {60: pp.sigma_horizonte(b3, 60), 15: pp.sigma_horizonte(b3, 15)}
     velas = {k: w[k][-1500:] for k in ("t", "o", "h", "l", "c")}
     kw = dict(micro=micro, atr5=atr5, costo_bps=COSTO_BPS, now_ms=t0, sigma_fn=lambda h: sg.get(h), velas=velas)
+    return n, px, sesgo, flujo, kw, sg
+
+
+def _origen(t0: int) -> dict | None:
+    ent = entradas(t0)
+    if ent is None:
+        return None
+    n, px, sesgo, flujo, kw, sg = ent
+    atr5 = kw["atr5"]
     ph = az.analizar(px, sesgo, flujo, modo_plan="hora", **kw)
     if not ph.get("disponible"):
         return None
