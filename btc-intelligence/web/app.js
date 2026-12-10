@@ -814,7 +814,7 @@ function planRender() {
   const fu = p.fuertes || {}, fuTxt = `Piso importante: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "no hay cerca"}</b> · Techo importante: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "no hay cerca"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin" : ""}`;
   el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
-    <div class="pc-dir ${cls}">${p.modo === "condicional" ? "ESPERAR" : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
+    <div class="pc-dir ${v[0] === "bad" && p.modo !== "condicional" ? "" : cls}">${p.modo === "condicional" ? "ESPERAR" : v[0] === "bad" ? `NO ENTRES <small class="muted">(${p.dir > 0 ? "long" : "short"}: ganas poco para lo que arriesgas)</small>` : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
     ${semChip(p.recorrido)}
     ${planFrase(p)}
     <div class="pc-chips"><span class="chip ${v[0]}">${{ ok: "🟢", mid: "🟡", bad: "🔴" }[v[0]]} <b>${v[1]}</b></span>
