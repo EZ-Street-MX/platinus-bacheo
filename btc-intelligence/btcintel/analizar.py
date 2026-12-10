@@ -310,7 +310,7 @@ def prob_tp1(e: dict, px: float, sigma: float | None, horizonte_min: int, now_ms
     if r.get("prob") is None:
         return None
     return {"prob": r["prob"], "horizonte_min": horizonte_min, "n_hist": r["n_hist"],
-            "calibracion_error_pp": r["calibracion_error_pp"], "fuente": r["fuente"]}
+            "calibracion_error_pp": r["calibracion_error_pp"], "fuente": r["fuente"], "aprox": bool(r.get("aprox"))}
 
 
 def desde_aqui(e: dict, px: float, now_ms: int = 0) -> dict:

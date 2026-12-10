@@ -20,6 +20,7 @@ import numpy as np
 
 TABLA = Path(__file__).parent / "validated" / "primer_paso.json"
 MAX_ERR_PP = 2.0          # v2 (2026-12-09): criterio por celda < 2 pp (v1: 3 pp)
+MAX_RESPALDO_PP = 4.0     # respaldo marginal (sin hora): se muestra si su error medido en la celda es <= 4 pp
 _CACHE: dict = {}
 
 
@@ -83,6 +84,23 @@ def _err_bin(fiab: dict, p: float) -> float | None:
     return None
 
 
+def _err_marginal_celda(c: dict | None, hm: dict, ci: int) -> float | None:
+    """Error MEDIDO de la tabla marginal en la celda ci: max(dev, holdout) (bins n >= 200); None si no se midió."""
+    if c and c.get("err_marginal_dev_pp") is not None and c.get("err_marginal_holdout_pp") is not None:
+        return max(c["err_marginal_dev_pp"], c["err_marginal_holdout_pp"])
+    lst = hm.get("err_marginal_celdas_holdout_pp")       # tabla de autotrain: solo holdout
+    return float(lst[ci]) if lst and ci < len(lst) else None
+
+
+def _respaldo_marginal(out: dict, p: float, n_hist: int, em: float | None, fuente: str, est: str, motivo: str) -> dict:
+    """La celda de la hora no se puede calibrar: usa la marginal (sin ajuste por hora) con SU error medido en la celda; > MAX_RESPALDO_PP -> None."""
+    if em is None or em > MAX_RESPALDO_PP:
+        return {**out, "motivo": f"{motivo}; respaldo marginal: error medido {em} pp > {MAX_RESPALDO_PP}" if em is not None
+                else f"{motivo}; sin error marginal medido en la celda"}
+    return {**out, "prob": round(p, 3), "n_hist": n_hist, "calibracion_error_pp": round(float(em), 2), "aprox": True,
+            "holdout_independiente": True, "fuente": "marginal (sin ajuste por hora)", "fuente_tabla": fuente + f"; celda {est}"}
+
+
 def sigma_horizonte(bars_1m: dict, horizonte_min: int, simbolo: str = "BTCUSDT", tabla: dict | None = None) -> float | None:
     """sigma log del horizonte con el HAR guardado en la tabla (el MISMO usado al calibrar; sin factor conformal).
     bars_1m: arrays t, h, l, c de velas 1m CERRADAS (>= 1 día + 5 min). None si no hay modelo o features inválidas.
@@ -110,7 +128,7 @@ def prob_tp_antes_stop(precio: float, tp: float, stop: float, lado: str, sigma: 
     sigma: sigma log del horizonte de `sigma_horizonte` (HAR de la tabla, sin factor conformal). Otra sigma = no calibrada.
     rango_pronosticado: no validado como entrada (otro pronosticador) -> prob=None si no viene sigma.
     hora_utc: si se da, se usa la celda tercil-sigma × bloque 4 h (fuente a1 o g elegida en dev, confirmada < 2 pp en holdout);
-    celda sin calibración -> prob=None. Sin hora_utc: tabla marginal (dev y holdout < 2 pp).
+    celda sin calibración -> respaldo marginal con su error medido (`aprox`), None si > 4 pp. Sin hora_utc: tabla marginal (dev y holdout < 2 pp).
     Devuelve {prob, n_hist, calibracion_error_pp, fuente, ...}; prob=None con `motivo` si no hay calibración válida.
     """
     out = {"prob": None, "n_hist": 0, "calibracion_error_pp": None, "fuente": "primer_paso", "horizonte_min": horizonte_min}
@@ -147,11 +165,11 @@ def prob_tp_antes_stop(precio: float, tp: float, stop: float, lado: str, sigma: 
         cel = hm.get("celdas")
         if cel:                                            # v2: fuente por celda elegida en dev, confirmada en holdout
             c = cel[ter * 6 + hb]
-            if c.get("fuente") not in ("a1", "g"):
-                return {**out, "motivo": f"celda {est} sin calibración < {MAX_ERR_PP} pp: {c.get('motivo')}"}
-            eg = max(c["err_dev_pp"], c["err_holdout_pp"])
-            if eg >= MAX_ERR_PP:
-                return {**out, "motivo": f"celda {est}: {eg} pp >= {MAX_ERR_PP}"}
+            eg = max(c["err_dev_pp"], c["err_holdout_pp"]) if c.get("fuente") in ("a1", "g") else None
+            if eg is None or eg >= MAX_ERR_PP:
+                em = _err_marginal_celda(c, hm, ter * 6 + hb)
+                mot = c.get("motivo") if eg is None else f"{eg} pp >= {MAX_ERR_PP}"
+                return _respaldo_marginal(out, p, n_hist, em, fuente, est, f"celda {est} sin calibración < {MAX_ERR_PP} pp: {mot}")
             pc = _interp_tabla(g["p"][ter * 6 + hb], tab["k_grid"], ka, kb) if c["fuente"] == "g" else p
             return {**out, "prob": round(pc, 3), "n_hist": int(g.get("n_min_celda", 0)) if c["fuente"] == "g" else n_hist,
                     "calibracion_error_pp": eg, "holdout_independiente": bool(c.get("holdout_independiente", True)),
@@ -171,6 +189,7 @@ def prob_tp_antes_stop(precio: float, tp: float, stop: float, lado: str, sigma: 
         ee = hm.get("err_estratos_holdout_pp") or {}
         ea = max(ee.get(f"tercil_sigma_{ter}", 99.0), ee.get(f"hora4h_{hb}", 99.0))
         if ea >= MAX_ERR_PP:
-            return {**out, "motivo": f"en este estrato ({est}) la calibración holdout es {ea} pp"}
+            return _respaldo_marginal(out, p, n_hist, _err_marginal_celda(None, hm, ter * 6 + hb), fuente, est,
+                                      f"en este estrato ({est}) la calibración holdout es {ea} pp")
         err = max(err, ea)
     return {**out, "prob": round(p, 3), "n_hist": n_hist, "calibracion_error_pp": err, "fuente": fuente}

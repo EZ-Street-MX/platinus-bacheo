@@ -409,6 +409,7 @@ def elegir_celdas(dev_H: dict, hold_H: dict, max_pp: float = MAX_ERR_CELDA_PP) -
         elif dv["a1"] < max_pp:
             f = "a1"
         ent = {"fuente_dev": f, "err_dev_pp": dv[f] if f else min(dv["a1"], dv["g"]), "n_dev": dv["n_origenes"],
+               "err_marginal_dev_pp": dv["a1"], "err_marginal_holdout_pp": ho["a1"],   # respaldo honesto: error de la marginal EN esta celda
                "err_holdout_pp": ho[f] if f else None, "n_holdout": ho["n_origenes"], "holdout_independiente": f != "g"}
         if f is None:
             ent.update(fuente=None, motivo=f"dev: a1 {dv['a1']} pp, g {dv['g']} pp >= {max_pp}")
@@ -456,7 +457,7 @@ def table_json(datos: dict, final: dict, dev: dict) -> dict:
 
 
 # ------------------------------------------------------------------ recalibración semanal (autotrain.py)
-FIT_VERSION = 2                                    # v2: rejilla 0.2-4, celdas elegidas en dev; marca de ajuste de la tabla (modelos.FIT_VERSION["primer_paso"])
+FIT_VERSION = 3                                    # v2: rejilla 0.2-4, celdas elegidas en dev; marca de ajuste de la tabla (modelos.FIT_VERSION["primer_paso"])
 MIN_ORIGENES = 2000                                # mínimo de orígenes de entrenamiento por horizonte
 
 
@@ -530,6 +531,8 @@ def calibrar_holdout(ent: dict, ms: dict) -> None:
         r = reliability(p[idx], y[idx], nmin=500) if idx.any() else {"bins": [], "max_err_pp": 99.0}
         est[nombre] = r["max_err_pp"] if r["bins"] else 99.0
     ent["err_estratos_holdout_pp"] = est
+    ce = ter * 6 + hb                                  # error de la marginal en cada celda tercil×4h (bins n >= NMIN_ERR; 99 = sin datos); solo holdout
+    ent["err_marginal_celdas_holdout_pp"] = [(lambda m: reliability(p[m], y[m])["max_err_pp"] if m.any() else 99.0)(ce == c) for c in range(18)]
     teo = np.array([[p_barrera(a_, b_) for b_ in K_GRID] for a_ in K_GRID]).reshape(-1)
     ent["brier_holdout"] = round(float(ms["bo"].mean()), 5)
     ent["brier_teorico_holdout"] = round(float(((teo[None, :, None] - y) ** 2).mean()), 5)

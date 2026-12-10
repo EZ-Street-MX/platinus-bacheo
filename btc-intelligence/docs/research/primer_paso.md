@@ -133,3 +133,14 @@ Resultados v2 (`dev` + `final`, ~10 min). Ambigüedad misma vela 1m: 0.14-0.15 %
   y holdout por celda (`criterio_calibracion_ok`); `criterio_marginal_ok` = false solo por ETH 15m (dev 3.79 pp → None sin hora).
 - Siguiente paso (pre-registrar antes): tablas por celda con ventana reciente / ponderación exponencial (la deriva por hora es
   de nivel) evaluadas en el holdout sellado >= 2026-12-01; y para 240m, k mínimo 0.1.
+
+## v2.1 (2026-12-10): respaldo marginal honesto cuando la celda de la hora da None
+- Regla: si la celda tercil-sigma × 4 h no cumple < 2 pp, se usa la tabla marginal (sin ajuste por hora) y se reporta como
+  `calibracion_error_pp` el error MEDIDO de la marginal EN ESA celda = max(dev walk-forward, holdout), bins n >= 200
+  (`err_marginal_dev_pp`, `err_marginal_holdout_pp` por celda en `validated/primer_paso.json`; salen de `a1` de `evaluate`; números
+  previos intactos, fit_version 3). Se devuelve `fuente: "marginal (sin ajuste por hora)"`, `aprox: true`; error medido > 4 pp -> None.
+  Tabla de autotrain: `err_marginal_celdas_holdout_pp` (18 valores, solo holdout de ~4 semanas; 99 = sin bins n >= 200 -> None).
+- Planes simulados 60 min con hora (400 minutos de 2026, 9600 planes): None **6.8 %** (era 48.4 %; de ello 1.6 % fuera de rejilla);
+  44.6 % de las probabilidades mostradas son `aprox`. Error mostrado (pp) p5/p25/p50/p75/p95/máx: todas 0.85/1.34/1.64/2.18/2.51/2.69;
+  solo aprox 1.34/2.14/2.18/2.47/2.69/2.69. A 240 m sigue ~70 % None (k fuera de rejilla y celdas > 4 pp).
+- Honestidad: el error de la marginal es el máximo por bin de la celda, no un intervalo; sigue siendo ~1.3-2.7 pp, no < 2 pp garantizado.

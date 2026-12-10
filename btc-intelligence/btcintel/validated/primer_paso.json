@@ -1,6 +1,6 @@
 {
  "version": 2,
- "fit_version": 2,
+ "fit_version": 3,
  "fecha": "2026-12-09",
  "k_grid": [
   0.2,
@@ -1981,7 +1981,9 @@
        "err_holdout_pp": 0.97,
        "n_holdout": 2088,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.25,
+       "err_marginal_holdout_pp": 3.34
       },
       {
        "fuente_dev": "g",
@@ -1990,7 +1992,9 @@
        "err_holdout_pp": 1.62,
        "n_holdout": 2941,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 3.52,
+       "err_marginal_holdout_pp": 5.26
       },
       {
        "fuente_dev": "g",
@@ -1999,7 +2003,9 @@
        "err_holdout_pp": 1.3,
        "n_holdout": 2780,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 3.22,
+       "err_marginal_holdout_pp": 4.11
       },
       {
        "fuente_dev": "g",
@@ -2009,7 +2015,9 @@
        "n_holdout": 1646,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.22 pp >= 2.0"
+       "motivo": "holdout g 2.22 pp >= 2.0",
+       "err_marginal_dev_pp": 3.27,
+       "err_marginal_holdout_pp": 3.02
       },
       {
        "fuente_dev": "g",
@@ -2018,7 +2026,9 @@
        "err_holdout_pp": 1.06,
        "n_holdout": 1707,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.13,
+       "err_marginal_holdout_pp": 3.05
       },
       {
        "fuente_dev": "g",
@@ -2027,7 +2037,9 @@
        "err_holdout_pp": 0.65,
        "n_holdout": 2503,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 5.11,
+       "err_marginal_holdout_pp": 4.4
       },
       {
        "fuente_dev": "a1",
@@ -2036,7 +2048,9 @@
        "err_holdout_pp": 0.44,
        "n_holdout": 2298,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 0.52,
+       "err_marginal_holdout_pp": 0.44
       },
       {
        "fuente_dev": "g",
@@ -2045,7 +2059,9 @@
        "err_holdout_pp": 0.93,
        "n_holdout": 1993,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.65,
+       "err_marginal_holdout_pp": 2.37
       },
       {
        "fuente_dev": "g",
@@ -2055,7 +2071,9 @@
        "n_holdout": 2062,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.18 pp >= 2.0"
+       "motivo": "holdout g 2.18 pp >= 2.0",
+       "err_marginal_dev_pp": 1.23,
+       "err_marginal_holdout_pp": 2.0
       },
       {
        "fuente_dev": "g",
@@ -2064,7 +2082,9 @@
        "err_holdout_pp": 1.05,
        "n_holdout": 1643,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.88,
+       "err_marginal_holdout_pp": 4.16
       },
       {
        "fuente_dev": "g",
@@ -2073,7 +2093,9 @@
        "err_holdout_pp": 1.38,
        "n_holdout": 1883,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.99,
+       "err_marginal_holdout_pp": 0.83
       },
       {
        "fuente_dev": "g",
@@ -2082,7 +2104,9 @@
        "err_holdout_pp": 0.83,
        "n_holdout": 1930,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.12,
+       "err_marginal_holdout_pp": 2.23
       },
       {
        "fuente_dev": "g",
@@ -2091,7 +2115,9 @@
        "err_holdout_pp": 1.12,
        "n_holdout": 1454,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.45,
+       "err_marginal_holdout_pp": 1.4
       },
       {
        "fuente_dev": "g",
@@ -2100,7 +2126,9 @@
        "err_holdout_pp": 1.48,
        "n_holdout": 906,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.51,
+       "err_marginal_holdout_pp": 1.86
       },
       {
        "fuente_dev": "g",
@@ -2110,7 +2138,9 @@
        "n_holdout": 998,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 3.82 pp >= 2.0"
+       "motivo": "holdout g 3.82 pp >= 2.0",
+       "err_marginal_dev_pp": 2.28,
+       "err_marginal_holdout_pp": 3.42
       },
       {
        "fuente_dev": "g",
@@ -2119,7 +2149,9 @@
        "err_holdout_pp": 0.6,
        "n_holdout": 2551,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.74,
+       "err_marginal_holdout_pp": 4.05
       },
       {
        "fuente_dev": "g",
@@ -2129,7 +2161,9 @@
        "n_holdout": 2250,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.14 pp >= 2.0"
+       "motivo": "holdout g 2.14 pp >= 2.0",
+       "err_marginal_dev_pp": 3.91,
+       "err_marginal_holdout_pp": 1.74
       },
       {
        "fuente_dev": "a1",
@@ -2138,7 +2172,9 @@
        "err_holdout_pp": 1.92,
        "n_holdout": 1391,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 0.84,
+       "err_marginal_holdout_pp": 1.92
       }
      ],
      "err_estratos_holdout_pp": {
@@ -4280,7 +4316,9 @@
        "err_holdout_pp": 1.64,
        "n_holdout": 2157,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 1.35,
+       "err_marginal_holdout_pp": 1.64
       },
       {
        "fuente_dev": "g",
@@ -4290,7 +4328,9 @@
        "n_holdout": 2961,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.6 pp >= 2.0"
+       "motivo": "holdout g 2.6 pp >= 2.0",
+       "err_marginal_dev_pp": 1.95,
+       "err_marginal_holdout_pp": 2.47
       },
       {
        "fuente_dev": "g",
@@ -4299,7 +4339,9 @@
        "err_holdout_pp": 0.85,
        "n_holdout": 2809,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.39,
+       "err_marginal_holdout_pp": 2.09
       },
       {
        "fuente_dev": "g",
@@ -4308,7 +4350,9 @@
        "err_holdout_pp": 1.64,
        "n_holdout": 1712,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.85,
+       "err_marginal_holdout_pp": 4.57
       },
       {
        "fuente_dev": "a1",
@@ -4318,7 +4362,9 @@
        "n_holdout": 1776,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 2.14 pp >= 2.0"
+       "motivo": "holdout a1 2.14 pp >= 2.0",
+       "err_marginal_dev_pp": 1.1,
+       "err_marginal_holdout_pp": 2.14
       },
       {
        "fuente_dev": "g",
@@ -4327,7 +4373,9 @@
        "err_holdout_pp": 0.8,
        "n_holdout": 2514,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.9,
+       "err_marginal_holdout_pp": 1.2
       },
       {
        "fuente_dev": "g",
@@ -4337,7 +4385,9 @@
        "n_holdout": 2277,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.06 pp >= 2.0"
+       "motivo": "holdout g 2.06 pp >= 2.0",
+       "err_marginal_dev_pp": 1.34,
+       "err_marginal_holdout_pp": 0.64
       },
       {
        "fuente_dev": "g",
@@ -4347,7 +4397,9 @@
        "n_holdout": 1959,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.41 pp >= 2.0"
+       "motivo": "holdout g 2.41 pp >= 2.0",
+       "err_marginal_dev_pp": 1.46,
+       "err_marginal_holdout_pp": 0.97
       },
       {
        "fuente_dev": "g",
@@ -4356,7 +4408,9 @@
        "err_holdout_pp": 1.88,
        "n_holdout": 2038,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.57,
+       "err_marginal_holdout_pp": 2.22
       },
       {
        "fuente_dev": "g",
@@ -4366,7 +4420,9 @@
        "n_holdout": 1708,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.05 pp >= 2.0"
+       "motivo": "holdout g 2.05 pp >= 2.0",
+       "err_marginal_dev_pp": 6.68,
+       "err_marginal_holdout_pp": 7.8
       },
       {
        "fuente_dev": "g",
@@ -4376,7 +4432,9 @@
        "n_holdout": 1876,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.66 pp >= 2.0"
+       "motivo": "holdout g 2.66 pp >= 2.0",
+       "err_marginal_dev_pp": 2.18,
+       "err_marginal_holdout_pp": 1.42
       },
       {
        "fuente_dev": "g",
@@ -4385,7 +4443,9 @@
        "err_holdout_pp": 1.01,
        "n_holdout": 1939,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.29,
+       "err_marginal_holdout_pp": 1.62
       },
       {
        "fuente_dev": "g",
@@ -4395,7 +4455,9 @@
        "n_holdout": 1406,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 3.54 pp >= 2.0"
+       "motivo": "holdout g 3.54 pp >= 2.0",
+       "err_marginal_dev_pp": 2.26,
+       "err_marginal_holdout_pp": 1.2
       },
       {
        "fuente_dev": "g",
@@ -4404,7 +4466,9 @@
        "err_holdout_pp": 1.6,
        "n_holdout": 920,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 3.02,
+       "err_marginal_holdout_pp": 1.17
       },
       {
        "fuente_dev": null,
@@ -4414,7 +4478,9 @@
        "n_holdout": 993,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 2.69 pp, g 12.57 pp >= 2.0"
+       "motivo": "dev: a1 2.69 pp, g 12.57 pp >= 2.0",
+       "err_marginal_dev_pp": 2.69,
+       "err_marginal_holdout_pp": 2.55
       },
       {
        "fuente_dev": "g",
@@ -4423,7 +4489,9 @@
        "err_holdout_pp": 0.84,
        "n_holdout": 2420,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 6.11,
+       "err_marginal_holdout_pp": 5.73
       },
       {
        "fuente_dev": "g",
@@ -4433,7 +4501,9 @@
        "n_holdout": 2188,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.1 pp >= 2.0"
+       "motivo": "holdout g 2.1 pp >= 2.0",
+       "err_marginal_dev_pp": 2.51,
+       "err_marginal_holdout_pp": 1.85
       },
       {
        "fuente_dev": "g",
@@ -4442,7 +4512,9 @@
        "err_holdout_pp": 1.07,
        "n_holdout": 1371,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.42,
+       "err_marginal_holdout_pp": 1.78
       }
      ],
      "err_estratos_holdout_pp": {
@@ -6585,7 +6657,9 @@
        "n_holdout": 2253,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 5.02 pp, g 3.54 pp >= 2.0"
+       "motivo": "dev: a1 5.02 pp, g 3.54 pp >= 2.0",
+       "err_marginal_dev_pp": 5.02,
+       "err_marginal_holdout_pp": 4.85
       },
       {
        "fuente_dev": "g",
@@ -6595,7 +6669,9 @@
        "n_holdout": 2920,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.67 pp >= 2.0"
+       "motivo": "holdout g 2.67 pp >= 2.0",
+       "err_marginal_dev_pp": 2.6,
+       "err_marginal_holdout_pp": 2.18
       },
       {
        "fuente_dev": "g",
@@ -6605,7 +6681,9 @@
        "n_holdout": 2799,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.75 pp >= 2.0"
+       "motivo": "holdout g 2.75 pp >= 2.0",
+       "err_marginal_dev_pp": 2.76,
+       "err_marginal_holdout_pp": 4.72
       },
       {
        "fuente_dev": "g",
@@ -6615,7 +6693,9 @@
        "n_holdout": 1819,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 3.04 pp >= 2.0"
+       "motivo": "holdout g 3.04 pp >= 2.0",
+       "err_marginal_dev_pp": 5.02,
+       "err_marginal_holdout_pp": 7.52
       },
       {
        "fuente_dev": "a1",
@@ -6625,7 +6705,9 @@
        "n_holdout": 1895,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 2.72 pp >= 2.0"
+       "motivo": "holdout a1 2.72 pp >= 2.0",
+       "err_marginal_dev_pp": 0.49,
+       "err_marginal_holdout_pp": 2.72
       },
       {
        "fuente_dev": "a1",
@@ -6634,7 +6716,9 @@
        "err_holdout_pp": 1.53,
        "n_holdout": 2564,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 0.87,
+       "err_marginal_holdout_pp": 1.53
       },
       {
        "fuente_dev": null,
@@ -6644,7 +6728,9 @@
        "n_holdout": 2258,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 4.53 pp, g 2.02 pp >= 2.0"
+       "motivo": "dev: a1 4.53 pp, g 2.02 pp >= 2.0",
+       "err_marginal_dev_pp": 4.53,
+       "err_marginal_holdout_pp": 3.45
       },
       {
        "fuente_dev": "g",
@@ -6654,7 +6740,9 @@
        "n_holdout": 1940,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.47 pp >= 2.0"
+       "motivo": "holdout g 2.47 pp >= 2.0",
+       "err_marginal_dev_pp": 2.61,
+       "err_marginal_holdout_pp": 1.41
       },
       {
        "fuente_dev": "g",
@@ -6664,7 +6752,9 @@
        "n_holdout": 2024,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.87 pp >= 2.0"
+       "motivo": "holdout g 2.87 pp >= 2.0",
+       "err_marginal_dev_pp": 4.13,
+       "err_marginal_holdout_pp": 5.17
       },
       {
        "fuente_dev": "g",
@@ -6673,7 +6763,9 @@
        "err_holdout_pp": 0.57,
        "n_holdout": 1861,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 7.99,
+       "err_marginal_holdout_pp": 7.64
       },
       {
        "fuente_dev": "a1",
@@ -6683,7 +6775,9 @@
        "n_holdout": 1919,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 5.05 pp >= 2.0"
+       "motivo": "holdout a1 5.05 pp >= 2.0",
+       "err_marginal_dev_pp": 0.56,
+       "err_marginal_holdout_pp": 5.05
       },
       {
        "fuente_dev": "g",
@@ -6693,7 +6787,9 @@
        "n_holdout": 1885,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.04 pp >= 2.0"
+       "motivo": "holdout g 2.04 pp >= 2.0",
+       "err_marginal_dev_pp": 2.68,
+       "err_marginal_holdout_pp": 2.91
       },
       {
        "fuente_dev": "g",
@@ -6703,7 +6799,9 @@
        "n_holdout": 1329,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 7.2 pp >= 2.0"
+       "motivo": "holdout g 7.2 pp >= 2.0",
+       "err_marginal_dev_pp": 6.05,
+       "err_marginal_holdout_pp": 1.51
       },
       {
        "fuente_dev": null,
@@ -6713,7 +6811,9 @@
        "n_holdout": 980,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 4.13 pp, g 2.08 pp >= 2.0"
+       "motivo": "dev: a1 4.13 pp, g 2.08 pp >= 2.0",
+       "err_marginal_dev_pp": 4.13,
+       "err_marginal_holdout_pp": 1.92
       },
       {
        "fuente_dev": "g",
@@ -6723,7 +6823,9 @@
        "n_holdout": 1017,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.96 pp >= 2.0"
+       "motivo": "holdout g 2.96 pp >= 2.0",
+       "err_marginal_dev_pp": 2.45,
+       "err_marginal_holdout_pp": 3.5
       },
       {
        "fuente_dev": "g",
@@ -6732,7 +6834,9 @@
        "err_holdout_pp": 1.73,
        "n_holdout": 2160,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 6.07,
+       "err_marginal_holdout_pp": 4.81
       },
       {
        "fuente_dev": "a1",
@@ -6742,7 +6846,9 @@
        "n_holdout": 2026,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 4.21 pp >= 2.0"
+       "motivo": "holdout a1 4.21 pp >= 2.0",
+       "err_marginal_dev_pp": 1.36,
+       "err_marginal_holdout_pp": 4.21
       },
       {
        "fuente_dev": null,
@@ -6752,7 +6858,9 @@
        "n_holdout": 1375,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 3.68 pp, g 2.73 pp >= 2.0"
+       "motivo": "dev: a1 3.68 pp, g 2.73 pp >= 2.0",
+       "err_marginal_dev_pp": 3.68,
+       "err_marginal_holdout_pp": 3.44
       }
      ],
      "err_estratos_holdout_pp": {
@@ -9202,7 +9310,9 @@
        "err_holdout_pp": 1.01,
        "n_holdout": 2288,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.17,
+       "err_marginal_holdout_pp": 2.32
       },
       {
        "fuente_dev": "g",
@@ -9211,7 +9321,9 @@
        "err_holdout_pp": 0.75,
        "n_holdout": 3140,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 7.17,
+       "err_marginal_holdout_pp": 3.58
       },
       {
        "fuente_dev": "g",
@@ -9220,7 +9332,9 @@
        "err_holdout_pp": 0.9,
        "n_holdout": 2943,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.91,
+       "err_marginal_holdout_pp": 3.24
       },
       {
        "fuente_dev": "g",
@@ -9230,7 +9344,9 @@
        "n_holdout": 1708,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.03 pp >= 2.0"
+       "motivo": "holdout g 2.03 pp >= 2.0",
+       "err_marginal_dev_pp": 3.27,
+       "err_marginal_holdout_pp": 3.14
       },
       {
        "fuente_dev": "g",
@@ -9239,7 +9355,9 @@
        "err_holdout_pp": 1.95,
        "n_holdout": 1787,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.65,
+       "err_marginal_holdout_pp": 2.85
       },
       {
        "fuente_dev": "g",
@@ -9248,7 +9366,9 @@
        "err_holdout_pp": 1.33,
        "n_holdout": 2583,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 5.76,
+       "err_marginal_holdout_pp": 3.62
       },
       {
        "fuente_dev": null,
@@ -9258,7 +9378,9 @@
        "n_holdout": 2229,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 4.19 pp, g 1.49 pp >= 2.0"
+       "motivo": "dev: a1 4.19 pp, g 1.49 pp >= 2.0",
+       "err_marginal_dev_pp": 4.19,
+       "err_marginal_holdout_pp": 0.92
       },
       {
        "fuente_dev": "g",
@@ -9268,7 +9390,9 @@
        "n_holdout": 1910,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.33 pp >= 2.0"
+       "motivo": "holdout g 2.33 pp >= 2.0",
+       "err_marginal_dev_pp": 0.95,
+       "err_marginal_holdout_pp": 2.91
       },
       {
        "fuente_dev": null,
@@ -9278,7 +9402,9 @@
        "n_holdout": 1971,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 2.32 pp, g 3.14 pp >= 2.0"
+       "motivo": "dev: a1 2.32 pp, g 3.14 pp >= 2.0",
+       "err_marginal_dev_pp": 2.32,
+       "err_marginal_holdout_pp": 3.18
       },
       {
        "fuente_dev": "g",
@@ -9287,7 +9413,9 @@
        "err_holdout_pp": 1.69,
        "n_holdout": 1822,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.49,
+       "err_marginal_holdout_pp": 3.73
       },
       {
        "fuente_dev": "g",
@@ -9297,7 +9425,9 @@
        "n_holdout": 1953,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.39 pp >= 2.0"
+       "motivo": "holdout g 2.39 pp >= 2.0",
+       "err_marginal_dev_pp": 2.25,
+       "err_marginal_holdout_pp": 0.89
       },
       {
        "fuente_dev": "g",
@@ -9306,7 +9436,9 @@
        "err_holdout_pp": 1.5,
        "n_holdout": 1933,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.0,
+       "err_marginal_holdout_pp": 3.16
       },
       {
        "fuente_dev": "g",
@@ -9316,7 +9448,9 @@
        "n_holdout": 1323,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.0 pp >= 2.0"
+       "motivo": "holdout g 2.0 pp >= 2.0",
+       "err_marginal_dev_pp": 1.38,
+       "err_marginal_holdout_pp": 1.64
       },
       {
        "fuente_dev": "g",
@@ -9326,7 +9460,9 @@
        "n_holdout": 790,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 4.0 pp >= 2.0"
+       "motivo": "holdout g 4.0 pp >= 2.0",
+       "err_marginal_dev_pp": 2.59,
+       "err_marginal_holdout_pp": 4.51
       },
       {
        "fuente_dev": "g",
@@ -9336,7 +9472,9 @@
        "n_holdout": 926,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 4.2 pp >= 2.0"
+       "motivo": "holdout g 4.2 pp >= 2.0",
+       "err_marginal_dev_pp": 1.71,
+       "err_marginal_holdout_pp": 4.39
       },
       {
        "fuente_dev": "g",
@@ -9345,7 +9483,9 @@
        "err_holdout_pp": 1.82,
        "n_holdout": 2310,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 3.75,
+       "err_marginal_holdout_pp": 2.93
       },
       {
        "fuente_dev": "g",
@@ -9355,7 +9495,9 @@
        "n_holdout": 2100,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.1 pp >= 2.0"
+       "motivo": "holdout g 2.1 pp >= 2.0",
+       "err_marginal_dev_pp": 2.66,
+       "err_marginal_holdout_pp": 1.15
       },
       {
        "fuente_dev": "a1",
@@ -9365,7 +9507,9 @@
        "n_holdout": 1308,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 2.1 pp >= 2.0"
+       "motivo": "holdout a1 2.1 pp >= 2.0",
+       "err_marginal_dev_pp": 0.82,
+       "err_marginal_holdout_pp": 2.1
       }
      ],
      "err_estratos_holdout_pp": {
@@ -11517,7 +11661,9 @@
        "err_holdout_pp": 1.74,
        "n_holdout": 2315,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 2.12,
+       "err_marginal_holdout_pp": 2.46
       },
       {
        "fuente_dev": null,
@@ -11527,7 +11673,9 @@
        "n_holdout": 3102,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 2.27 pp, g 2.12 pp >= 2.0"
+       "motivo": "dev: a1 2.27 pp, g 2.12 pp >= 2.0",
+       "err_marginal_dev_pp": 2.27,
+       "err_marginal_holdout_pp": 1.65
       },
       {
        "fuente_dev": "g",
@@ -11536,7 +11684,9 @@
        "err_holdout_pp": 1.46,
        "n_holdout": 2933,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.13,
+       "err_marginal_holdout_pp": 2.11
       },
       {
        "fuente_dev": "g",
@@ -11546,7 +11696,9 @@
        "n_holdout": 1774,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.68 pp >= 2.0"
+       "motivo": "holdout g 2.68 pp >= 2.0",
+       "err_marginal_dev_pp": 4.42,
+       "err_marginal_holdout_pp": 5.65
       },
       {
        "fuente_dev": "a1",
@@ -11555,7 +11707,9 @@
        "err_holdout_pp": 1.83,
        "n_holdout": 1847,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 1.03,
+       "err_marginal_holdout_pp": 1.83
       },
       {
        "fuente_dev": "a1",
@@ -11564,7 +11718,9 @@
        "err_holdout_pp": 1.03,
        "n_holdout": 2574,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 1.31,
+       "err_marginal_holdout_pp": 1.03
       },
       {
        "fuente_dev": "a1",
@@ -11573,7 +11729,9 @@
        "err_holdout_pp": 0.73,
        "n_holdout": 2220,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 0.9,
+       "err_marginal_holdout_pp": 0.73
       },
       {
        "fuente_dev": "g",
@@ -11582,7 +11740,9 @@
        "err_holdout_pp": 1.2,
        "n_holdout": 1925,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.44,
+       "err_marginal_holdout_pp": 2.57
       },
       {
        "fuente_dev": "g",
@@ -11591,7 +11751,9 @@
        "err_holdout_pp": 1.74,
        "n_holdout": 1963,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.57,
+       "err_marginal_holdout_pp": 3.41
       },
       {
        "fuente_dev": "g",
@@ -11600,7 +11762,9 @@
        "err_holdout_pp": 1.45,
        "n_holdout": 1852,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 5.94,
+       "err_marginal_holdout_pp": 6.47
       },
       {
        "fuente_dev": "g",
@@ -11609,7 +11773,9 @@
        "err_holdout_pp": 1.75,
        "n_holdout": 1958,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.5,
+       "err_marginal_holdout_pp": 0.71
       },
       {
        "fuente_dev": "a1",
@@ -11619,7 +11785,9 @@
        "n_holdout": 1959,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 2.22 pp >= 2.0"
+       "motivo": "holdout a1 2.22 pp >= 2.0",
+       "err_marginal_dev_pp": 1.01,
+       "err_marginal_holdout_pp": 2.22
       },
       {
        "fuente_dev": "g",
@@ -11628,7 +11796,9 @@
        "err_holdout_pp": 0.54,
        "n_holdout": 1305,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 1.52,
+       "err_marginal_holdout_pp": 1.43
       },
       {
        "fuente_dev": null,
@@ -11638,7 +11808,9 @@
        "n_holdout": 813,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 2.39 pp, g 9.36 pp >= 2.0"
+       "motivo": "dev: a1 2.39 pp, g 9.36 pp >= 2.0",
+       "err_marginal_dev_pp": 2.39,
+       "err_marginal_holdout_pp": 2.43
       },
       {
        "fuente_dev": "g",
@@ -11648,7 +11820,9 @@
        "n_holdout": 944,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 4.48 pp >= 2.0"
+       "motivo": "holdout g 4.48 pp >= 2.0",
+       "err_marginal_dev_pp": 2.45,
+       "err_marginal_holdout_pp": 4.57
       },
       {
        "fuente_dev": "g",
@@ -11657,7 +11831,9 @@
        "err_holdout_pp": 0.64,
        "n_holdout": 2214,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 5.24,
+       "err_marginal_holdout_pp": 4.14
       },
       {
        "fuente_dev": "g",
@@ -11667,7 +11843,9 @@
        "n_holdout": 2035,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.44 pp >= 2.0"
+       "motivo": "holdout g 2.44 pp >= 2.0",
+       "err_marginal_dev_pp": 1.78,
+       "err_marginal_holdout_pp": 1.49
       },
       {
        "fuente_dev": "a1",
@@ -11677,7 +11855,9 @@
        "n_holdout": 1291,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 2.3 pp >= 2.0"
+       "motivo": "holdout a1 2.3 pp >= 2.0",
+       "err_marginal_dev_pp": 1.43,
+       "err_marginal_holdout_pp": 2.3
       }
      ],
      "err_estratos_holdout_pp": {
@@ -13820,7 +14000,9 @@
        "n_holdout": 2314,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 3.22 pp >= 2.0"
+       "motivo": "holdout g 3.22 pp >= 2.0",
+       "err_marginal_dev_pp": 5.32,
+       "err_marginal_holdout_pp": 6.17
       },
       {
        "fuente_dev": null,
@@ -13830,7 +14012,9 @@
        "n_holdout": 2993,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 2.59 pp, g 3.26 pp >= 2.0"
+       "motivo": "dev: a1 2.59 pp, g 3.26 pp >= 2.0",
+       "err_marginal_dev_pp": 2.59,
+       "err_marginal_holdout_pp": 3.24
       },
       {
        "fuente_dev": "g",
@@ -13840,7 +14024,9 @@
        "n_holdout": 2835,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.51 pp >= 2.0"
+       "motivo": "holdout g 2.51 pp >= 2.0",
+       "err_marginal_dev_pp": 2.08,
+       "err_marginal_holdout_pp": 3.43
       },
       {
        "fuente_dev": "g",
@@ -13850,7 +14036,9 @@
        "n_holdout": 1848,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.82 pp >= 2.0"
+       "motivo": "holdout g 2.82 pp >= 2.0",
+       "err_marginal_dev_pp": 6.05,
+       "err_marginal_holdout_pp": 8.12
       },
       {
        "fuente_dev": "a1",
@@ -13860,7 +14048,9 @@
        "n_holdout": 1935,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 3.66 pp >= 2.0"
+       "motivo": "holdout a1 3.66 pp >= 2.0",
+       "err_marginal_dev_pp": 0.89,
+       "err_marginal_holdout_pp": 3.66
       },
       {
        "fuente_dev": "a1",
@@ -13869,7 +14059,9 @@
        "err_holdout_pp": 1.8,
        "n_holdout": 2545,
        "holdout_independiente": true,
-       "fuente": "a1"
+       "fuente": "a1",
+       "err_marginal_dev_pp": 0.88,
+       "err_marginal_holdout_pp": 1.8
       },
       {
        "fuente_dev": null,
@@ -13879,7 +14071,9 @@
        "n_holdout": 2251,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 2.52 pp, g 4.09 pp >= 2.0"
+       "motivo": "dev: a1 2.52 pp, g 4.09 pp >= 2.0",
+       "err_marginal_dev_pp": 2.52,
+       "err_marginal_holdout_pp": 5.34
       },
       {
        "fuente_dev": "a1",
@@ -13889,7 +14083,9 @@
        "n_holdout": 1969,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 3.12 pp >= 2.0"
+       "motivo": "holdout a1 3.12 pp >= 2.0",
+       "err_marginal_dev_pp": 1.98,
+       "err_marginal_holdout_pp": 3.12
       },
       {
        "fuente_dev": "g",
@@ -13898,7 +14094,9 @@
        "err_holdout_pp": 1.36,
        "n_holdout": 2034,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 3.06,
+       "err_marginal_holdout_pp": 3.32
       },
       {
        "fuente_dev": "g",
@@ -13907,7 +14105,9 @@
        "err_holdout_pp": 1.12,
        "n_holdout": 1986,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 7.44,
+       "err_marginal_holdout_pp": 6.58
       },
       {
        "fuente_dev": "a1",
@@ -13917,7 +14117,9 @@
        "n_holdout": 1982,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 4.15 pp >= 2.0"
+       "motivo": "holdout a1 4.15 pp >= 2.0",
+       "err_marginal_dev_pp": 0.59,
+       "err_marginal_holdout_pp": 4.15
       },
       {
        "fuente_dev": "a1",
@@ -13927,7 +14129,9 @@
        "n_holdout": 1959,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 3.66 pp >= 2.0"
+       "motivo": "holdout a1 3.66 pp >= 2.0",
+       "err_marginal_dev_pp": 0.73,
+       "err_marginal_holdout_pp": 3.66
       },
       {
        "fuente_dev": "g",
@@ -13937,7 +14141,9 @@
        "n_holdout": 1275,
        "holdout_independiente": false,
        "fuente": null,
-       "motivo": "holdout g 2.68 pp >= 2.0"
+       "motivo": "holdout g 2.68 pp >= 2.0",
+       "err_marginal_dev_pp": 4.77,
+       "err_marginal_holdout_pp": 3.93
       },
       {
        "fuente_dev": "g",
@@ -13946,7 +14152,9 @@
        "err_holdout_pp": 0.94,
        "n_holdout": 878,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 3.7,
+       "err_marginal_holdout_pp": 2.57
       },
       {
        "fuente_dev": "a1",
@@ -13956,7 +14164,9 @@
        "n_holdout": 971,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 2.14 pp >= 2.0"
+       "motivo": "holdout a1 2.14 pp >= 2.0",
+       "err_marginal_dev_pp": 1.93,
+       "err_marginal_holdout_pp": 2.14
       },
       {
        "fuente_dev": "g",
@@ -13965,7 +14175,9 @@
        "err_holdout_pp": 1.47,
        "n_holdout": 2006,
        "holdout_independiente": false,
-       "fuente": "g"
+       "fuente": "g",
+       "err_marginal_dev_pp": 4.36,
+       "err_marginal_holdout_pp": 3.32
       },
       {
        "fuente_dev": "a1",
@@ -13975,7 +14187,9 @@
        "n_holdout": 1923,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "holdout a1 4.58 pp >= 2.0"
+       "motivo": "holdout a1 4.58 pp >= 2.0",
+       "err_marginal_dev_pp": 1.27,
+       "err_marginal_holdout_pp": 4.58
       },
       {
        "fuente_dev": null,
@@ -13985,7 +14199,9 @@
        "n_holdout": 1320,
        "holdout_independiente": true,
        "fuente": null,
-       "motivo": "dev: a1 3.04 pp, g 3.26 pp >= 2.0"
+       "motivo": "dev: a1 3.04 pp, g 3.26 pp >= 2.0",
+       "err_marginal_dev_pp": 3.04,
+       "err_marginal_holdout_pp": 5.27
       }
      ],
      "err_estratos_holdout_pp": {

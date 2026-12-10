@@ -104,6 +104,24 @@ def test_v2_celdas_y_rejilla_ampliada():
     assert pp.prob_tp_antes_stop(*a_fuera, sigma=s, horizonte_min=60, tabla=tab)["prob"] is None
 
 
+def test_respaldo_marginal_honesto():
+    f = ["a1"] * 18
+    f[1 * 6 + 3], f[1 * 6 + 2] = None, None
+    tab, s = _tabla_v2(f), math.exp(-5.5)
+    c = tab["simbolos"]["BTCUSDT"]["H"]["60"]["celdas"]
+    c[9].update(err_marginal_dev_pp=1.2, err_marginal_holdout_pp=3.4)    # hora 12-16 -> bloque 3
+    c[8].update(err_marginal_dev_pp=5.0, err_marginal_holdout_pp=1.0)    # hora 8-12 -> bloque 2: > 4 pp -> None
+    args = (100.0, 100 * math.exp(0.25 * s), 100 * math.exp(-0.2 * s), "long")
+    r = pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, hora_utc=13, tabla=tab)
+    m = pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, tabla=tab)
+    assert r["prob"] == m["prob"] and r["aprox"] is True and r["calibracion_error_pp"] == 3.4   # max(dev, holdout)
+    assert r["fuente"] == "marginal (sin ajuste por hora)"
+    r2 = pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, hora_utc=9, tabla=tab)
+    assert r2["prob"] is None and "respaldo marginal" in r2["motivo"]
+    ok = pp.prob_tp_antes_stop(*args, sigma=s, horizonte_min=60, hora_utc=1, tabla=tab)
+    assert "aprox" not in ok                                           # celda calibrada: sin respaldo
+
+
 def test_v2_eleccion_de_celdas_solo_con_dev():
     from btcintel.research import primer_paso_bt as bt
 
@@ -112,6 +130,7 @@ def test_v2_eleccion_de_celdas_solo_con_dev():
     dev = {"celdas": {"0": c(1.0, 3.0), "1": c(3.0, 1.0), "2": c(3.0, 3.0), "3": c(1.0, 1.0, bg=0.12)} | {str(i): c(1, 1) for i in range(4, 18)}}
     hold = {"celdas": {"0": c(1.0, 0.5), "1": c(0.5, 2.5), "2": c(0.1, 0.1), "3": c(1.0, 1.0)} | {str(i): c(1, 1) for i in range(4, 18)}}
     cel = bt.elegir_celdas(dev, hold)
+    assert cel[0]["err_marginal_dev_pp"] == 1.0 and cel[0]["err_marginal_holdout_pp"] == 1.0   # error de la marginal por celda
     assert cel[0]["fuente"] == "a1"                                   # g mejor en holdout pero falla en dev: no se elige
     assert cel[1]["fuente"] is None and cel[1]["fuente_dev"] == "g"   # elegida en dev, el holdout la rechaza
     assert cel[2]["fuente"] is None                                   # holdout perfecto no rescata una celda que falla en dev
