@@ -51,7 +51,7 @@ const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles"], ["mypos", "Mi operación (entrada, stop, objetivo)"], ["key", "Piso o techo más importante"], ["micro", "Piso y techo cercanos"],
       ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"]]],
-    ["Niveles", [["trend", "Línea de tendencia y canal (guía visual)"], ["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable en 1 hora (2 líneas punteadas)"], ["range", "Rango probable (abanico de precio)"],
+    ["Niveles", [["trend", "Línea de tendencia y canal (guía visual)"], ["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable próximo (2 líneas punteadas, según la temporalidad)"], ["range", "Rango probable (abanico de precio)"],
       ["sar", "Parabolic SAR (bolitas de tendencia)"], ["st", "Supertrend (10, 3)"], ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
@@ -181,7 +181,7 @@ let loadSeq = 0;
 // opts.keep: resincroniza sin mover la vista si el usuario se desplazó hacia atrás (si está en tiempo real, sigue el auto-scroll).
 async function loadChart(tf, opts = {}) {
   const seq = ++loadSeq, tfChanged = tf !== state.tf;
-  state.tf = tf; if (typeof renderMicro === "function") renderMicro();
+  state.tf = tf; if (typeof renderMicro === "function") renderMicro(); try { renderPronos(state.snap); } catch (e) { /* */ }
   if (tfChanged) { state.lastBar = null; state.loading = true; }   // ignora velas "live" de otra temporalidad hasta cargar
   let rows;
   try { rows = await (await fetch(`/api/candles?tf=${tf}&limit=1000`)).json(); }
@@ -622,20 +622,23 @@ function setPrice(p) {
 
 function onSnapshot(s) { state.snap = s; if (window.RT) RT.tick(s); if (typeof projUpdate === "function") projUpdate(); onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
 let r1hLines = [];
-function renderPronos(s) {   // pronóstico siempre visible (sin pulsar nada): rango de 1 h calibrado + semáforo de movimiento a 15 min
-  const el = $("pronos"), h = s && s.rango && s.rango.horizontes && s.rango.horizontes["1h"], sem = s && s.semaforo;
-  const ok = !!(h && h.cierre && h.cierre.every((v) => v != null && v === v));
+function renderPronos(s) {   // pronóstico siempre visible, según la temporalidad de la gráfica (1m -> 5 y 15 min · 5m -> 15 y 30 min · resto -> 1 h)
+  const el = $("pronos"), H = (s && s.rango && s.rango.horizontes) || {}, sem = s && s.semaforo;
+  const hs = state.tf === "1m" || state.tf === "5s" || state.tf === "15s" ? ["5m", "15m"] : state.tf === "5m" ? ["15m", "30m"] : ["1h"];
+  const okH = (h) => !!(H[h] && H[h].cierre && H[h].cierre.every((v) => v != null && v === v));
+  const NOM = { "5m": "5 min", "15m": "15 min", "30m": "30 min", "1h": "1 hora" };
   for (const l of r1hLines) candles.removePriceLine(l);
   r1hLines = [];
-  if (ok && LY.get("r1h")) for (const [v, t] of [[h.cierre[4], "1h máx"], [h.cierre[0], "1h mín"]])
+  const h0 = hs.find(okH);
+  if (h0 && LY.get("r1h")) for (const [v, t] of [[H[h0].cierre[4], NOM[h0] + " máx"], [H[h0].cierre[0], NOM[h0] + " mín"]])
     r1hLines.push(candles.createPriceLine({ price: v, color: "rgba(150,180,240,.55)", lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: t }));
   if (!el) return;
-  const parts = [];
-  if (ok) parts.push(`<b>Próxima hora:</b> entre <b>$${fmt(h.cierre[0], 0)}</b> y <b>$${fmt(h.cierre[4], 0)}</b> <span class="muted">(acierta ~8 de 10 veces)</span>`);
+  const parts = hs.filter(okH).map((h) => `<b>Próx. ${NOM[h]}:</b> entre <b>$${fmt(H[h].cierre[0], 0)}</b> y <b>$${fmt(H[h].cierre[4], 0)}</b>`);
+  if (parts.length) parts[parts.length - 1] += ` <span class="muted">(acierta ~8 de 10 veces)</span>`;
   if (sem && sem.prob != null) {
     const ver = ((state.snap && state.snap.aprendizaje && state.snap.aprendizaje.calibracion && state.snap.aprendizaje.calibracion.sem) || {}).mostrar !== false;
     const t = sem.color === "verde" ? "se moverá bastante" : sem.color === "rojo" ? "poco movimiento" : "movimiento normal";
-    parts.push(`<b>Próx. 15 min:</b> ${t}${ver ? ` <span class="muted">(prob. de moverse más de ${(+(sem.umbral_pct || 0.25)).toFixed(2)} %: ${Math.round(sem.prob * 100)} %)</span>` : ""}`);
+    parts.push(`<b>Movimiento 15 min:</b> ${t}${ver ? ` <span class="muted">(prob. de moverse más de ${(+(sem.umbral_pct || 0.25)).toFixed(2)} %: ${Math.round(sem.prob * 100)} %)</span>` : ""}`);
   }
   el.innerHTML = parts.length ? parts.join(" · ") + ` <span class="muted small">· no dice si sube o baja</span>` : `<span class="muted">Pronóstico: reuniendo datos…</span>`;
 }

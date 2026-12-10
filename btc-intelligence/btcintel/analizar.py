@@ -404,11 +404,16 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
         except Exception:  # noqa: BLE001
             out["prob"] = None
     if sigma_fn:
-        hz = horizonte_plan()
+        try:
+            sg15 = sigma_fn(15)                    # scalping 1m/5m: primero el horizonte de 15 min; si no hay calibración, 60 min
+        except Exception:  # noqa: BLE001
+            sg15 = None
         for e in escs:
-            e["sigma_h"] = round(sg, 6) if sg else None
             e["sigma_t"] = int(now_ms or 0)
-            e["prob_tp1"] = prob_tp1(e, e["entry"] if e["tipo"] != "mercado" else px, sg, hz, now_ms)
+            p0 = e["entry"] if e["tipo"] != "mercado" else px
+            r = prob_tp1(e, p0, sg15, 15, now_ms) if sg15 else None
+            e["sigma_h"] = round(sg15, 6) if r else (round(sg, 6) if sg else None)
+            e["prob_tp1"] = r or prob_tp1(e, p0, sg, horizonte_plan(), now_ms)
             if e["prob_tp1"] and e["tipo"] != "mercado":
                 e["prob_tp1"]["si_se_llena"] = True          # límite: prob. desde la entrada, condicionada a que se llene (auditoría)
         out["prob_tp1"] = prin.get("prob_tp1")

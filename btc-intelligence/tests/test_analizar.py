@@ -128,7 +128,7 @@ def test_prob_tp1_campo_y_none():
     e = run(0.9, sigma_fn=lambda h: 0.003)["escenarios"][0]
     assert "prob_tp1" in e and "sigma_h" in e
     pt = e["prob_tp1"]
-    assert pt is not None and 0 < pt["prob"] < 1 and pt["horizonte_min"] == 60
+    assert pt is not None and 0 < pt["prob"] < 1 and pt["horizonte_min"] in (15, 60)
     assert az.desde_aqui(e, PX, 1)["prob_tp1"]["prob"] == pt["prob"]
     if True:
         assert set(pt) == {"prob", "horizonte_min", "n_hist", "calibracion_error_pp", "fuente", "aprox"}
