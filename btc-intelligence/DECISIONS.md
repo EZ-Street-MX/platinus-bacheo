@@ -178,3 +178,12 @@
     (+`estadistica` desde `btcintel/validated/trendlines.json`); web `web/js/trend.js`, capa `trend` (grupo Niveles, encendida).
     **Para el desarrollador**: solo poner cifras en `validadas` si una nueva definición pasa dev Y holdout con su propio pre-registro.
 
+43. **"Analizar ahora" en modo scalping por defecto + guía de posición** (docs/research/scalping.md, 2026-12-10). `analizar.MODO_PLAN="scalp"`:
+    objetivo 1 = zona micro más cercana dentro de 2 σ15 (σ15 = `primer_paso.sigma_horizonte(…,15)`), si no el borde de ese rango; stop
+    tras la zona que justifica + 0.5 σ15 (0.3-2 σ15); costos >= 0.12 % ida y vuelta; R:R neto < 1 -> `no_entres` (frase "NO ENTRES").
+    Vida 30 min (`vida_min`; `seguir` y `feedback.plan_resolver` vía columna `fb_plan.vida_min`). `modo_plan="hora"` conserva lo previo.
+    Medido 2025-01..2026-11 (elección < 2026-06): test obj.1 13 %, stop 33 %, caduca 54 %, −0.32 R/op. (igual que el previo), R/origen
+    +0.040 [+0.032, +0.048] mejor solo porque opera menos (NO ENTRES 95 %). Sin ventaja: no venderlo como tal. Con posición abierta
+    (`posicion=`), `guia_posicion` (salir / mover stop / tomar ganancia / mantener) sin backtest propio. Bug corregido: un plan a mercado
+    nunca caducaba en `seguir` (no tenía `t_abierto`). **Para el desarrollador**: si el otro agente crea `snapshot["cambio"]`, que el
+    motor lo guarde en `self.cambio` (lista de {t, dir, texto}); `engine.analizar` ya lo pasa. Re-medir: `scalping_bt` + `informe()`.

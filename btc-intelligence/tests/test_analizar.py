@@ -109,12 +109,16 @@ def test_api_analizar_sim(tmp_path, monkeypatch):
     with TestClient(create_app(Settings())) as c:
         time.sleep(3)
         p = c.post("/api/analizar").json()
-        assert p["disponible"] and p["escenarios"] and p["modo"] in ("direccional", "condicional")
+        assert p["disponible"] and p["modo"] in ("direccional", "condicional", "posicion")
+        if p["modo"] == "posicion":                             # la cuenta demo de sim tiene posición: guía para ella
+            assert p["guia"]["accion"] in ("salir", "mover_stop", "poner_stop", "mantener") and p["escenarios"] == []
+        else:
+            assert p["escenarios"]
         for e in p["escenarios"]:
             assert e["dir"] * (e["entry"] - e["stop"]) > 0 and e["dir"] * (e["tp1"] - e["entry"]) > 0 and e["rr1"] > 0
         assert p.get("prob") is None                            # sim: rangecast no aplica (no hay validación real)
         assert c.get("/api/snapshot").json()["analisis"]["id"] == p["id"]    # queda fijo en el snapshot
-        assert c.post("/api/analizar").json()["modo"] in ("direccional", "condicional")
+        assert c.post("/api/analizar").json()["modo"] in ("direccional", "condicional", "posicion")
 
 
 # ---- prob_tp1 (primer_paso calibrado; no es dirección) ----
@@ -236,3 +240,134 @@ def test_seguir_caduca():
     p = run(0.0)
     az.seguir(p, PX, close5=PX, now_ms=1 + (az.CADUCA_MIN + 1) * 60_000)
     assert p["estado"] == "caducado" and not p["vigente"]
+
+
+# ---- modo scalping (docs/research/scalping.md) ----
+def zs(sop=(99_900.0, 99_980.0), res=(100_700.0, 100_800.0)):
+    return {"5m": [{**Z["5m"][0], "desde": sop[0], "hasta": sop[1]}, {**Z["5m"][1], "desde": res[0], "hasta": res[1]}], "1m": []}
+
+
+def test_scalp_por_defecto_niveles_y_costos():
+    s = 0.006                                                         # sigma15 = 600 $ a 100k
+    p = run(0.5, zs(), sigma_fn=lambda h: s if h == 15 else None)
+    assert az.MODO_PLAN == "scalp" and p["modo_plan"] == "scalp" and p["vida_min"] == az.SCALP_VIDA_MIN == 30
+    assert p["sigma15_fuente"] == "primer_paso" and abs(p["sigma15_pct"] - 0.6) < 1e-9
+    e = p["escenarios"][0]
+    sig = PX * s
+    assert e["tipo"] == "mercado" and e["costo_pct"] == 0.12                # 0.06 %/lado aunque engine pase 10 bps
+    far = 99_900.0 - az.SCALP_COLCHON_SIG * sig                             # detrás de la zona que justifica + colchón
+    assert e["stop"] == round(PX - max(PX - far, az.SCALP_STOP_MIN_SIG * sig), 1) and "zona 5m" in e["stop_reason"]
+    assert e["tp1"] == 100_700.0 and e["tp1"] - PX <= az.SCALP_TP_MAX_SIG * sig     # zona micro dentro del rango de 15 min
+    cost = PX * 0.0012
+    assert e["rr1"] == round((e["tp1"] - PX - cost) / (PX - e["stop"] + cost), 2) and e["rr1"] >= az.SCALP_RR_MIN
+    assert not p["no_entres"] and "30 min" in p["frase"] and e["vale"] != "no"
+
+
+def test_scalp_objetivo_al_borde_del_rango_si_la_zona_queda_lejos():
+    s = 0.004
+    e = run(0.5, zs(res=(102_000.0, 102_100.0)), sigma_fn=lambda h: s)["escenarios"][0]
+    assert e["tp1"] == round(PX + az.SCALP_TP_MAX_SIG * PX * s, 1) and "rango esperado de 15 min" in e["tp_reasons"][0]
+
+
+def test_scalp_no_entres_si_no_cubre_costos():
+    p = run(0.5, zs(res=(100_250.0, 100_300.0)), sigma_fn=lambda h: 0.002)   # rango 15 min chico: obj. no paga 0.12 %
+    assert p["no_entres"] and p["vale"] == "no" and p["frase"].startswith("NO ENTRES") and p["titular"].startswith("NO ENTRES")
+    q = run(0.0, zs(res=(100_250.0, 100_300.0)), sigma_fn=lambda h: 0.002)   # condicional: también
+    assert q["modo"] == "condicional" and q["no_entres"] == all(e["rr1"] < 1 for e in q["escenarios"])
+
+
+def test_scalp_guarda_se_mantiene():
+    v, now = velas_caso()
+    p = caso(0.6, v, now, 49_200.0, sigma_fn=lambda h: 0.004)
+    assert p["modo_plan"] == "scalp" and p["modo"] == "condicional" and p["guarda"]["lado_bloqueado"] == "LONG"
+    assert p["frase"].startswith("Cae con fuerza")
+
+
+def test_scalp_caduca_a_30_min_y_hora_no():
+    p = run(0.5, zs(), sigma_fn=lambda h: 0.006)
+    az.seguir(p, PX, now_ms=1 + 29 * 60_000)
+    assert p["vigente"]
+    az.seguir(p, PX, now_ms=1 + 31 * 60_000)
+    assert p["estado"] == "caducado" and not p["vigente"] and "Analizar" in p["aviso_estado"]
+    h = run(0.5, zs(), sigma_fn=lambda h: 0.006, modo_plan="hora")
+    assert h["modo_plan"] == "hora" and h["vida_min"] == az.CADUCA_MIN and "historial_scalp" not in h
+    az.seguir(h, PX, now_ms=1 + 31 * 60_000)
+    assert h["vigente"] and h["estado"] == "abierto"
+
+
+def test_scalp_feedback_expira_30_min(tmp_path):
+    import sqlite3
+    import numpy as np
+    from btcintel import feedback as fb
+    db = sqlite3.connect(tmp_path / "f.sqlite")
+    fb.ensure(db)
+    p = run(0.5, zs(), sigma_fn=lambda h: 0.006)
+    p["id"] = p["t"] = 60_000
+    assert fb.plan_guardar(db, p) == 1
+    n = 300
+    a = {"t": np.arange(n) * 60_000 + 120_000, "h": np.full(n, PX + 10), "l": np.full(n, PX - 10), "c": np.full(n, PX)}
+    assert fb.plan_resolver(db, a, 60_000 + 40 * 60_000) == 1                   # a los 30 min ya expiró (no espera 4 h)
+    r = db.execute("SELECT resultado, vida_min FROM fb_plan").fetchone()
+    assert r == ("expiro", 30)
+
+
+def test_scalp_historial_campos():
+    p = run(0.5, zs(), sigma_fn=lambda h: 0.006)
+    hs = p["historial_scalp"]
+    assert hs is az.HISTORIAL_SCALP
+    if hs is not None:
+        assert {"toca_obj1_pct", "stop_pct", "caduca_pct", "exp_r_neta", "n", "periodo"} <= set(hs)
+        assert abs(hs["toca_obj1_pct"] + hs["stop_pct"] + hs["caduca_pct"] - 100) < 0.6 and hs["n"] > 100
+
+
+# ---- con posición abierta: guía para ESA posición (sin plan nuevo, sin montos en $) ----
+Z1 = {"5m": [], "1m": [{"desde": 99_900.0, "hasta": 99_950.0, "tipo": "soporte", "fuerza": 0.5, "razones": ["VWAP"], "toques": 1, "roto": False},
+                       {"desde": 100_400.0, "hasta": 100_450.0, "tipo": "resistencia", "fuerza": 0.5, "razones": ["H1"], "toques": 0, "roto": False}]}
+
+
+def test_sin_posicion_dice_modo_plan_nuevo():
+    p = run(0.5, zs(), sigma_fn=lambda h: 0.006)
+    assert "Plan nuevo" in p["modo_titulo"] and p["modo"] in ("direccional", "condicional") and "guia" not in p
+
+
+def test_posicion_long_mover_stop_y_tomar_ganancia():
+    p = run(-0.8, Z1, sigma_fn=lambda h: 0.002, posicion={"side": 1, "entrada": 99_800.0, "stop": 99_500.0})
+    g = p["guia"]
+    assert p["modo"] == "posicion" and p["escenarios"] == [] and "LONG abierto" in p["modo_titulo"]
+    assert g["accion"] == "mover_stop" and g["stop_nuevo"] == round(99_900.0 - az.SCALP_COLCHON_SIG * 200, 1)
+    assert g["tomar_ganancia"] == 100_400.0 and g["tomar_ganancia"] - PX <= az.SCALP_TP_MAX_SIG * 200
+    assert "Mueve el stop a 99,800" in p["frase"] and "Toma ganancia en 100,400" in p["frase"] and "$" not in p["frase"]
+    assert az.seguir(p, PX + 50, now_ms=10**9) is p and p["modo"] == "posicion"          # seguir no la toca
+
+
+def test_posicion_mantener_y_poner_stop():
+    g = run(0.0, Z1, sigma_fn=lambda h: 0.002, posicion={"side": "LONG", "entrada": 99_800.0, "stop": 99_850.0})["guia"]
+    assert g["accion"] == "mantener" and g["stop_nuevo"] is None
+    g = run(0.0, Z1, sigma_fn=lambda h: 0.002, posicion={"side": -1, "entrada": 100_100.0, "stop": None})["guia"]
+    assert g["lado"] == "SHORT" and g["accion"] == "poner_stop" and g["stop_nuevo"] == round(100_450.0 + az.SCALP_COLCHON_SIG * 200, 1)
+    assert g["tomar_ganancia"] == round(PX - az.SCALP_TP_MAX_SIG * 200, 1)        # zona 1m a < 0.3σ15: se salta
+
+
+def test_posicion_salir_ya_con_impulso_en_contra_y_cambio():
+    v, now = velas_caso()
+    p = caso(0.6, v, now, 49_200.0, sigma_fn=lambda h: 0.004, posicion={"side": 1, "entrada": 50_300.0, "stop": 48_000.0},
+             cambio=[{"t": now - 5 * 60_000, "dir": "bajista", "texto": "posible giro"}, {"t": now - 2 * 60_000, "dir": 1}])
+    g = p["guia"]
+    assert g["accion"] == "salir" and "SAL YA" in p["frase"] and p["titular"].startswith("SAL YA")
+    assert g["cambio_en_contra"]["hace_min"] == 5 and "posible cambio en contra" in p["frase"]
+    q = caso(-0.6, v, now, 49_200.0, sigma_fn=lambda h: 0.004, posicion={"side": -1, "entrada": 50_300.0, "stop": 50_600.0})
+    assert q["guia"]["accion"] != "salir" and q["guia"]["cambio_en_contra"] is None     # SHORT a favor de la caída
+
+
+def test_plan_vigente_no_se_mueve_al_repulsar(monkeypatch):
+    """Volver a pulsar Analizar con un plan vigente lo devuelve igual (los niveles no se mueven); forzar=True recalcula."""
+    from types import SimpleNamespace
+    from btcintel import engine as en
+    monkeypatch.setattr(en.az, "seguir", lambda *a, **k: None)
+    pb = {"disponible": True, "vigente": True, "modo": "direccional", "t": 1, "escenarios": [{"entry": 100.0}]}
+    st = SimpleNamespace(price=100.5, plan_boton=pb, _posicion_abierta=lambda: None, _close5=lambda *a: None)
+    r = en.Engine.analizar(st, 10, forzar=False)
+    assert r is pb and r["mantenido"] is True and r["escenarios"][0]["entry"] == 100.0
+    st2 = SimpleNamespace(price=100.5, plan_boton={**pb, "no_entres": True}, _posicion_abierta=lambda: None, _close5=lambda *a: None)
+    with pytest.raises(AttributeError):          # NO ENTRES: no hay nada que mantener -> recalcula (aquí el stub no sabe)
+        en.Engine.analizar(st2, 10, forzar=False)

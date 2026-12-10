@@ -45,6 +45,10 @@ CREATE INDEX IF NOT EXISTS ix_fbq ON fb_prob(kind, t);
 
 def ensure(db) -> None:
     db.executescript(SCHEMA)
+    cols = {r[1] for r in db.execute("PRAGMA table_info(fb_plan)").fetchall()}
+    if "vida_min" not in cols:                 # vida del plan (scalping 30 min; NULL = EXPIRA_MS, planes previos)
+        db.execute("ALTER TABLE fb_plan ADD COLUMN vida_min INTEGER")
+        db.commit()
 
 
 # ------------------------------------------------------------------ rango (conformal adaptativo)
@@ -181,9 +185,10 @@ def resolver_lado(e: dict, a1: dict, t0: int, now: int, expira: int = EXPIRA_MS,
     return {"resultado": "expiro", "r_net": round(float(r), 3), "mfe": round(mfe, 2), "mae": round(mae, 2), "t_open": t_open, "t_res": int(fin)}
 
 
-def resolver_plan(escs: list[dict], a1: dict, t0: int, now: int) -> list[dict | None]:
-    """Resuelve todos los escenarios; en un plan condicional solo cuenta el primero que se activa (el otro: 'cancelado')."""
-    res = [resolver_lado(e, a1, t0, now) for e in escs]
+def resolver_plan(escs: list[dict], a1: dict, t0: int, now: int, expira: int = EXPIRA_MS) -> list[dict | None]:
+    """Resuelve todos los escenarios; en un plan condicional solo cuenta el primero que se activa (el otro: 'cancelado').
+    expira: vida del plan en ms (scalping: analizar.SCALP_VIDA_MIN; por defecto 4 h)."""
+    res = [resolver_lado(e, a1, t0, now, expira) for e in escs]
     if len(escs) > 1 and all(escs[k].get("trigger") is not None for k in range(len(escs))):
         op = [(r["t_open"], k) for k, r in enumerate(res) if r and r.get("t_open") is not None]
         if op:
@@ -203,24 +208,28 @@ def plan_guardar(db, plan: dict | None) -> int:
         return 0
     comp = plan.get("componentes") or {}
     hora = int((int(plan.get("t") or pid) // 3600_000) % 24)                  # hora UTC
+    ensure(db)
+    vida = int(plan["vida_min"]) if plan.get("vida_min") else None
     for e in plan["escenarios"]:
-        db.execute("INSERT INTO fb_plan(plan_id,t,modo,dir,tipo,hora,s,f,entry,stop,tp1,tp2,trigger,rr1,rr2,costo_bps) "
-                   "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT INTO fb_plan(plan_id,t,modo,dir,tipo,hora,s,f,entry,stop,tp1,tp2,trigger,rr1,rr2,costo_bps,vida_min) "
+                   "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (pid, int(plan.get("t") or pid), plan.get("modo"), e["dir"], e.get("tipo"), hora, comp.get("sesgo"), comp.get("flujo"),
-                    e["entry"], e["stop"], e["tp1"], e["tp2"], e.get("trigger"), e["rr1"], e["rr2"], float(e.get("costo_pct", 0.1)) * 100))
+                    e["entry"], e["stop"], e["tp1"], e["tp2"], e.get("trigger"), e["rr1"], e["rr2"], float(e.get("costo_pct", 0.1)) * 100, vida))
     db.commit()
     return len(plan["escenarios"])
 
 
 def plan_resolver(db, a1: dict, now: int) -> int:
     """Resuelve planes pendientes con velas 1m; guarda resultado, R neto, MFE/MAE."""
-    pend = db.execute("SELECT DISTINCT plan_id, t FROM fb_plan WHERE resultado IS NULL AND t < ?", (now - 60_000,)).fetchall()
+    ensure(db)
+    pend = db.execute("SELECT plan_id, t, MAX(vida_min) FROM fb_plan WHERE resultado IS NULL AND t < ? GROUP BY plan_id, t",
+                      (now - 60_000,)).fetchall()
     n = 0
     cols = ("id", "dir", "tipo", "entry", "stop", "tp1", "tp2", "trigger", "rr1", "rr2", "costo_bps")
-    for pid, t0 in pend:
+    for pid, t0, vida in pend:
         rows = db.execute(f"SELECT {','.join(cols)} FROM fb_plan WHERE plan_id=? ORDER BY id", (pid,)).fetchall()
         escs = [dict(zip(cols, r), costo_pct=r[10] / 100) for r in rows]
-        res = resolver_plan(escs, a1, t0, now)
+        res = resolver_plan(escs, a1, t0, now, int(vida) * 60_000 if vida else EXPIRA_MS)
         if len(a1["t"]) == 0:
             continue
         for e, r in zip(escs, res):

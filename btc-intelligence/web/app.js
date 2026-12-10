@@ -50,14 +50,14 @@ const bus = { h: {}, on(n, f) { (this.h[n] || (this.h[n] = [])).push(f); }, emit
 const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles"], ["mypos", "Mi operación (entrada, stop, objetivo)"], ["key", "Piso o techo más importante"], ["micro", "Piso y techo cercanos"],
-      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"]]],
+      ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"], ["cambio", "Posible cambio (▼ techo / ▲ piso amarillas; sin ventaja comprobada)"]]],
     ["Niveles", [["trend", "Línea de tendencia y canal (guía visual)"], ["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable próximo (2 líneas punteadas, según la temporalidad)"], ["range", "Rango probable (abanico de precio)"],
       ["sar", "Parabolic SAR (bolitas de tendencia)"], ["st", "Supertrend (10, 3)"], ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true, sar: true, cambio: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -371,7 +371,7 @@ function refreshMarkers() {
     time: ct(a.t - (a.t % tf)), position: a.dir > 0 ? "belowBar" : "aboveBar", color: a.dir > 0 ? C.up : C.down,
     shape: a.dir > 0 ? "arrowUp" : "arrowDown", text: a.type === "asistente" ? (a.dir > 0 ? "LONG" : "SHORT") : a.horizon || "",
   })).sort((x, y) => x.time - y.time);
-  markersApi.setMarkers(ms.concat(LY.get("sig") ? state.decMk || [] : []).sort((x, y) => x.time - y.time));
+  markersApi.setMarkers(ms.concat(LY.get("sig") ? state.decMk || [] : [], LY.get("cambio") && window.cambioMk ? window.cambioMk() : []).sort((x, y) => x.time - y.time));
 }
 
 
@@ -843,15 +843,22 @@ function planConf(best) {
   const pl = a.plan, pv = pl && pl.n ? ` · en vivo: ${pl.aciertos ?? "—"} de ${pl.n} planes ganados` : "";
   L.push(`<li><b>Dirección (sube/baja):</b> sin ventaja comprobada; en pruebas con 6 años no supera al azar${pv}</li>`);
   const hs = plan.data?.historial_scalp;   // cifras medidas en el periodo de confirmación (docs/research/scalping.md)
-  if (hs && hs.n) L.push(`<li><b>Planes rápidos (${hs.vida_min || 30} min):</b> en pruebas con ${esc(hs.periodo)}, planes así tocaron el objetivo ${Math.round(hs.toca_obj1_pct / 10)} de cada 10 veces; ${Math.round(hs.stop_pct / 10)} de cada 10, el stop; el resto, nada en ${hs.vida_min || 30} min · resultado medio ${hs.exp_r_neta >= 0 ? "+" : ""}${fmt(hs.exp_r_neta, 2)} veces lo arriesgado, tras comisiones (${hs.n} planes)</li>`);
+  if (hs && hs.n) L.push(`<li><b>Planes rápidos:</b> en pruebas con ${esc(hs.periodo)}, planes así tocaron el objetivo ${Math.round(hs.toca_obj1_pct / 10)} de cada 10 veces; el resto, stop o nada${hs.exp_r_neta < 0 ? " (en promedio pierden tras comisiones)" : ""}</li>`);
   if (au > 0) L.push(`<li><b>Semáforo:</b> distingue bien cuándo habrá movimiento (${au.toFixed(2)} de 1)</li>`);
   return `<div class="pc-conf"><b>Qué tan confiable es</b><ul>${L.join("")}</ul></div>`;
 }
 function planRender() {
   const p = plan.data, el = $("planCard"), btn = $("analyzeBtn");
-  btn.textContent = plan.busy ? "Analizando…" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
+  btn.textContent = plan.busy ? "Analizando…" : p && p.modo !== "posicion" && p.vigente !== false && !p.no_entres ? "Revisar mi plan (fijo)" : p ? "Analizar de nuevo" : "Analizar ahora"; btn.disabled = plan.busy;
   $("planHint").hidden = !!p;
   if (!p) { el.hidden = true; return; }
+  if (p.modo === "posicion" && p.guia) {   // tienes posición abierta: solo guía para ELLA (analizar.guia_posicion)
+    const g = p.guia, c = g.accion === "salir" ? "short" : g.side > 0 ? "long" : "short";
+    el.hidden = false; el.className = `plancard ${c}`;
+    el.innerHTML = `<div class="pc-new">${esc(p.modo_titulo)}</div><div class="pc-top"><span>Analizado a las <b>${new Date(p.t).toTimeString().slice(0, 8)}</b> · BTC $${fmt(p.price, 0)}</span></div>
+      <div class="pc-dir ${c}">${esc(p.titular)}</div>${planFrase(p)}${planConf(null)}`;
+    return;
+  }
   const cls = p.modo === "condicional" ? "cond" : p.dir > 0 ? "long" : "short", fin = (p.escenarios || []).find((e) => ["stop", "obj1", "obj2", "invalidado", "caducado"].includes(e.estado));
   const hora = new Date(p.t).toTimeString().slice(0, 8), fc = "";
   const v = p.vale_motivo ? ["bad", "No vale la pena (mercado lento)"] : ({ ok: ["ok", "Vale la pena"], mid: ["mid", "Justo"], bad: ["bad", "No vale la pena"] })[(VALE[p.vale] || VALE.no)[0]];
@@ -866,7 +873,7 @@ function planRender() {
   const pt = (da && da.prob_tp1) || null, ptTxt = pt && pt.prob != null ? `<p class="pc-gp muted small">Prob. de tocar objetivo 1 antes que el stop (próx. ${pt.horizonte_min} min): <b>${calOk("tp1") ? Math.round(pt.prob * 100) + " %" : "en revisión"}</b> · histórico calibrado, error ±${fmt(pt.calibracion_error_pp, 0)} pp${pt.aprox ? " (aprox.)" : ""} <span title="${esc(pt.fuente || "")}">(no predice la dirección)</span></p>` : "";
   const fu = p.fuertes || {}, fuTxt = `Piso importante: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "no hay cerca"}</b> · Techo importante: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "no hay cerca"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin" : ""}`;
-  el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
+  el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}${p.modo_titulo ? `<div class="pc-new">${esc(p.modo_titulo)}</div>` : ""}<div class="pc-top">${p.modo !== "posicion" && p.vigente !== false && !p.no_entres ? `<button id="planForce" type="button" class="btn ghost" style="float:right;min-height:30px;padding:0 10px">Plan nuevo</button>` : ""}<span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
     <div class="pc-dir ${v[0] === "bad" && p.modo !== "condicional" ? "" : cls}">${p.no_entres ? `NO ENTRES <small class="muted">(en ${p.vida_min || 30} min el objetivo realista no paga comisiones)</small>` : p.modo === "condicional" ? "ESPERAR" : v[0] === "bad" ? `NO ENTRES <small class="muted">(${p.dir > 0 ? "long" : "short"}: ganas poco para lo que arriesgas)</small>` : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
     ${semChip(p.recorrido)}
     ${planFrase(p)}
@@ -905,16 +912,18 @@ function planFocus() {   // escala: entrada, stop y obj. 1 dentro de la vista, �
   } catch (e) { /* */ }
 }
 function planSync(p) { if (planSig(p) !== plan.sig && !plan.busy) planSet(p, false); }   // el servidor lleva el seguimiento de stop/objetivo
-async function analyze() {
+async function analyze(forzar) {
   if (plan.busy) return;
   plan.busy = true; planRender();
   try {
-    const p = await (await fetch("/api/analizar", { method: "POST" })).json();
+    const p = await (await fetch("/api/analizar" + (forzar === true ? "?forzar=1" : ""), { method: "POST" })).json();
+    if (p.mantenido) toast({ title: "Plan fijo", text: "Tu plan sigue vigente: la entrada, el stop y el objetivo no se mueven hasta que se toque uno o caduque. Para otro distinto usa «Plan nuevo»." });
     if (!p.disponible) toast({ title: "Analizar ahora", text: p.motivo || "Aún no hay datos del mercado." }); else planSet(p, true);
   } catch (e) { toast({ title: "Analizar ahora", text: "No se pudo conectar con el servidor." }); }
   plan.busy = false; planRender();
 }
-$("analyzeBtn").onclick = analyze;
+$("analyzeBtn").onclick = () => analyze(false);
+document.addEventListener("click", (ev) => { if (ev.target && ev.target.id === "planForce") analyze(true); });
 setInterval(planAge, 20000);
 
 /* ---- tarjeta principal única: snapshot.decision si existe; si no, advice + direccion (modo anterior) ---- */

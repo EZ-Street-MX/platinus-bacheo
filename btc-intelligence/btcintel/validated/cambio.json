@@ -1,0 +1,19 @@
+{
+ "fuente": "docs/research/cambio.md",
+ "fecha": "2026-12-10",
+ "holdout_desde": "2026-06-01",
+ "mostrar": [],
+ "etiquetas": {
+  "conf": {
+   "ventaja": false,
+   "fuente": "desarrollo BTC 2022-01..2026-05",
+   "texto": "marca visual, sin ventaja comprobada: en pruebas, tras esta marca el precio giró 50 de cada 100 veces (al azar: 50)",
+   "n": 35070,
+   "giro_pct": 49.87,
+   "control_pct": 49.68,
+   "dif_pp": 0.19,
+   "p": 0.25375,
+   "neto_pct": -0.1211
+  }
+ }
+}

@@ -238,9 +238,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return JSONResponse(clean(engine.snapshot(now_ms())))
 
     @app.post("/api/analizar")
-    async def analizar():
-        """Botón "Analizar ahora": recalcula en este instante y devuelve SIEMPRE un plan (direccional o condicional)."""
-        return JSONResponse(clean(engine.analizar(now_ms())))
+    async def analizar(forzar: int = 0):
+        """Botón "Analizar ahora": devuelve el plan vigente sin moverlo; si no hay (o ?forzar=1), recalcula en este instante."""
+        return JSONResponse(clean(engine.analizar(now_ms(), forzar=bool(forzar))))
 
     @app.get("/api/aprendizaje")
     async def aprendizaje_api():

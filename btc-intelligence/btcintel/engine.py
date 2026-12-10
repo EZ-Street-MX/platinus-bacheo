@@ -284,6 +284,7 @@ class Engine:
             self._orderflow_tick(now)
             self._micro_tick(now)
             self._trend_tick(now)
+            self._cambio_tick(now)
         except Exception:  # noqa: BLE001 — contexto informativo: nunca debe romper el ciclo
             import logging
             logging.getLogger("btcintel.engine").exception("error en contexto")
@@ -403,6 +404,21 @@ class Engine:
         self._tl_tr = tr
         out = tr.update(a["t"][ok], a["h"][ok], a["l"][ok], a["c"][ok], self._sigma_pp(now, 15))
         self._tl = {**out, "estadistica": tl.estadistica()} if out else None
+
+    def _cambio_tick(self, now: int) -> None:
+        """snapshot.cambio: marcas de posible giro (btcintel/cambio.py), solo al cerrar cada vela 1m. Qué se muestra y su texto
+        medido lo fija btcintel/validated/cambio.json (docs/research/cambio.md: 0/6 con ventaja -> solo confluencia, visual)."""
+        from . import cambio as cb
+        a = self.series[60_000].arrays()
+        ok = a["t"] + 60_000 <= now
+        if not ok.any() or int(a["t"][ok][-1]) == self.__dict__.get("_cb_bar"):
+            return
+        self._cb_bar = int(a["t"][ok][-1])
+        bars = {k: a[k][ok] for k in ("t", "o", "h", "l", "c", "v")}
+        p = self.series[3_600_000].arrays()
+        pok = p["t"] + 3_600_000 <= now
+        nk = (self.ctx.get("nivel_clave") or {}).get("precio")
+        self._cambio = cb.marcas(bars, self._sigma_pp(now, 15), nk, {k: p[k][pok] for k in ("t", "h", "l")})
 
     def _orderflow_tick(self, now: int) -> None:
         """Features de flujo al cerrar cada vela de 1m (barato); snapshot["orderflow"]."""
@@ -532,11 +548,37 @@ class Engine:
         ok = a["t"] + 60_000 <= now
         return pp.sigma_horizonte({k: a[k][ok] for k in ("t", "h", "l", "c")}, horizonte_min, self.cfg.symbol)
 
-    def analizar(self, now: int | None = None) -> dict:
-        """Recalcula YA (sin esperar cierre de 15 m ni permanencia) y deja el plan fijo en self.plan_boton."""
+    def _posicion_abierta(self) -> dict | None:
+        """{"side", "entrada", "stop"} de la posición real abierta en este símbolo (cuenta de solo lectura) o None."""
+        try:
+            if self.account is None or not getattr(self.account, "configured", False):
+                return None
+            a = self.account.public()
+            if a.get("status") != "ok":
+                return None
+            pos = next((p for p in a.get("positions", []) if p["symbol"] == self.cfg.symbol and p.get("amt")), None)
+            if not pos:
+                return None
+            side = 1 if pos["amt"] > 0 else -1
+            stops = [ln["price"] for ln in position_lines(pos, a.get("open_orders", [])) if ln["kind"] == "stop"]
+            st = min(stops, key=lambda x: abs(x - float(self.price))) if stops else None
+            return {"side": side, "entrada": float(pos["entry"]), "stop": st}
+        except Exception:  # noqa: BLE001 — la guía de posición es accesoria
+            return None
+
+    def analizar(self, now: int | None = None, forzar: bool = False) -> dict:
+        """Recalcula YA y deja el plan fijo en self.plan_boton. Si ya hay un plan con entrada vigente (sin resolver, sin caducar
+        y con el mismo estado de posición), lo DEVUELVE TAL CUAL: los niveles no se mueven al volver a pulsar (forzar=True recalcula)."""
         now = now or now_ms()
         if self.price != self.price:
             return {"disponible": False, "motivo": "Aún no hay datos del mercado."}
+        pb = self.plan_boton
+        if not forzar and pb and pb.get("disponible") and pb.get("vigente", True) and not pb.get("no_entres") \
+                and pb.get("modo") != "posicion" and not self._posicion_abierta():   # la guía de tu posición sí se recalcula siempre
+            az.seguir(pb, float(self.price), self._close5(now, int(pb.get("t") or now)), now)
+            if pb.get("vigente", True):
+                pb["mantenido"] = True
+                return pb
         self._bias_tick(now)
         c, r = self.ctx or {}, self.rango(now) or {}
         sem = self.semaforo(now)
@@ -550,7 +592,8 @@ class Engine:
         plan = az.analizar(float(self.price), self.direction, self.orderflow, self.micro, self._atr5(now),
                            2 * (self.cfg.fee_bps + self.cfg.slippage_bps), up, dn, self.auto_size,
                            (lambda tp1, st: self._prob_rango(now, tp1, st)), now, self._fb_pesos(),
-                           sigma_fn=lambda h: self._sigma_pp(now, h), velas=self._velas_cerradas(now))
+                           sigma_fn=lambda h: self._sigma_pp(now, h), velas=self._velas_cerradas(now),
+                           posicion=self._posicion_abierta(), cambio=self.__dict__.get("_cambio"))
         if plan.get("disponible"):
             plan["recorrido"] = sem
             if sem and sem.get("color") == "rojo":
@@ -566,6 +609,7 @@ class Engine:
                 logging.getLogger("btcintel.engine").exception("no se pudo guardar el plan")
             plan["asistente"] = {"accion": self.decision.get("accion"), "fase": self.decision.get("fase")}
             az.seguir(plan, float(self.price), self._close5(now, now), now)
+        plan["mantenido"] = False
         self.plan_boton = plan
         return plan
 
@@ -907,7 +951,7 @@ class Engine:
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
             "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
-            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now), "automejora": self.automejora_vista(), "tendencia_linea": self.__dict__.get("_tl"),
+            "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now), "automejora": self.automejora_vista(), "tendencia_linea": self.__dict__.get("_tl"), "cambio": self.__dict__.get("_cambio") or [],
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }
 

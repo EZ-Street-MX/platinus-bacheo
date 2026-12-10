@@ -44,6 +44,26 @@ IMP_EMA_ACTIVO = False        # precio y EMA9/21 en contra en 5m y 15m -> bloque
 VALE_SI, VALE_JUSTO = 1.2, 0.8   # R:R neto (tras comisiones): >= 1.2 "sí", >= 0.8 "justo", menos "no"
 
 
+# --- modo scalping (por defecto; docs/research/scalping.md; parámetros elegidos con datos < 2026-06) ---
+# Unidad: sigma15 = sigma log a 15 min de primer_paso.sigma_horizonte (sin ella: realizada 1m x sqrt(15); sin velas: ATR 5m / 0.73).
+MODO_PLAN = "scalp"           # "scalp" (vida 30 min, objetivo dentro del rango de 15 min) | "hora" (plan previo, ~1 h, caduca a 4 h)
+SCALP_VIDA_MIN = 30           # el plan caduca a los 30 min (seguir + feedback): sin activarse, o abierto sin tocar nada -> salir
+SCALP_TP_MAX_SIG = 2.0        # objetivo 1 como máximo a k x sigma15 (rango esperado de 15 min); si la zona micro está antes, en la zona
+SCALP_COLCHON_SIG = 0.5       # stop = borde lejano de la zona que justifica la entrada + colchón en sigma15
+SCALP_STOP_MIN_SIG = 0.3      # riesgo mínimo (ruido de 15 min)
+SCALP_STOP_MAX_SIG = 2.0      # zona más lejos que esto: stop a SCALP_STOP_FB_SIG (no se apoya en ella)
+SCALP_STOP_FB_SIG = 1.0
+SCALP_TP_MIN_SIG = 0.3        # objetivo mínimo (zonas más cerca se saltan)
+SCALP_COSTO_BPS = 12.0        # 0.06 %/lado taker -> 0.12 % ida y vuelta (mínimo; si engine pasa más, se usa lo de engine)
+SCALP_RR_MIN = 1.0            # R:R neto tras costos < 1 -> NO ENTRES
+SCALP_ATR_A_SIG = 0.73        # mediana ATR5 / sigma15 (primer_paso.md v2); solo respaldo sin sigma ni velas
+# Cifras MEDIDAS en el periodo de confirmación (docs/research/scalping.md); None = aún sin medir (la web no las muestra).
+HISTORIAL_SCALP: dict | None = {   # test 2026-06..2026-11, BTCUSDT 1m, planes con instrucción de entrar (no NO ENTRES)
+    "toca_obj1_pct": 13.0, "stop_pct": 33.4, "caduca_pct": 53.6, "exp_r_neta": -0.316, "n": 940,
+    "periodo": "2026 (jun-nov)", "vida_min": SCALP_VIDA_MIN, "no_entres_pct": 94.6, "minutos_mediana": 19.0,
+    "fuente": "docs/research/scalping.md"}
+
+
 def vale_de(rr: float) -> str:
     return "sí" if rr >= VALE_SI else "justo" if rr >= VALE_JUSTO else "no"
 
@@ -191,6 +211,70 @@ def lado(d: int, entry: float, zonas: list[dict], atr: float, costo_bps: float, 
             "stop_reason": stop_why, "tp_reasons": [tp1_why, tp2_why]}
 
 
+def lado_scalp(d: int, entry: float, zonas: list[dict], sig: float, costo_bps: float, ref: dict | None = None,
+               extras: list[tuple[float, str]] | None = None, tipo: str = "mercado") -> dict:
+    """Modo scalping (vida SCALP_VIDA_MIN): sig = sigma15 en precio (entry * sigma log 15 min).
+    Stop: borde lejano de la zona micro que justifica la entrada + SCALP_COLCHON_SIG x sig (riesgo entre STOP_MIN y STOP_MAX sig;
+    sin zona o zona demasiado lejos: SCALP_STOP_FB_SIG x sig). Objetivo 1: zona micro más cercana en la dirección del plan si cae
+    dentro del rango esperado de 15 min (<= SCALP_TP_MAX_SIG x sig); si no, el borde de ese rango. Obj. 2: siguiente zona/nivel
+    dentro del rango de 30 min (vida del plan); si no, extensión. Costos: max(costo_bps, SCALP_COSTO_BPS) ida y vuelta."""
+    cb = max(float(costo_bps), SCALP_COSTO_BPS)
+    cost = entry * cb / 1e4
+    if ref is None:
+        pro = [z for z in zonas if (z["hasta"] <= entry + 1e-9 if d > 0 else z["desde"] >= entry - 1e-9)]
+        ref = min(pro, key=lambda z: abs(entry - (z["hasta"] if d > 0 else z["desde"])), default=None)
+    min_r = max(SCALP_STOP_MIN_SIG * sig, cost)
+    r, stop_why = max(SCALP_STOP_FB_SIG * sig, min_r), "ruido normal de 15 min (sin zona micro que lo respalde)"
+    if ref is not None:
+        far = (ref["desde"] - SCALP_COLCHON_SIG * sig) if d > 0 else (ref["hasta"] + SCALP_COLCHON_SIG * sig)
+        rz = max(d * (entry - far), min_r)
+        if rz <= SCALP_STOP_MAX_SIG * sig:
+            r, stop_why = rz, f"detrás de {_ref(ref)} + colchón {SCALP_COLCHON_SIG:g}σ15"
+        else:
+            stop_why = "ruido normal de 15 min (la zona queda muy lejos)"
+    stop, risk = entry - d * r, r
+    cap, tmin = SCALP_TP_MAX_SIG * sig, max(SCALP_TP_MIN_SIG * sig, 1.5 * cost)
+    near = lambda z: d * ((z["desde"] if d > 0 else z["hasta"]) - entry)          # noqa: E731
+    ahead = sorted((z for z in zonas if near(z) >= tmin), key=near)
+    if ahead and near(ahead[0]) <= cap:
+        tp1, tp1_why = entry + d * near(ahead[0]), f"antes de {_ref(ahead[0])} (dentro del rango esperado de 15 min)"
+    else:
+        dist = max(cap, tmin)
+        tp1, tp1_why = entry + d * dist, (f"borde del rango esperado de 15 min ({SCALP_TP_MAX_SIG:g}σ15)" if dist == cap
+                                          else "mínimo para cubrir costos (fuera del rango esperado de 15 min)")
+    cap2 = cap * 2 ** 0.5
+    cand = sorted([(entry + d * near(z), _ref(z)) for z in zonas if near(z) >= d * (tp1 - entry) + 0.25 * sig] +
+                  [(p, w) for p, w in (extras or []) if p and d * (p - tp1) >= 0.25 * sig], key=lambda x: d * (x[0] - entry))
+    if cand and d * (cand[0][0] - entry) <= cap2:
+        tp2, tp2_why = cand[0][0], f"antes de {cand[0][1]}" if cand[0][1].startswith("zona") else cand[0][1]
+    else:
+        tp2, tp2_why = tp1 + d * 0.5 * abs(tp1 - entry), "extensión (sin zona ni nivel dentro del rango de 30 min)"
+    rr = lambda t: round((d * (t - entry) - cost) / (risk + cost), 2)          # noqa: E731 — R:R NETO (costos ida y vuelta)
+    return {"dir": d, "dir_name": "LONG" if d > 0 else "SHORT", "tipo": tipo, "entry": round(entry, 1), "stop": round(stop, 1),
+            "tp1": round(tp1, 1), "tp2": round(tp2, 1), "rr1": rr(tp1), "rr2": rr(tp2), "riesgo": round(risk, 1),
+            "riesgo_pct": round(risk / entry * 100, 3), "costo_pct": round(cb / 100, 3), "riesgo_sig": round(risk / sig, 2),
+            "tp1_sig": round(abs(tp1 - entry) / sig, 2), "stop_reason": stop_why, "tp_reasons": [tp1_why, tp2_why]}
+
+
+def sigma15(px: float, sigma_fn=None, velas: dict | None = None, atr: float | None = None) -> tuple[float, str]:
+    """sigma log a 15 min y su fuente: primer_paso (HAR calibrado) > realizada 1m x sqrt(15) > ATR 5m / SCALP_ATR_A_SIG."""
+    import math
+    s = None
+    if sigma_fn:
+        try:
+            s = sigma_fn(15)
+        except Exception:  # noqa: BLE001
+            s = None
+    if s and s == s and s > 0:
+        return float(s), "primer_paso"
+    c = [float(x) for x in list((velas or {}).get("c", ()))[-1001:]]
+    r = [math.log(c[i] / c[i - 1]) for i in range(1, len(c)) if c[i - 1] > 0 and c[i] > 0]
+    if len(r) > 60:
+        m = sum(r) / len(r)
+        return math.sqrt(sum((x - m) ** 2 for x in r) / (len(r) - 1) * 15), "realizada 1m"
+    return (atr or px * 0.001) / px / SCALP_ATR_A_SIG, "ATR 5m"
+
+
 def _entrada(d: int, px: float, zonas: list[dict], atr: float) -> tuple[float, str, dict | None]:
     """Entrada a favor: límite en el borde de la zona micro (soporte LONG / resistencia SHORT) más cercana si está a <= 1.5 ATR; si no, mercado."""
     pro = [z for z in zonas if (z["hasta"] <= px if d > 0 else z["desde"] >= px)]
@@ -303,11 +387,100 @@ def guarda(imp: dict | None, d: int) -> list[str]:
     return mot
 
 
+CAMBIO_RECIENTE_MIN = 30     # marca de "posible cambio" (snapshot["cambio"]) que cuenta como reciente
+
+
+def _lado_de(x) -> int:
+    """+1 / -1 / 0 desde dir numérica o texto (LONG/SHORT, alcista/bajista, sube/baja)."""
+    if isinstance(x, (int, float)):
+        return 1 if x > 0 else -1 if x < 0 else 0
+    t = str(x or "").lower()
+    return 1 if t.startswith(("long", "alc", "sub", "buy", "arr")) else -1 if t.startswith(("short", "baj", "sell", "aba")) else 0
+
+
+def _cambio_en_contra(cambio, side: int, now_ms: int) -> dict | None:
+    """Marca de "posible cambio" más reciente (<= CAMBIO_RECIENTE_MIN) en contra de la posición. Acepta dict o lista de dicts con
+    t (ms) y dir/lado/direccion; sin t se considera reciente. No es una señal validada: solo se menciona."""
+    marcas = cambio if isinstance(cambio, list) else ((cambio.get("marcas") or [cambio]) if isinstance(cambio, dict) else [])
+    best = None
+    for m in marcas:
+        if not isinstance(m, dict):
+            continue
+        d = _lado_de(m.get("dir", m.get("lado", m.get("direccion"))))
+        t = m.get("t")
+        edad = (now_ms - int(t)) / 60_000 if (t and now_ms) else None
+        if d == -side and (edad is None or 0 <= edad <= CAMBIO_RECIENTE_MIN) and (best is None or (edad or 0) < (best[0] or 0)):
+            best = (edad, m)
+    if not best:
+        return None
+    return {"hace_min": round(best[0]) if best[0] is not None else None, "texto": best[1].get("texto") or best[1].get("motivo")}
+
+
+def guia_posicion(pos: dict, px: float, zonas: list[dict], s15: float, imp: dict | None, cambio=None, now_ms: int = 0) -> dict:
+    """Guía técnica (1m/5m) para la posición ABIERTA del usuario: mantener / mover stop / tomar ganancia / salir ya.
+    pos: {"side": +1|-1 (o LONG/SHORT), "entrada": precio, "stop": precio o None}. s15: sigma15 en precio. Sin montos en $.
+    Salir ya: la guarda de impulso está en contra del lado, o se rompió el piso (LONG) / techo (SHORT) estando en pérdida.
+    Stop: detrás de la zona micro 1m más cercana a favor (+ colchón SCALP_COLCHON_SIG σ15), solo si lo ajusta y queda a >= STOP_MIN σ15.
+    Ganancia: zona micro más cercana por delante dentro del rango de 15 min (<= SCALP_TP_MAX_SIG σ15); si no, el borde de ese rango.
+    No predice dirección: limita el riesgo con niveles del momento."""
+    s = _lado_de(pos.get("side"))
+    E = float(pos.get("entrada") or px)
+    S = float(pos["stop"]) if pos.get("stop") else None
+    nombre = "LONG" if s > 0 else "SHORT"
+    mot = guarda(imp, s)
+    roto = (imp or {}).get("roto_abajo" if s > 0 else "roto_arriba")
+    if roto and s * (px - E) < 0 and not any("rompió" in m for m in mot):
+        mot.append(f"{'perdió el piso' if s > 0 else 'superó el techo'} {roto:,.0f} y vas en pérdida")
+    z1 = [z for z in zonas if z.get("tf") == "1m"] or zonas
+    fav = [z for z in z1 if (z["hasta"] < px if s > 0 else z["desde"] > px)]
+    zf = max(fav, key=lambda z: z["hasta"], default=None) if s > 0 else min(fav, key=lambda z: z["desde"], default=None)
+    stop_nuevo = None
+    if zf:
+        cand = (zf["desde"] - SCALP_COLCHON_SIG * s15) if s > 0 else (zf["hasta"] + SCALP_COLCHON_SIG * s15)
+        if s * (px - cand) >= SCALP_STOP_MIN_SIG * s15 and (S is None or s * (cand - S) > 0):
+            stop_nuevo = round(cand, 1)
+    cap = SCALP_TP_MAX_SIG * s15
+    near = lambda z: s * ((z["desde"] if s > 0 else z["hasta"]) - px)          # noqa: E731
+    ahead = sorted((z for z in zonas if near(z) >= SCALP_TP_MIN_SIG * s15), key=near)
+    if ahead and near(ahead[0]) <= cap:
+        tp, tp_why = round(px + s * near(ahead[0]), 1), f"antes de {_ref(ahead[0])}"
+    else:
+        tp, tp_why = round(px + s * cap, 1), "lo que suele moverse en 15 min"
+    if mot:
+        accion = "salir"
+    elif stop_nuevo is not None:
+        accion = "poner_stop" if S is None else "mover_stop"
+    else:
+        accion = "mantener"
+    cam = _cambio_en_contra(cambio, s, now_ms)
+    pnl = s * (px / E - 1) * 100
+    partes = [f"Tienes {nombre} desde {E:,.0f} ({'+' if pnl >= 0 else ''}{pnl:.2f} %)."]
+    if accion == "salir":
+        fr = ", ".join(mot)
+        partes.append(f"SAL YA: {fr[0].lower()}{fr[1:]}.")
+    else:
+        if accion == "mantener":
+            partes.append("Mantén." + (f" Tu stop en {S:,.0f} sigue bien." if S else " Pon un stop."))
+        else:
+            partes.append(f"{'Pon' if accion == 'poner_stop' else 'Mueve'} el stop a {stop_nuevo:,.0f} (detrás de {_ref(zf)}).")
+        partes.append(f"Toma ganancia en {tp:,.0f} ({tp_why}).")
+    if cam:
+        partes.append("Ojo: hay una marca de posible cambio en contra" + (f" de hace {cam['hace_min']} min" if cam["hace_min"] is not None else "") + ".")
+    return {"lado": nombre, "side": s, "entrada": round(E, 1), "stop_actual": S, "accion": accion, "motivos": mot,
+            "stop_nuevo": stop_nuevo, "stop_zona": _ref(zf) if zf else None, "tomar_ganancia": tp, "tp_motivo": tp_why,
+            "pnl_pct": round(pnl, 3), "cambio_en_contra": cam, "frase": " ".join(partes)}
+
+
 def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict | None, atr5: float | None, costo_bps: float,
              extras_up: list[tuple[float, str]] | None = None, extras_dn: list[tuple[float, str]] | None = None,
              size_fn=None, prob_fn=None, now_ms: int = 0, pesos: tuple[float, float] | None = None, sigma_fn=None,
-             velas: dict | None = None) -> dict:
-    """extras_up/dn: niveles (precio, etiqueta) arriba/abajo del precio (nivel clave, cuantil 50 % del rango 1h...) para el obj. 2.
+             velas: dict | None = None, modo_plan: str | None = None, posicion: dict | None = None, cambio=None) -> dict:
+    """posicion: {"side", "entrada", "stop"} de la posición ABIERTA del usuario -> modo "posicion": solo guía para ESA posición
+    (`guia_posicion`: mantener / mover stop / tomar ganancia / salir ya), sin plan nuevo. cambio: snapshot["cambio"] (marcas de
+    posible cambio); si hay una reciente en contra de la posición, se menciona.
+    modo_plan: "scalp" (por defecto MODO_PLAN; objetivo en el rango de 15 min, stop tras la zona micro + colchón, vida 30 min,
+    NO ENTRES si R:R neto < 1) o "hora" (plan previo: stop 1-3 ATR 5m, caduca a 4 h).
+    extras_up/dn: niveles (precio, etiqueta) arriba/abajo del precio (nivel clave, cuantil 50 % del rango 1h...) para el obj. 2.
     size_fn(entry, stop, tp1, tp2) -> dict (engine.auto_size). prob_fn(tp1, stop) -> {"p_obj1", "p_stop"} calibradas o None.
     sigma_fn(horizonte_min) -> sigma log de primer_paso.sigma_horizonte (sin factor conformal) o None; alimenta `prob_tp1`.
     velas: velas 1m CERRADAS {t,o,h,l,c} (>= 100; ~1500 ideal) para la guarda de impulso: si el lado del puntaje va contra un
@@ -318,6 +491,7 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
     atr_fb = not (atr5 and atr5 == atr5 and atr5 > 0)
     atr = float(atr5) if not atr_fb else px * 0.001            # sin velas suficientes: 0.10 % del precio, avisado
     sc = puntaje(direction, flujo, pesos)
+    scalp = (modo_plan or MODO_PLAN) == "scalp"
     inclin = abs(sc) >= UMBRAL_INCL
     d = (1 if sc > 0 else -1) if inclin else 0
     up = [(p, w) for p, w in (extras_up or []) if p and p > px]
@@ -341,6 +515,23 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
         imp = impulso(velas, px, sg if horizonte_plan() == 60 else None,
                       [z["desde"] for z in zonas] + todos, [z["hasta"] for z in zonas] + todos)
         out["impulso"] = imp
+    if scalp:
+        s15, s15_f = sigma15(px, sigma_fn, velas, atr)
+        out.update(modo_plan="scalp", vida_min=SCALP_VIDA_MIN, sigma15_pct=round(s15 * 100, 4), sigma15_fuente=s15_f,
+                   historial_scalp=HISTORIAL_SCALP)
+        mk = lambda d_, ent_, ref_, ex_, tp_: lado_scalp(d_, ent_, zonas, ent_ * s15, costo_bps, ref=ref_, extras=ex_, tipo=tp_)  # noqa: E731
+    else:
+        out.update(modo_plan="hora", vida_min=CADUCA_MIN)
+        mk = lambda d_, ent_, ref_, ex_, tp_: lado(d_, ent_, zonas, atr, costo_bps, ref=ref_, extras=ex_, tipo=tp_)  # noqa: E731
+    if posicion and _lado_de(posicion.get("side")):
+        s15p = sigma15(px, sigma_fn, velas, atr)[0] * px
+        g = guia_posicion(posicion, px, zonas, s15p, imp, cambio, now_ms)
+        tit = {"salir": "SAL YA", "mover_stop": "Mueve el stop", "poner_stop": "Pon stop", "mantener": "Mantén"}[g["accion"]]
+        out.update(modo="posicion", modo_plan="posicion", modo_titulo=f"Guía para tu {g['lado']} abierto", dir=g["side"],
+                   dir_name=g["lado"], guia=g, escenarios=[], frase=g["frase"], titular=f"{tit} ({g['lado']} abierto)",
+                   estado="posicion", vigente=True, fuertes=_fuertes(zonas, px, up, dn), vale=None)
+        return out
+    out["modo_titulo"] = "Plan nuevo (no tienes posición): LONG, SHORT o esperar"
     if d:
         entry, tipo, zref = _entrada(d, px, zonas, atr)
         if not (IMP_SOLO_MERCADO and tipo != "mercado"):
@@ -349,7 +540,7 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
         fr = ", ".join(bloq) + (": no compres todavía." if d > 0 else ": no vendas todavía.")
         out["guarda"] = {"activa": True, "lado_bloqueado": "LONG" if d > 0 else "SHORT", "motivos": bloq, "frase": fr[0].upper() + fr[1:]}
     if d and not bloq:
-        e = lado(d, entry, zonas, atr, costo_bps, ref=zref, extras=up if d > 0 else dn, tipo=tipo)
+        e = mk(d, entry, zref, up if d > 0 else dn, tipo)
         e["condicion"] = None
         if zref:                                    # nivel que justifica el lado: un cierre 5m más allá invalida el plan (seguir)
             e["soporte"] = zref["desde"] if d > 0 else zref["hasta"]
@@ -373,8 +564,8 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
         if bloq and d < 0 and imp and imp.get("roto_arriba") and imp["roto_arriba"] < px:
             W = imp["roto_arriba"]                                  # vender solo si vuelve a perder el techo superado
             zs = next((z for z in zonas if z["desde"] <= W <= z["hasta"]), None)
-        el = lado(1, X, zonas, atr, costo_bps, ref=zr, extras=up, tipo="si rompe")
-        es = lado(-1, W, zonas, atr, costo_bps, ref=zs, extras=dn, tipo="si rompe")
+        el = mk(1, X, zr, up, "si rompe")
+        es = mk(-1, W, zs, dn, "si rompe")
         el["condicion"] = f"LONG si rompe y cierra 5m arriba de {X:,.0f}"
         es["condicion"] = f"SHORT si pierde {W:,.0f} y cierra 5m abajo"
         el["trigger"], es["trigger"] = round(X, 1), round(W, 1)
@@ -422,12 +613,26 @@ def analizar(px: float, direction: dict | None, flujo: dict | None, micro: dict 
             out["advertencias"].append(f"{e['dir_name']}: R:R neto {e['rr1']:.2f} (<1): los costos ({e['costo_pct']:.2f} % ida y vuelta) pesan mucho frente al recorrido.")
     for e in escs:
         e["vale"] = vale_de(e["rr1"])
+        if scalp and e["rr1"] < SCALP_RR_MIN:
+            e["vale"] = "no"
     out["vale"] = prin["vale"] if out["modo"] == "direccional" else max((e["vale"] for e in escs), key=("no", "justo", "sí").index)
+    if scalp:
+        out["no_entres"] = all(e["rr1"] < SCALP_RR_MIN for e in escs) if out["modo"] == "condicional" else prin["rr1"] < SCALP_RR_MIN
     out["inclinacion"] = out["fuerza"] if out["modo"] == "direccional" else "sin inclinación"
     if bloq:
         out["fuerza"] = out["inclinacion"] = "en pausa (impulso en contra)"
         out["titular"] = f"Espera ({out['guarda']['lado_bloqueado']} en pausa por impulso en contra) · " + out["titular"]
     out["frase"] = _frase(out)
+    if scalp and out["no_entres"]:
+        e = max(escs, key=lambda x: x["rr1"])
+        out["titular"] = "NO ENTRES · " + out["titular"]
+        pre = (out.get("guarda") or {}).get("frase") or ""
+        base = out["frase"][len(pre):].strip() if pre and out["frase"].startswith(pre) else out["frase"]
+        out["frase"] = (f"{pre + ' ' if pre else ''}NO ENTRES: en 15 min lo normal es moverse ~{out['sigma15_pct']:.2f} %; el objetivo realista "
+                        f"(${e['tp1']:,.0f}) no paga comisiones ({e['costo_pct']:.2f} % ida y vuelta) con al menos 1 a 1 "
+                        f"(R:R neto {e['rr1']:.2f}). Vuelve a analizar en unos minutos. Referencia: {base}")
+    elif scalp:
+        out["frase"] += f" Plan de {SCALP_VIDA_MIN} min: si en ese tiempo no toca objetivo ni stop, sal y vuelve a analizar."
     out["fuertes"] = _fuertes(zonas, px, up, dn)
     out["estado"] = "esperando" if out["modo"] == "condicional" or prin["tipo"] == "límite" else "abierto"
     for e in escs:
@@ -476,7 +681,7 @@ def desde_aqui(e: dict, px: float, now_ms: int = 0) -> dict:
 CADUCA_MIN = 240           # = feedback.EXPIRA_MS: sin activarse (o abierto sin resolver) en 4 h el plan caduca
 AVISO_FIN = {"stop": "Tocó el stop: este plan terminó.",
              "invalidado": "Se rompió el nivel que justificaba el plan (cierre 5m del otro lado): ya no vale; si estás dentro, sal.",
-             "caducado": "El plan caducó (4 h sin resolverse).",
+             "caducado": "El plan caducó (sin resolverse en su vida útil): si estás dentro, sal a mercado.",
              "obj2": "Llegó al objetivo 2: plan terminado.", "obj1": "Tocó el objetivo 1 y luego volvió: plan terminado."}
 
 
@@ -486,17 +691,18 @@ def seguir(plan: dict | None, px: float, close5: float | None = None, now_ms: in
     Direccional: un cierre 5m posterior más allá del nivel que lo justificaba (`soporte`: borde lejano de su zona) lo INVALIDA de inmediato.
     Sin activarse en CADUCA_MIN (o abierto sin resolver en CADUCA_MIN) -> caducado. `vigente`=False + `aviso_estado` piden re-analizar.
     Plan fijo: no se recalcula, solo se anota cuál nivel tocó el precio (y cuándo)."""
-    if not plan or not plan.get("disponible") or not px or px != px:
+    if not plan or not plan.get("disponible") or not px or px != px or plan.get("modo") == "posicion":
         return plan
     escs = plan["escenarios"]
+    vida = int(plan.get("vida_min") or CADUCA_MIN)              # scalping: 30 min; plan "hora": 240 min
     for e in escs:
         if e.get("final"):
             continue
         d, st = e["dir"], e["estado"]
         if st == "cancelado":
             continue
-        t_ref = e.get("t_abierto") if st != "esperando" else plan.get("t")
-        if now_ms and t_ref and st in ("esperando", "abierto") and now_ms - t_ref > CADUCA_MIN * 60_000:
+        t_ref = (e.get("t_abierto") or plan.get("t")) if st != "esperando" else plan.get("t")   # a mercado: abierto desde el análisis
+        if now_ms and t_ref and st in ("esperando", "abierto") and now_ms - t_ref > vida * 60_000:
             e["estado"], e["final"], e["t_final"] = "caducado", True, now_ms
             continue
         if st == "esperando":
