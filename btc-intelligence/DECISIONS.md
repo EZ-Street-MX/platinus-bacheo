@@ -188,10 +188,12 @@
     nunca caducaba en `seguir` (no tenía `t_abierto`). **Para el desarrollador**: si el otro agente crea `snapshot["cambio"]`, que el
     motor lo guarde en `self.cambio` (lista de {t, dir, texto}); `engine.analizar` ya lo pasa. Re-medir: `scalping_bt` + `informe()`.
 
-44. **Re-plan automático: P0 (mantener hasta el final y generar plan nuevo solo) — pendiente de crítico y holdout** (docs/research/replan.md,
-    2026-12-10). Pre-registradas P1 (σ15 ×1.5 / límite obsoleto), P2 (umbral VE `primer_paso` 0.05 % + 10 min), P3 (guarda de impulso
-    a mitad de vida) contra P0, simulación secuencial 1 cuenta en cierres 5m, dev 2025-01..2026-05 (`research/replan_bt.py`), gate
-    IC Bonferroni (α 0.05/3) de R/h > 0 y cambios/h ≤ min(2, 1.25×P0): **ninguna pasa**. P2 (de hecho salida anticipada cuando el
-    análisis nuevo dice NO ENTRES y el VE restante ≤ −0.05 %) +0.0026 R/h [−0.0013, +0.0064], −24 % stops, n.s. Holdout 2026-06..11
-    sellado (`--abrir-holdout`). **Para el desarrollador** (cuando se apruebe): en el motor, si `seguir` deja el plan no vigente o no
-    hay plan, regenerar en el siguiente cierre 5m (P0 automático, sin pulsar); no reemplazar a mitad de vida.
+44. **Re-plan automático: no hay evidencia de que regenerar ni reemplazar planes mejore; regenerar a ciegas pierde frente a no operar**
+    (docs/research/replan.md, 2026-12-10, revisado por el crítico). Simulación secuencial de una cuenta en cierres 5m (`research/
+    replan_bt.py`; condicional entra al cierre 5m como `seguir`). Dev 2025-01..2026-05: P1 (σ15 ×1.5 / límite obsoleto), P2 (umbral VE
+    `primer_paso`; en la práctica **salida anticipada**, +0.0031 R/h [−0.0004, +0.0066], n.s.) y P3 (guarda a mitad de vida) no superan a
+    P0; P0 (regenerar al terminar) vs P_null (no operar): dev −0.082 R/h [−0.091, −0.073], holdout 2026-06..11 −0.072 [−0.088, −0.055].
+    P_seg (mostrar plan solo si VE neto calibrado > 0, espera 30 min, pausa 3 pérdidas/−3 R día) = 0 operaciones: el VE bruto calibrado
+    de todo plan direccional es < 0 (máx. −0.029 %), nunca cubre 0.12 %. Holdout no virgen para P2/P_seg (tabla `primer_paso` hasta
+    2025-12 con holdout 2025-12..2026-12; HAR hasta 2025-11). **Para el desarrollador** (cuando se apruebe): ver "Regla en vivo" en
+    replan.md — al terminar el plan pasar solo a NO ENTRES; puerta P_seg en cada cierre 5m; sin reemplazos a mitad de vida.

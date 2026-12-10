@@ -34,14 +34,15 @@ def _nombre(k) -> str:
     return "s_%g_%g_%g" % k
 
 
-def _lado(e: dict, n: int, t0: int, vida: int) -> dict | None:
-    """Primer toque de un escenario. None = no se activó en la vida del plan."""
+def _lado(e: dict, n: int, t0: int, vida: int, paso_trig_ms: int = 60_000) -> dict | None:
+    """Primer toque de un escenario. None = no se activó en la vida del plan.
+    paso_trig_ms: el condicional entra al primer cierre múltiplo de este paso que cruza el trigger (300_000 = cierre 5m, como seguir)."""
     T, H, L, C = A["t"], A["h"], A["l"], A["c"]
     d, stop, tp1 = int(e["dir"]), float(e["stop"]), float(e["tp1"])
     lim = int(np.searchsorted(T, t0 + vida * 60_000))
     trig = e.get("trigger")
     if trig is not None:
-        hit = np.flatnonzero(d * (C[n:lim] - trig) > 0)
+        hit = np.flatnonzero((d * (C[n:lim] - trig) > 0) & ((T[n:lim] + 60_000) % paso_trig_ms == 0))
         if not len(hit):
             return None
         j = n + int(hit[0])

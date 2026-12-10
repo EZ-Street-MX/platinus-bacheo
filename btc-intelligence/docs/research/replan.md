@@ -42,7 +42,9 @@ un plan **pendiente** (sin entrar) no cuesta comisiones: ahí el cambio es casi 
 2026-06-01..2026-11-30, sellado**: no se corre hasta que el crítico revise este diseño y los resultados de dev; se corre una sola vez
 con lo elegido. Advertencias conocidas: los parámetros scalp (k=2 σ15, colchón 0.5, riesgo mín. 0.3) se eligieron con datos
 < 2026-06 (= dev) y el holdout ya se usó como "test" del modo scalp (no de ninguna política de re-plan); el HAR de σ15 está ajustado
-hasta 2025-11. Ambas cosas afectan igual a todas las políticas (mismos planes), no a la comparación entre ellas.
+hasta 2025-11. Ambas cosas afectan a todas las políticas por igual a través de los planes; **pero P2 (y P_seg, fase 2) usan además
+`primer_paso.prob_tp_antes_stop`, cuya tabla está entrenada hasta 2025-12-01 (dentro de dev) y con holdout propio 2025-12..2026-12,
+usado para elegir su fuente g/a1**: para ellas dev es en parte dentro de muestra y el holdout no es virgen (corrección del crítico).
 
 **Planes.** En cada cierre 5m τ (rejilla de decisión) se reconstruye causalmente el plan scalp con el código real
 `analizar.analizar(modo_plan="scalp")` y las mismas entradas de `scalping_bt` (sesgo 1h real, flujo de taker_buy, zonas micro 1m/5m,
@@ -118,3 +120,70 @@ DD máx en R es de la cuenta secuencial real del periodo (1 R de riesgo por oper
 4. VE de P2 con `primer_paso` a 15 min (masa sin resolver = 0; vida del plan 30 min): aproximación, no modelo de la vida completa.
 5. Planes reconstruidos sin nivel clave/footprint/ballenas; σ15 HAR ajustado hasta 2025-11 (dentro de dev).
 6. Contrafactual en % del nocional (los R de planes distintos no son comparables); día del bootstrap = día de adopción del plan.
+
+## Pre-registro fase 2 (2026-12-10; revisión del crítico "aceptar con cambios"; escrito ANTES de re-correr)
+**Cambios de método** (se re-corre dev para todas):
+1. **Condicional entra al cierre 5m** que cruza el trigger (como `analizar.seguir`, analizar.py:709-711), al precio de ese cierre;
+   antes era el cierre 1m. Implementado como `scalping_bt._lado(..., paso_trig_ms=300_000)` (por defecto 60_000 = comportamiento previo).
+2. **P_null** = no regenerar nunca: NO ENTRES por defecto, 0 operaciones (R/h = 0). Se juzga **P0 contra P_null** con el mismo gate
+   (IC de ΔR/h entero > 0); se reporta ΔR/h de todas contra P_null.
+3. **Control emparejado de P2** (`azar_salida`): salida/cancelación al azar a NO ENTRES (nunca adopta plan nuevo), solo en pasos con
+   permanencia ≥ 10 min, con probabilidad separada para abierto y pendiente igual a la tasa observada de P2 en cada estado, 20 semillas.
+   P2 se documenta como **"salida anticipada"**, no re-plan (1,056 de 1,058 reemplazos eran a NO ENTRES).
+4. **P_seg** (regla de seguridad en vivo propuesta por el crítico; parámetros fijos desde ya):
+   - En un cierre 5m sin plan vigente se muestra plan solo si es accionable, **direccional** (el condicional no tiene VE computable con
+     un solo lado; se muestra NO ENTRES) y su **VE neto > 0**: `ve_pct(x)` − 0.12 % > 0 (x = precio si es a mercado, entrada si es
+     límite; `primer_paso` a 15 min con σ15 y hora UTC, como P2). Si no, NO ENTRES.
+   - El plan vigente nunca se reemplaza a mitad de vida; sí sale por invalidación con cierre 5m (ya en las reglas P0).
+   - Tras stop / caducado (incluye no activado y lado activado con NO ENTRES) / invalidado: **30 min** sin plan nuevo (tras obj. 1, no).
+   - **Pausa** hasta las 00:00 UTC siguientes tras 3 pérdidas seguidas (r < 0; un r > 0 reinicia la cuenta) o R acumulada del día UTC
+     ≤ −3; las cuentas se reinician cada día UTC. Día de una operación = día de su cierre.
+**Gate dev fase 2.** (a) P1..P3 contra P0 como en fase 1 (Bonferroni 0.05/3). (b) P0 y P_seg contra P_null: IC Bonferroni 0.05/2 de
+ΔR/h; "mejora a no operar" solo si queda entero > 0. Reportar además ops/h, R/op, % del tiempo con plan mostrado.
+**Holdout 2026-06..11 (se abre una sola vez, después de dev fase 2; uso restringido).** No es virgen para P2/P_seg (tabla `primer_paso`
+y su selección g lo solapan; HAR hasta 2025-11) ni para los parámetros scalp (ya se miró como test). Solo se corre: **H1** P0 vs P_null
+y **H2** P_seg vs P_null, IC 0.05/2 por bootstrap de bloques de 1 día (3000). H1: si el IC queda entero < 0, "regenerar a ciegas
+pierde frente a no operar"; si incluye 0, "sin evidencia de diferencia". H2: P_seg solo se declara mejor que no operar si el IC queda
+entero > 0; si no, P_seg queda como **limitador de daño** (se informa cuánto pierde frente a P_null y cuánto menos que P0), nunca como
+ventaja. P1..P3 no se corren en el holdout.
+
+## Resultados fase 2 (2026-12-10; condicional al cierre 5m; `.cache/replan_dev.json`, `.cache/replan_holdout.json`)
+**Dev** (148,489 cierres 5m, 12,374 h; 7.8 % de los cierres con plan accionable). ΔR/h vs P_null: IC 97.5 % para P0/P_seg
+(Bonferroni 0.05/2), 95 % descriptivo para P1..P3; vs P0: IC 98.33 %.
+
+| Pol. | Ops/h | R/op | R/h | % tiempo con plan | cambios/h (tope 0.514) | reempl. (abierto/pend.) | mejor que mantener | ΔR/h vs P_null | ΔR/h vs P0 | azar ≥ Pk |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P_null | 0 | — | 0 | 0 | 0 | — | — | — | — | — |
+| P0 | 0.251 | −0.327 | −0.0821 | 13.5 | 0.411 | 0 | — | −0.082 [−0.091, −0.073] | — | — |
+| P1 | 0.255 | −0.319 | −0.0813 | 13.3 | 0.434 | 262 (76/186) | 24.4 % | −0.081 [−0.090, −0.073] | +0.0008 [−0.0010, +0.0026] | 20 % |
+| P2 salida anticipada | 0.253 | −0.312 | −0.0789 | 12.5 | 0.504 | 963 (637/326) | 51.2 % | −0.079 [−0.087, −0.071] | +0.0031 [−0.0004, +0.0066] | 0 % (salida al azar emparejada) |
+| P3 | 0.253 | −0.324 | −0.0820 | 13.4 | 0.420 | 97 (95/2) | 54.6 % | −0.082 [−0.090, −0.074] | +0.0000 [−0.0015, +0.0015] | 25 % |
+| P_seg | 0 | — | 0 | 0 | 0 | 0 | — | 0 | — | — |
+
+- Ninguna pasa contra P0. **P0 pierde frente a no operar** (IC entero < 0). P2 sigue siendo la única con señal coherente (−24 % stops,
+  DD 976 vs 1,015 R, 20/20 salidas al azar con la misma tasa y mezcla abierto/pendiente quedan por debajo: −0.0817 R/h de media) pero
+  su IC incluye 0: **"salida anticipada" candidata a un pre-registro propio, no adoptada**.
+- **P_seg no muestra nunca un plan**: de 11,614 planes accionables, 3,325 son direccionales (el resto condicionales, no evaluables) y su
+  VE bruto calibrado es siempre negativo (mediana −0.042 %, máx. −0.029 %); neto tras 0.12 % entre −0.23 y −0.15 %. Es decir, la
+  propia tabla calibrada de `primer_paso` dice que ningún plan scalp cubre las comisiones taker. P_seg ≡ P_null por construcción.
+
+**Holdout 2026-06..11 (abierto una vez, 2026-12-10; 52,585 cierres 5m, 4,382 h; uso restringido a H1/H2).**
+
+| Pol. | Ops | Ops/h | R/op | %/op | R/h | % tiempo con plan | DD máx R | racha | ΔR/h vs P_null [IC 97.5 %] |
+|---|---|---|---|---|---|---|---|---|---|
+| P0 | 1,094 | 0.250 | −0.290 | −0.108 | −0.0725 | 13.1 | 319 | 23 | −0.072 [−0.088, −0.055] |
+| P_seg | 0 | 0 | — | — | 0 | 0 | 0 | 0 | 0 |
+
+- **H1: regenerar planes a ciegas pierde frente a no operar** (IC entero < 0; ~−1.7 R por día de 24 h con 1 R de riesgo por operación).
+- **H2: P_seg no es mejor que no operar** (es idéntica: 0 operaciones). Solo vale como limitador de daño: evita las −0.072 R/h de P0.
+
+## Regla en vivo que se defiende con esta evidencia (especificación para el desarrollador; no implementada)
+1. **Sin regeneración automática de planes con entrada.** Cuando `seguir` deja el plan no vigente (stop/obj1/invalidado/caducado),
+   la app pasa sola a **"Plan terminado · NO ENTRES"** (sin pulsar nada) y no crea otro plan accionable.
+2. **Puerta automática = P_seg**: en cada cierre 5m el motor calcula el plan scalp y solo lo muestra como accionable si es direccional
+   y `ve_pct − 0.12 % > 0` (`primer_paso` 15 min, σ15, hora UTC), fuera de la espera de 30 min tras stop/caducado/invalidado y fuera de
+   la pausa diaria (3 pérdidas seguidas o −3 R en el día UTC). Hoy no se cumple nunca (dev y holdout): el estado normal es NO ENTRES,
+   con la frase "Ningún plan cubre las comisiones (VE calibrado < 0)". Se activaría sola si bajaran los costos (maker) o apareciera
+   una ventaja validada que cambie la tabla, sin tocar código.
+3. **Nunca reemplazar a mitad de vida** (P1/P3 sin evidencia); el plan vigente sí sale por invalidación con cierre 5m (ya en `seguir`).
+4. "Plan nuevo" a petición se conserva como información (con `HISTORIAL_SCALP` y el VE neto mostrado), no como recomendación.
