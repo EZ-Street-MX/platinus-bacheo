@@ -843,9 +843,9 @@ function planSet(p, fresh) {
 }
 function planFocus() {   // escala: entrada, stop y obj. 1 dentro de la vista, última vela a ~55 % del ancho, y scroll suave a la gráfica
   try {
-    const i0 = idxOfSec(state.times[state.times.length - 1]), ahead = Math.max(20, Math.round(36 * 3600 / (TF_MS[state.tf] / 1000)));
+    const i0 = idxOfSec(state.times[state.times.length - 1]);   // vista fija: últimas ~60 velas + espacio para el plan (antes 36 h de velas: zoom enorme en 1m)
     chart.priceScale("right").applyOptions({ autoScale: true });
-    chart.timeScale().setVisibleLogicalRange({ from: i0 - Math.round(ahead * 1.2), to: i0 + Math.round(ahead * 0.9) });
+    chart.timeScale().setVisibleLogicalRange({ from: i0 - 60, to: i0 + 30 });
     $("chart").scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (e) { /* */ }
 }
