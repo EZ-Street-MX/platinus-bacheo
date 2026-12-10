@@ -69,6 +69,18 @@ const PosTool = (() => {
     if (big) { x0 = Math.min(xl == null ? width * 0.5 : xl + 8, width * 0.6); x1 = width; }
     else x0 = Math.max(x0, xl == null ? 0 : xl + 6, width - 150);
     x1 = width; if (x1 <= x0) return;
+    if (big) {   // plan de Analizar: SIN cajas. 3 líneas claras (entrar / ganas aquí / stop) y una flecha en la última vela
+      const ln = (yy, col, d, lw) => { ctx.save(); ctx.setLineDash(d); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(width, yy); ctx.stroke(); ctx.restore(); };
+      ln(yT, "rgba(22,199,132,.95)", [], 2); if (yT2 != null) ln(yT2, "rgba(22,199,132,.45)", [3, 4], 1); ln(yS, "rgba(240,70,90,.95)", [], 2); ln(yE, "rgba(232,235,240,.9)", [6, 4], 1.5);
+      const up = b.tp > b.entry, xa = (xl == null ? width * 0.6 : xl) + 18, col = up ? "#16c784" : "#f0465a", s = 11;
+      if (xa < width - 10) {
+        ctx.save(); ctx.fillStyle = col; ctx.beginPath();
+        if (up) { ctx.moveTo(xa, yE - 4 - 2 * s); ctx.lineTo(xa - s, yE - 4 - s); ctx.lineTo(xa + s, yE - 4 - s); }
+        else { ctx.moveTo(xa, yE + 4 + 2 * s); ctx.lineTo(xa - s, yE + 4 + s); ctx.lineTo(xa + s, yE + 4 + s); }
+        ctx.closePath(); ctx.fill(); ctx.restore();
+      }
+      return;
+    }
     const w = x1 - x0, box = (ya, yb, col) => { ctx.fillStyle = col; ctx.fillRect(x0, Math.min(ya, yb), w, Math.abs(yb - ya)); };
     box(yE, yT, big ? "rgba(22,199,132,.26)" : "rgba(22,199,132,.045)"); box(yE, yS, big ? "rgba(240,70,90,.26)" : "rgba(240,70,90,.045)");
     const dash = b.dash ? [5, 4] : [];
@@ -126,7 +138,7 @@ const PosTool = (() => {
     axL.forEach((o) => { try { candles.removePriceLine(o.line); } catch (e) { /* */ } }); axL = [];
     if (!b) return;
     const big = b.src === "plan";   // plan de Analizar: nombre junto al precio en el eje
-    for (const [pr, col, tt] of [[b.entry, "rgba(200,206,218,.9)", "Entrada"], [b.sl, "rgba(240,70,90,.9)", "Stop"], [b.tp, "rgba(22,199,132,.9)", "Obj 1"], [b.tp2, "rgba(22,199,132,.4)", ""]])
+    for (const [pr, col, tt] of [[b.entry, "rgba(200,206,218,.9)", "Entrar"], [b.sl, "rgba(240,70,90,.9)", "Stop (sales)"], [b.tp, "rgba(22,199,132,.9)", "Ganas aquí"], [b.tp2, "rgba(22,199,132,.4)", ""]])
       if (pr > 0) axL.push({ price: pr, vis: true, line: candles.createPriceLine({ price: pr, color: col, lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: big ? tt : "" }) });
   }
   const upd = prim.update.bind(prim); prim.update = () => { try { syncAxis(); axisDedupe(); } catch (e) { /* */ } upd(); };
