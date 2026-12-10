@@ -819,7 +819,7 @@ function projTxt() {   // línea de la tarjeta del plan
 function projUpdate() { const el = $("planProy"); if (!el) return; const t = projTxt(); el.innerHTML = t; el.hidden = !t; }
 const VALE = { "sí": ["ok", "Sí"], justo: ["mid", "Justo"], no: ["bad", "No"] };
 function planFrase(p) {   // frase llana del servidor; en condicional se parte en líneas
-  const parts = String(p.frase || p.titular || "").split(/ (?=Si compras: |Si vendes: )/);
+  const parts = String(p.frase || p.titular || "").replace(/ ?\((pierdes|ganas) ~?-?\$[\d.,]+\)/g, "").split(/ (?=Si compras: |Si vendes: )/);   // sin montos en $ (lo pidió el usuario)
   return parts.map((x, i) => `<p class="${i ? "pc-sub" : "pc-main"}">${esc(x)}</p>`).join("");
 }
 const SEM = { verde: ["ok", "🟢", (r) => `Hay movimiento: en 15 min el precio suele moverse ~${(+r.rango_esp_pct).toFixed(2)} % (cubre comisiones)`],
@@ -842,6 +842,8 @@ function planConf(best) {
     L.push(`<li><b>Objetivo antes que stop:</b> error de ±${fmt(pt.calibracion_error_pp, 0)} pp${cv}</li>`); }
   const pl = a.plan, pv = pl && pl.n ? ` · en vivo: ${pl.aciertos ?? "—"} de ${pl.n} planes ganados` : "";
   L.push(`<li><b>Dirección (sube/baja):</b> sin ventaja comprobada; en pruebas con 6 años no supera al azar${pv}</li>`);
+  const hs = plan.data?.historial_scalp;   // cifras medidas en el periodo de confirmación (docs/research/scalping.md)
+  if (hs && hs.n) L.push(`<li><b>Planes rápidos (${hs.vida_min || 30} min):</b> en pruebas con ${esc(hs.periodo)}, planes así tocaron el objetivo ${Math.round(hs.toca_obj1_pct / 10)} de cada 10 veces; ${Math.round(hs.stop_pct / 10)} de cada 10, el stop; el resto, nada en ${hs.vida_min || 30} min · resultado medio ${hs.exp_r_neta >= 0 ? "+" : ""}${fmt(hs.exp_r_neta, 2)} veces lo arriesgado, tras comisiones (${hs.n} planes)</li>`);
   if (au > 0) L.push(`<li><b>Semáforo:</b> distingue bien cuándo habrá movimiento (${au.toFixed(2)} de 1)</li>`);
   return `<div class="pc-conf"><b>Qué tan confiable es</b><ul>${L.join("")}</ul></div>`;
 }
@@ -865,12 +867,12 @@ function planRender() {
   const fu = p.fuertes || {}, fuTxt = `Piso importante: <b>${fu.soporte ? "$" + fmt(fu.soporte, 0) : "no hay cerca"}</b> · Techo importante: <b>${fu.resistencia ? "$" + fmt(fu.resistencia, 0) : "no hay cerca"}</b>`;
   el.hidden = false; el.className = `plancard ${cls}${fin ? " fin" : ""}`;
   el.innerHTML = `${state.hasPos ? `<div class="pc-new">Plan para una operación NUEVA <small class="muted">(no cambia la que ya tienes abierta)</small></div>` : ""}<div class="pc-top"><span>Analizado a las <b>${hora}</b> · <span id="planAge"></span> · BTC $${fmt(p.price, 0)}</span></div>
-    <div class="pc-dir ${v[0] === "bad" && p.modo !== "condicional" ? "" : cls}">${p.modo === "condicional" ? "ESPERAR" : v[0] === "bad" ? `NO ENTRES <small class="muted">(${p.dir > 0 ? "long" : "short"}: ganas poco para lo que arriesgas)</small>` : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
+    <div class="pc-dir ${v[0] === "bad" && p.modo !== "condicional" ? "" : cls}">${p.no_entres ? `NO ENTRES <small class="muted">(en ${p.vida_min || 30} min el objetivo realista no paga comisiones)</small>` : p.modo === "condicional" ? "ESPERAR" : v[0] === "bad" ? `NO ENTRES <small class="muted">(${p.dir > 0 ? "long" : "short"}: ganas poco para lo que arriesgas)</small>` : p.dir > 0 ? "COMPRAR (LONG)" : "VENDER (SHORT)"}</div>
     ${semChip(p.recorrido)}
     ${planFrase(p)}
     <div class="pc-chips"><span class="chip ${v[0]}">${{ ok: "🟢", mid: "🟡", bad: "🔴" }[v[0]]} <b>${v[1]}</b></span>
       <span class="chip">Confianza: <b>${esc(fz)}</b></span></div>
-    <p class="pc-gp">${gp}</p>
+
     ${ptTxt}
     <div class="pc-state">${esc(fin ? (PL_ESTADO[fin.estado] || fin.estado) + ` (${fin.dir_name})` : p.estado === "abierto" ? PL_ESTADO.abierto : PL_ESTADO.esperando)}</div>${p.aviso_estado ? `<div class="msg riesgo">${esc(p.aviso_estado)}</div>` : ""}
     <p class="pc-fuertes">${fuTxt}</p>
