@@ -332,7 +332,7 @@ class MicroZones extends Prim {
     const rows = this.zones.map((z) => { const star = isStar(z); return { z, star, n: this.nivel(z, star), y1: candles.priceToCoordinate(z.hasta), y2: candles.priceToCoordinate(z.desde) }; }).filter((r) => r.y1 != null && r.y2 != null);
     for (const { z, star, n, y1, y2 } of rows) {
       const c = side(z) === "soporte" ? COL.buy : COL.sell, h = Math.max(3, y2 - y1), kb = n === 1 ? 0.12 : n === 2 ? 0.04 : 0;
-      ctx.fillStyle = `rgba(${c},${0.03 + 0.1 * z.fuerza + kb})`; ctx.fillRect(0, y1, width, h);   // opacidad = confluencia (no probabilidad de rebote)
+      ctx.fillStyle = `rgba(${c},${0.015 + 0.05 * z.fuerza + kb / 2})`; ctx.fillRect(0, y1, width, h);   // opacidad = confluencia (no probabilidad de rebote)
       ctx.strokeStyle = `rgba(${c},${n === 1 ? 0.95 : n === 2 ? 0.6 : 0.35})`; ctx.lineWidth = n === 1 ? 3 : n === 2 ? 1.5 : 1;
       ctx.setLineDash(z.roto ? [4, 3] : n === 3 ? [2, 3] : []);
       ctx.strokeRect(0, y1, width, h); ctx.setLineDash([]);

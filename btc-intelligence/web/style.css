@@ -518,3 +518,4 @@ body.sim .predstats,body.sim .pp-st{display:none !important}
 small{font-size:12px}
 #autoImp{margin:0 0 4px;text-align:center}
 @media (max-width:720px){body .pc-fuertes,body .pc-gp,body .pc-why li,body .pc-sub{font-size:14px}}
+.pronos{margin:6px 2px 8px;font-size:15px;line-height:1.45}

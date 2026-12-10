@@ -51,13 +51,13 @@ const LY = (() => {
   const G = [
     ["Esencial", [["vol", "Volumen"], ["hilo", "Máximo y mínimo visibles"], ["mypos", "Mi operación (entrada, stop, objetivo)"], ["key", "Piso o techo más importante"], ["micro", "Piso y techo cercanos"],
       ["analisis", "Plan de «Analizar ahora» (caja verde/roja)"], ["objLbl", "Etiquetas completas de los objetivos"], ["plan", "Plan del asistente (entrada, stop, objetivos)"], ["sig", "Flechas de señales pasadas"], ["mark", "Marcadores de alertas"], ["pos", "Mi operación (herramienta para dibujar)"]]],
-    ["Niveles", [["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["range", "Rango probable (abanico de precio)"],
+    ["Niveles", [["sr", "Pisos y techos finos"], ["microAll", "Todos los pisos y techos cercanos"], ["lvl", "Zona de más volumen (POC), precio medio y extremos"], ["r1h", "Rango probable en 1 hora (2 líneas punteadas)"], ["range", "Rango probable (abanico de precio)"],
       ["pred", "Plan en la gráfica"], ["vp", "Volumen por precio"]]],
     ["Flujo", [["abs", "Absorción"], ["bub", "Operaciones grandes (burbujas)"], ["fp", "Footprint (compras y ventas por precio)"], ["liqE", "Zonas donde podrían cerrar posiciones (estimado)"], ["liqR", "Cierres forzados reales"]], 1],
     ["Indicadores", [["ema", "Promedios móviles (EMA 9 / 21)"], ["vwap", "Precio medio del día (VWAP)"], ["cvd", "Compras menos ventas (CVD)"], ["oi", "Contratos abiertos (OI)"], ["macd", "MACD"]], 1],
   ];
   const KEYS = G.flatMap((g) => g[1].map((x) => x[0])), MIN = { mypos: 1, key: 1, micro: 1, hilo: 1 }, subs = [];
-  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true };       // capas encendidas por defecto aunque no estén guardadas
+  const ls = (k) => localStorage.getItem(k), DEF = { analisis: true, hilo: true, r1h: true };       // capas encendidas por defecto aunque no estén guardadas
   let st = null;
   const cur = (k) => (k in st ? !!st[k] : !!DEF[k]); try { st = JSON.parse(ls("layers4") || "null"); } catch (e) { st = null; }
   if (!st) {   // migra preferencias anteriores (solo lo que el usuario fijó explícitamente)
@@ -105,14 +105,16 @@ function ensureCvd(on) {
   bus.emit("panes");
 }
 /* botones "Mover" (el dedo arrastra la gráfica arriba/abajo) y "Auto" (reajusta el rango de precios solo) */
-const mv = { on: false };
+const mv = { on: localStorage.getItem("mvon") != null ? localStorage.getItem("mvon") === "1" : matchMedia("(pointer: coarse)").matches };   // táctil: la gráfica sigue al dedo de inicio
 function chartVertPaint() {
   const manual = !chart.priceScale("right").options().autoScale;
   $("mvBtn").classList.toggle("on", mv.on); $("mvBtn").setAttribute("aria-pressed", mv.on ? "true" : "false");
-  $("mvBtn").textContent = mv.on ? "Fijar gráfica" : "Mover gráfica"; $("autoBtn").classList.toggle("on", !manual);
+  $("mvBtn").textContent = mv.on ? "↕ Gráfica: se mueve" : "↕ Gráfica: fija"; $("autoBtn").classList.toggle("on", !manual);
   $("chart").classList.toggle("mv", mv.on);
 }
-$("mvBtn").onclick = () => { mv.on = !mv.on; chart.applyOptions({ handleScroll: { vertTouchDrag: mv.on } }); chartVertPaint(); };
+const mvApply = () => chart.applyOptions({ handleScroll: { vertTouchDrag: mv.on } });
+$("mvBtn").onclick = () => { mv.on = !mv.on; try { localStorage.setItem("mvon", mv.on ? "1" : "0"); } catch (e) { /* */ } mvApply(); chartVertPaint(); };
+mvApply();
 $("autoBtn").onclick = () => { chart.priceScale("right").applyOptions({ autoScale: true }); chartVertPaint(); };
 { // al empezar un arrastre vertical (ratón; dedo solo con "Mover") se apaga el autoajuste para que la gráfica siga al dedo
   let d0 = null;
@@ -572,8 +574,27 @@ function setPrice(p) {
 }
 
 function onSnapshot(s) { state.snap = s; if (window.RT) RT.tick(s); if (typeof projUpdate === "function") projUpdate(); onSnapshotRender(s); if (s.heat) { state.heat.push({ ...s.heat, t: s.t, price: s.price }); if (state.heat.length > HEAT_COLS) state.heat.shift(); heatPush(); drawHeat(); } }
+let r1hLines = [];
+function renderPronos(s) {   // pronóstico siempre visible (sin pulsar nada): rango de 1 h calibrado + semáforo de movimiento a 15 min
+  const el = $("pronos"), h = s && s.rango && s.rango.horizontes && s.rango.horizontes["1h"], sem = s && s.semaforo;
+  const ok = !!(h && h.cierre && h.cierre.every((v) => v != null && v === v));
+  for (const l of r1hLines) candles.removePriceLine(l);
+  r1hLines = [];
+  if (ok && LY.get("r1h")) for (const [v, t] of [[h.cierre[4], "1h máx"], [h.cierre[0], "1h mín"]])
+    r1hLines.push(candles.createPriceLine({ price: v, color: "rgba(150,180,240,.55)", lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: t }));
+  if (!el) return;
+  const parts = [];
+  if (ok) parts.push(`<b>Próxima hora:</b> entre <b>$${fmt(h.cierre[0], 0)}</b> y <b>$${fmt(h.cierre[4], 0)}</b> <span class="muted">(acierta ~8 de 10 veces)</span>`);
+  if (sem && sem.prob != null) {
+    const ver = ((state.snap && state.snap.aprendizaje && state.snap.aprendizaje.calibracion && state.snap.aprendizaje.calibracion.sem) || {}).mostrar !== false;
+    const t = sem.color === "verde" ? "se moverá bastante" : sem.color === "rojo" ? "poco movimiento" : "movimiento normal";
+    parts.push(`<b>Próx. 15 min:</b> ${t}${ver ? ` <span class="muted">(prob. de moverse más de ${(+(sem.umbral_pct || 0.25)).toFixed(2)} %: ${Math.round(sem.prob * 100)} %)</span>` : ""}`);
+  }
+  el.innerHTML = parts.length ? parts.join(" · ") + ` <span class="muted small">· no dice si sube o baja</span>` : `<span class="muted">Pronóstico: reuniendo datos…</span>`;
+}
+LY.on((k) => { if (k === "r1h" || k == null) renderPronos(state.snap); });
 function onSnapshotRender(s) {
-  renderHeader(s); try { renderLearn(); } catch (e) { /* */ }
+  renderHeader(s); try { renderLearn(); } catch (e) { /* */ } try { renderPronos(s); } catch (e) { console.error(e); }
   if (s.price === s.price && s.price != null) setPrice(s.price);
   renderHero(s);
   renderAccount(s.account);
