@@ -177,7 +177,7 @@ ventaja. P1..P3 no se corren en el holdout.
 - **H1: regenerar planes a ciegas pierde frente a no operar** (IC entero < 0; ~−1.7 R por día de 24 h con 1 R de riesgo por operación).
 - **H2: P_seg no es mejor que no operar** (es idéntica: 0 operaciones). Solo vale como limitador de daño: evita las −0.072 R/h de P0.
 
-## Regla en vivo que se defiende con esta evidencia (especificación para el desarrollador; no implementada)
+## Regla en vivo que se defiende con esta evidencia (IMPLEMENTADA 2026-12-10: `btcintel/autoplan.py`, `Engine._auto_tick`, snapshot `auto`)
 1. **Sin regeneración automática de planes con entrada.** Cuando `seguir` deja el plan no vigente (stop/obj1/invalidado/caducado),
    la app pasa sola a **"Plan terminado · NO ENTRES"** (sin pulsar nada) y no crea otro plan accionable.
 2. **Puerta automática = P_seg**: en cada cierre 5m el motor calcula el plan scalp y solo lo muestra como accionable si es direccional

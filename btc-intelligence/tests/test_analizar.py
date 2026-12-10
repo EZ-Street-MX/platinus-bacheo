@@ -230,7 +230,7 @@ def test_seguir_invalida_si_rompe_soporte_y_avisa():
     az.seguir(p, PX, close5=None, now_ms=2)
     assert p["vigente"] and p["aviso_estado"] is None
     az.seguir(p, 99_840.0, close5=99_845.0, now_ms=3)                 # cierre 5m bajo el soporte, aún sobre el stop
-    assert p["estado"] == "invalidado" and not p["vigente"] and "Analizar" in p["aviso_estado"]
+    assert p["estado"] == "invalidado" and not p["vigente"] and "decide sola" in p["aviso_estado"]
     q = run(0.5)
     az.seguir(q, q["escenarios"][0]["stop"] - 1, now_ms=2)
     assert q["estado"] == "stop" and not q["vigente"] and "stop" in q["aviso_estado"]
@@ -288,7 +288,7 @@ def test_scalp_caduca_a_30_min_y_hora_no():
     az.seguir(p, PX, now_ms=1 + 29 * 60_000)
     assert p["vigente"]
     az.seguir(p, PX, now_ms=1 + 31 * 60_000)
-    assert p["estado"] == "caducado" and not p["vigente"] and "Analizar" in p["aviso_estado"]
+    assert p["estado"] == "caducado" and not p["vigente"] and "decide sola" in p["aviso_estado"]
     h = run(0.5, zs(), sigma_fn=lambda h: 0.006, modo_plan="hora")
     assert h["modo_plan"] == "hora" and h["vida_min"] == az.CADUCA_MIN and "historial_scalp" not in h
     az.seguir(h, PX, now_ms=1 + 31 * 60_000)

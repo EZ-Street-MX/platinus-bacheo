@@ -524,3 +524,7 @@ small{font-size:12px}
 .plancard .pc-gp{font-size:15px}.plancard .pc-rr,.plancard .pc-size,.plancard .pc-prob{font-size:15px}.plancard .pc-fuertes{font-size:15px}
 .pc-conf{margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(120,140,170,.1);font-size:14px}.pc-conf ul{margin:4px 0 0;padding-left:18px}.pc-conf li{margin:3px 0;line-height:1.35}
 .leyenda{margin:0 2px 8px;line-height:1.6}.lgk{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:middle}.lgk.g{background:#16c784}.lgk.r{background:#f0465a}.lgk.y{background:#f5c518;border-radius:50%}.leyenda .up{color:#16c784}.leyenda .dn{color:#f0465a}
+.autoplan{margin:8px 0 2px;padding:8px 10px;border-radius:10px;background:#1a2030;font-size:14px;line-height:1.35}
+.autoplan.no_entres{border-left:4px solid var(--down,#f6465d)}
+.autoplan.vigente,.autoplan.nuevo{border-left:4px solid var(--up,#0ecb81)}
+.autoplan.posicion{border-left:4px solid #f0b90b}

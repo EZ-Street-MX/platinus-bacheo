@@ -744,5 +744,5 @@ def seguir(plan: dict | None, px: float, close5: float | None = None, now_ms: in
                          if fin else None)
     plan["vigente"] = bool(act) and not all(e.get("final") for e in act)
     est = next((e["estado"] for e in act if e.get("final")), plan["estado"])
-    plan["aviso_estado"] = None if plan["vigente"] else (AVISO_FIN.get(est, "Plan terminado.") + " Pulsa «Analizar ahora» para uno nuevo.")
+    plan["aviso_estado"] = None if plan["vigente"] else (AVISO_FIN.get(est, "Plan terminado.") + " La app decide sola si conviene otro (cada cierre de 5 min).")
     return plan

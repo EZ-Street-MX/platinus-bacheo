@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import autoplan as ap
 from . import extras as ex
 from . import footprint as fpm
 from . import levels as lv
@@ -323,6 +324,7 @@ class Engine:
                                                 flujo=self.orderflow, usar_flujo=self.of_usar)
             self._track_decision(now)
             self._plan_track(now)
+            self._auto_tick(now)
             self._fb_tick(now)
         except Exception:  # noqa: BLE001 — la decisión nunca debe romper el ciclo
             logging.getLogger("btcintel.engine").exception("error en decisión")
@@ -579,6 +581,15 @@ class Engine:
             if pb.get("vigente", True):
                 pb["mantenido"] = True
                 return pb
+        plan = self._calc_plan(now)
+        if plan.get("disponible"):
+            self._adoptar(plan, now)
+        plan["mantenido"] = False
+        self.plan_boton = plan
+        return plan
+
+    def _calc_plan(self, now: int) -> dict:
+        """Plan scalp con los datos de ahora (sin guardarlo ni mostrarlo)."""
         self._bias_tick(now)
         c, r = self.ctx or {}, self.rango(now) or {}
         sem = self.semaforo(now)
@@ -600,18 +611,53 @@ class Engine:
                 plan["vale"] = "no"
                 plan["vale_motivo"] = "mercado lento"
                 plan.setdefault("advertencias", []).append("Mercado lento: en 15 min el precio suele moverse menos de lo que cuestan las comisiones.")
-            plan["id"] = now
-            try:
-                fb.plan_guardar(self.store.db, plan)        # persiste el plan (sobrevive reinicios) para medir su resultado
-                fb.ensure(self.store.db)
-                fb.prob_plan_registrar(self.store.db, plan)  # prob_tp1 mostrada -> calibración en vivo
-            except Exception:  # noqa: BLE001
-                logging.getLogger("btcintel.engine").exception("no se pudo guardar el plan")
-            plan["asistente"] = {"accion": self.decision.get("accion"), "fase": self.decision.get("fase")}
-            az.seguir(plan, float(self.price), self._close5(now, now), now)
+        return plan
+
+    def _adoptar(self, plan: dict, now: int) -> None:
+        """Fija el plan: lo persiste para medir su resultado y empieza su seguimiento."""
+        plan["id"] = now
+        try:
+            fb.plan_guardar(self.store.db, plan)        # persiste el plan (sobrevive reinicios) para medir su resultado
+            fb.ensure(self.store.db)
+            fb.prob_plan_registrar(self.store.db, plan)  # prob_tp1 mostrada -> calibración en vivo
+        except Exception:  # noqa: BLE001
+            logging.getLogger("btcintel.engine").exception("no se pudo guardar el plan")
+        plan["asistente"] = {"accion": self.decision.get("accion"), "fase": self.decision.get("fase")}
+        az.seguir(plan, float(self.price), self._close5(now, now), now)
         plan["mantenido"] = False
         self.plan_boton = plan
-        return plan
+
+    def _auto_tick(self, now: int) -> None:
+        """Regla P_seg (autoplan.py): en cada cierre 5m decide SOLO si muestra un plan nuevo; nunca reemplaza uno vigente."""
+        b5 = now // 300_000
+        if b5 == self.__dict__.get("_auto_b5") or self.price != self.price:
+            return
+        self._auto_b5 = b5
+        est = self.__dict__.setdefault("_auto_est", ap.estado_nuevo())
+        pb = self.plan_boton
+        if pb and pb.get("disponible") and not pb.get("no_entres") and pb.get("modo") != "posicion":
+            if pb.get("vigente", True):
+                self.auto = {"t": now, "mostrar": True, "motivo": "Plan vigente: no se cambia hasta que gane, toque el stop, se invalide o caduque.",
+                             "ve_neto_pct": None, "estado": "vigente"}
+                return
+            ap.registrar_fin(est, pb, float(self.price), now)
+        if self._posicion_abierta():
+            self.auto = {"t": now, "mostrar": False, "motivo": "Tienes una posición abierta: pulsa Analizar para la guía de tu posición.",
+                         "ve_neto_pct": None, "estado": "posicion"}
+            return
+        from . import primer_paso as pp
+        try:
+            plan = self._calc_plan(now)
+        except Exception:  # noqa: BLE001
+            logging.getLogger("btcintel.engine").exception("autoplan: no se pudo calcular el plan")
+            return
+        d = ap.decidir(est, plan, float(self.price), self._sigma_pp(now, ap.HORIZ_MIN), now,
+                       lambda x, tp, st, lado, sg, h: pp.prob_tp_antes_stop(x, tp, st, lado, sg, ap.HORIZ_MIN, hora_utc=h).get("prob"))
+        if d["mostrar"]:
+            plan["auto"] = True
+            self._adoptar(plan, now)
+        self.auto = {"t": now, **d, "estado": "nuevo" if d["mostrar"] else "no_entres",
+                     "racha": est["racha"], "r_dia": est["r_dia"], "pausa_hasta": est["pausa_hasta"]}
 
     def _fb_pesos(self):
         try:
@@ -950,7 +996,7 @@ class Engine:
             "oi": self.oi[-1][1] if self.oi else None, "funding": self.funding,
             "extras": {**self.x.view(now), "salud": self.extras_health(now)},
             "direccion": self.direction, "signals": self.signals, "volatility": self.volatility(), "advice": self.advice,
-            "decision": self.decision, "analisis": self.plan_boton, "orderflow": self.orderflow, "micro": self.micro,
+            "decision": self.decision, "analisis": self.plan_boton, "auto": self.__dict__.get("auto"), "orderflow": self.orderflow, "micro": self.micro,
             "account": self.account_view(), "contexto": self.ctx, "rango": self.rango(now), "semaforo": self.semaforo(now), "aprendizaje": self._aprend_cache(now), "automejora": self.automejora_vista(), "tendencia_linea": self.__dict__.get("_tl"), "cambio": self.__dict__.get("_cambio") or [],
             "paper": paper_stats(self.store.paper_rows(500)) if self.cfg.paper_enabled else None,
         }

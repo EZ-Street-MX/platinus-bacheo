@@ -668,6 +668,7 @@ function renderPronos(s) {   // pronóstico siempre visible, según la temporali
 }
 LY.on((k) => { if (k === "r1h" || k == null) renderPronos(state.snap); });
 function onSnapshotRender(s) {
+  try { renderAutoPlan(s.auto); } catch (e) { console.error(e); }
   renderHeader(s); try { renderLearn(); } catch (e) { /* */ } try { renderPronos(s); } catch (e) { console.error(e); }
   if (s.price === s.price && s.price != null) setPrice(s.price);
   renderHero(s);
@@ -930,7 +931,19 @@ function planFocus() {   // escala: entrada, stop y obj. 1 dentro de la vista, �
     $("chart").scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (e) { /* */ }
 }
-function planSync(p) { if (planSig(p) !== plan.sig && !plan.busy) planSet(p, false); }   // el servidor lleva el seguimiento de stop/objetivo
+function planSync(p) {
+  if (planSig(p) === plan.sig || plan.busy) return;
+  if (p.auto && p.id !== plan.data?.id) toast({ title: "Plan nuevo automático", text: "La app encontró un plan que, con datos calibrados, cubre comisiones." });
+  planSet(p, false);
+}
+function renderAutoPlan(a) {   // decisión automática del motor (autoplan.py, regla P_seg): el usuario no tiene que pulsar nada
+  const el = $("autoPlan"); if (!el) return;
+  if (!a || !a.motivo) { el.hidden = true; return; }
+  const ico = { vigente: "🟢", nuevo: "✅", no_entres: "⛔", posicion: "📌" }[a.estado] || "•";
+  const tit = { vigente: "Plan vigente", nuevo: "Plan nuevo automático", no_entres: "NO ENTRES", posicion: "Posición abierta" }[a.estado] || "";
+  el.hidden = false; el.className = `autoplan ${a.estado || ""}`;
+  el.innerHTML = `${ico} <b>${esc(tit)}</b> · ${esc(a.motivo)} <span class="muted small">· decide sola cada 5 min, con reglas probadas en datos reales</span>`;
+}   // el servidor lleva el seguimiento de stop/objetivo
 async function analyze(forzar) {
   if (plan.busy) return;
   plan.busy = true; planRender();
