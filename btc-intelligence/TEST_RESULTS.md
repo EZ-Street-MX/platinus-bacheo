@@ -42,7 +42,12 @@ Interpretación: correcto, no hay ventaja que encontrar; además muestra que **l
 ## Interfaz (Playwright, modo simulador)
 Escritorio 1440 px e iPhone 14: sin errores de consola; velas, CVD, mapa de liquidez, libro, señales y alertas se actualizan.
 
-## Pendiente — resultados con datos REALES
-Aún **no hay** resultados reales: el contenedor de desarrollo no alcanza Binance. Ejecutar en la máquina del usuario:
-`python -m btcintel.backtest --months 2026-06 2026-07 2026-08 2026-09 2026-10 2026-11` y pegar aquí el resumen de
-`data/backtest_report.json`.
+## 2026-12-09 — Backtest con datos reales de Binance
+
+BTCUSDT perpetuo USDⓈ-M, mayo–noviembre de 2026, costo de ida y vuelta de 10 bps.
+El asistente cerró 1 036 operaciones, con un promedio neto de −10,994 bps por
+operación y p = 0,7331 frente a la referencia aleatoria. Los tres horizontes
+de reglas fijas registraron un neto medio negativo y ningún modelo de pesos
+aprendidos cumplió los criterios walk-forward de activación.
+
+[Fuente, comandos y resultados JSON](docs/resultados/README.md).
